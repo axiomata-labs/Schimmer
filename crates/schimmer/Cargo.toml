@@ -7,6 +7,11 @@ rust-version.workspace = true
 description = "The look and the parts of the family's apps on GPUI: themes, the glass look, language — knows no app"
 publish = false
 
+[features]
+# Draws a window into a picture without a screen (`look::shoot`): GPUI's off-screen drawing, which it keeps behind
+# its `test-support`. Only an app's sample mode asks for it; a release build does not.
+shots = ["gpui-kit/test-support"]
+
 [dependencies]
 gpui-kit.workspace = true
 serde.workspace = true

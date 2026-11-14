@@ -6,10 +6,12 @@
 //!   navigation, what a page is made of). `docs/glass.md` says what it is and how an app takes it on.
 //! - [`lang`] — which of an app's two catalogs of texts to show.
 //! - [`audio`] — a waveform and a level meter.
+//! - [`look`] — a window looked at without a screen: a painted desktop behind the glass, the window as a picture.
 //! - [`shell`] — the plain page parts on gpui-kit's own look, for a window that does not wear the glass yet.
 
 pub mod audio;
 pub mod glass;
 pub mod lang;
+pub mod look;
 pub mod shell;
 pub mod theme;

@@ -23,11 +23,12 @@ pub mod toggle;
 pub use button::Button;
 pub use choice::{Choice, segmented};
 pub use dress::dress;
-pub use field::TextField;
+pub use field::{TextArea, TextField};
 pub use menu::{Picker, picker};
 pub use rail::{RAIL_WIDTH, Rail, RailItem};
 pub use sheet::{
-    PickRow, Stack, card, entry, group, head, heading, key_bar, nest, page, setting_row, stack,
+    PickRow, Split, Stack, card, entry, group, head, heading, held_page, key_bar, nest, page,
+    setting_row, split, stack,
 };
 pub use slider::Slider;
 pub use surface::{

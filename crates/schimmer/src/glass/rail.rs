@@ -7,7 +7,7 @@ use std::rc::Rc;
 use crate::theme::ICON;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -20,6 +20,8 @@ pub const RAIL_WIDTH: Pixels = px(204.);
 const ROW_HEIGHT: f32 = 36.;
 /// The corner of a row and of the nub on it.
 const ROW_CORNER: f32 = 12.;
+/// The height of the count of what waits on a page, px: a circle for one digit, a pill for more.
+const COUNT: f32 = 18.;
 /// The side of the sign beside the name.
 const SIGN: f32 = 8.;
 
@@ -50,6 +52,9 @@ pub struct Rail {
     apart: Option<RailItem>,
     /// The page shown: an index into the pages, with the one apart counted last.
     chosen: usize,
+    /// What waits on a page: the page's index, the count shown at the end of its row, and what a screen reader
+    /// hears of it.
+    waiting: Vec<(usize, SharedString, SharedString)>,
 }
 
 impl Rail {
@@ -63,6 +68,7 @@ impl Rail {
             items: Vec::new(),
             apart: None,
             chosen: 0,
+            waiting: Vec::new(),
         }
     }
 
@@ -84,6 +90,19 @@ impl Rail {
         self
     }
 
+    /// Something waits for the owner on the page `index` (counted as for [`Self::chosen`]): `count` shows at the
+    /// end of its row in the accent — the one place in the rail where it belongs — and a screen reader hears
+    /// `named` ("2 proposals wait") after the page's name.
+    pub fn waiting(
+        mut self,
+        index: usize,
+        count: impl Into<SharedString>,
+        named: impl Into<SharedString>,
+    ) -> Self {
+        self.waiting.push((index, count.into(), named.into()));
+        self
+    }
+
     /// Leaves `lead` of the head's left to the window's own buttons; the name moves to the right of them.
     pub fn lead(mut self, lead: Pixels) -> Self {
         self.lead = lead;
@@ -102,7 +121,12 @@ impl RenderOnce for Rail {
         let tone = Tone::of(cx);
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
         let chosen = self.chosen;
+        let waiting = self.waiting;
         let mut row = |index: usize, item: RailItem| {
+            let count = waiting
+                .iter()
+                .find(|(page, _, _)| *page == index)
+                .map(|(_, count, named)| (count.clone(), named.clone()));
             let id = ElementId::from((self.id.clone(), SharedString::from(index.to_string())));
             let focus = window
                 .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
@@ -115,6 +139,9 @@ impl RenderOnce for Rail {
             BaseButton::new(id)
                 .selected(here)
                 .track_focus(&focus)
+                .when_some(count.clone(), |row, (_, named)| {
+                    row.accessibility_label(format!("{}, {named}", item.label))
+                })
                 // A page's click is its own: nothing under the rail gets it too.
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
@@ -137,7 +164,23 @@ impl RenderOnce for Rail {
                 .when(focused, |row| row.focus_ring_style(window, cx))
                 .child(spots.note(index))
                 .child(Icon::new(item.icon).with_size(ICON).text_color(colour))
-                .child(item.label)
+                .child(div().flex_1().min_w_0().truncate().child(item.label))
+                .children(count.map(|(count, _)| {
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .h(px(COUNT))
+                        .min_w(px(COUNT))
+                        .px(px(6.))
+                        .rounded_full()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .bg(tone.accent)
+                        .text_color(cx.theme().primary_foreground)
+                        .child(count)
+                }))
         };
         let count = self.items.len();
         let pages: Vec<_> = self

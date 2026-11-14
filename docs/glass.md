@@ -58,14 +58,16 @@ Rules that hold everywhere:
 | `dress(appearance, glass, window, cx)` | `glass/dress.rs` | `theme::apply` plus the theme dressed for glass (see-through fills and edges, softer corners, quiet text, ring, neutral slider bar) | gpui-kit `Theme::update` |
 | `ground`, `Tone`, `Surface`, `fade_line`, `mix` | `glass/surface.rs` | the recipes of §2 | — |
 | `Spots` / marker | `glass/marker.rs` | the nub that glides to a chosen option like a drop: the edge ahead on a quick spring, the edge behind on a slow one, its stretch capped at 1.8× | canvas, `SpringConfig::step` |
-| `Rail`, `RailItem` | `glass/rail.rs` | the navigation: a pane with the app's name, its pages, one page apart at the bottom; `.lead(px)` leaves room for the window's three buttons | gpui-base `Button` |
+| `Rail`, `RailItem` | `glass/rail.rs` | the navigation: a pane with the app's name, its pages, one page apart at the bottom; `.lead(px)` leaves room for the window's three buttons, `.waiting(index, count, named)` shows what waits on a page — the one accent in the rail | gpui-base `Button` |
 | `Switch` | `glass/toggle.rs` | a well that fills with the accent, a capsule thumb that stretches on its way and widens when pressed | gpui-base `Switch`, `spring` |
 | `segmented(id, labels, chosen, pick)` | `glass/choice.rs` | a few options in a well, a nub gliding to the chosen one | gpui-base `Button`, marker |
 | `picker(id, options, chosen, placeholder, pick)` | `glass/menu.rs` | one choice among many: a pill, and a sheet that unrolls from it; arrow keys, Enter, Escape, a light that glides | `deferred(anchored())`, marker |
 | `Button` | `glass/button.rs` | plain key, `.quiet()` (only its word until pointed at), `.primary()`; `.grave()` (it takes something away: the colour of danger), `.icon()`, `.tooltip()`, `.selected()`, `.disabled()` | gpui-base `Button` |
-| `TextField` | `glass/field.rs` | gpui-kit's `Input` without its own frame, in a well | gpui-kit `Input` |
+| `TextField`, `TextArea` | `glass/field.rs` | gpui-kit's `Input` and `Textarea` without their own frame, in a well — a pill for one line, corners for several | gpui-kit `Input`, `Textarea` |
 | `Slider` | `glass/slider.rs` | a well with a bright nub, a neutral bar | gpui-base slider parts |
 | `page`, `card`, `group`, `stack`, `head`, `nest`, `setting_row`, `entry`, `key_bar`, `PickRow` | `glass/sheet.rs` | what a page is made of: cards of rows; a line with its keys at the right (`entry`); a row that is picked to open what hangs under it or to show the keys of what can be done with it (`PickRow`, `key_bar`) | gpui-base `Button` |
+| `held_page`, `split`, `PickRow::lit` | `glass/sheet.rs` | a page with a list: the list a card as tall as the page, what is picked in it as cards beside it, each scrolling by itself; the picked row of such a list wears the nub (`.lit()`) | — |
+| `look::desk`, `look::shoot` | `look.rs` | a painted desktop to lie behind the glass, and the window drawn into a PNG without a screen (feature `shots`) | gpui `test-support` |
 
 Motion: everything reads `cx.reduce_motion()` (gpui-base sets it from macOS) and is then there at once. Durations
 worth keeping: a page comes in 240 ms (opacity and 10 px rise, `ease_out_quint`), a menu comes 170 ms and goes
@@ -116,12 +118,20 @@ In this order; each step leaves the app working.
    A page of rows is as tall as its cards and lets the window scroll it (no `size_full`, no scroller of its own,
    `max_w` 820); only a page whose head must stay (tabs over a list) is held to the window's height by the shell
    (Lirvel: `held` in `window.rs`) and scrolls its lists in a scroller of its own.
+   A page with a list and what is picked in it (Hauch's voices, workshop, lab, edit bay) is such a held page:
+   `glass::held_page(title, lead, view, cx)` in the shell, and the view renders `glass::split(id, list, detail)`.
+   The list's rows are `PickRow::new(id).lit().picked(..)`; what is picked is a column of cards (`max_w` about 780
+   for text, none for an editor). Such a window needs room for three columns: Hauch's smallest is 940 px wide.
    Give every switch and slider `.named(..)`: they show no text of their own.
-6. **Look at it.** Lirvel's `lirvel look --page … [--light] [--solid | --glass 40]` shows the window with samples and
-   reads nothing of the owner's; with `--features shots` and `--desk --shot FILE.png` it draws a page into a picture
-   without a screen. Every app wants the same two things (a sample mode behind one `sample::on()` switch, and the `shots`
-   feature); they are what made this look checkable page by page, light and dark, at 40 % and 100 % glass, at the
-   smallest window.
+6. **Look at it.** `lirvel look --page … [--light] [--solid | --glass 40]` and `hauch look --page …` show the window
+   with samples and read nothing of the owner's; with `--features shots` and `--desk --shot FILE.png` they draw a
+   page into a picture without a screen. Every app wants the same three things: a sample mode behind one
+   `sample::on()` switch; its home named as a fresh folder of its own before anything reads it (Hauch:
+   `cli::keep_samples_apart`, which sets `HAUCH_HOME` and `VOICE_HOME`); and a feature `shots = ["schimmer/shots"]`
+   for `schimmer::look::shoot(window, path, cx)`, with `schimmer::look::desk(dark)` as the first child of the
+   window's root. They are what made this look checkable page by page, light and dark, at 40 % and 100 % glass,
+   at the smallest window. Set the sight before the first frame (inside the window's `cx.new`), or the
+   navigation's mark is caught gliding in the picture.
 
 ## 5. What cost time (pitfalls)
 

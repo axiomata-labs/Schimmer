@@ -12,12 +12,17 @@ use super::surface::{CONTROL_HEIGHT, Tone};
 /// The well's height and the nub's side, px.
 const WELL: f32 = 8.;
 const NUB: f32 = 20.;
+/// The mark at the rest of a measure that runs both ways: its width, and how far it reaches above and below the
+/// well, px.
+const REST_MARK: f32 = 2.;
+const REST_REACH: f32 = 4.;
 
 /// A slider over the measure `state` holds.
 #[derive(IntoElement)]
 pub struct Slider {
     state: Entity<SliderState>,
     label: Option<SharedString>,
+    from_middle: bool,
 }
 
 impl Slider {
@@ -26,13 +31,31 @@ impl Slider {
         Self {
             state: state.clone(),
             label: None,
+            from_middle: false,
         }
+    }
+
+    /// Its measure runs both ways from a rest in the middle (louder and softer, higher and lower): the bar fills
+    /// from the middle to the nub instead of from the well's start.
+    pub fn from_middle(mut self) -> Self {
+        self.from_middle = true;
+        self
     }
 
     /// What a screen reader calls it: the slider itself shows no text.
     pub fn named(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+}
+
+/// Where the bar behind the nub begins and how wide it is, as shares of the well: from the well's start to the
+/// nub, or — for a measure that rests in the middle — from the middle to the nub, whichever side it is on.
+fn bar(at: f32, from_middle: bool) -> (f32, f32) {
+    if from_middle {
+        (at.min(0.5), (at - 0.5).abs())
+    } else {
+        (0., at)
     }
 }
 
@@ -51,6 +74,7 @@ impl RenderOnce for Slider {
             let state = self.state.read(cx);
             along(state.value().end(), state.min_value(), state.max_value())
         };
+        let (begin, width) = bar(at, self.from_middle);
         // The nub is bright on both themes, as the thumb of a switch is: it is what the hand takes.
         let (rest, lifted) = (tone.thumb(1.), tone.key(1.));
         BaseSlider::new(&self.state)
@@ -78,13 +102,27 @@ impl RenderOnce for Slider {
                                 .w_full()
                                 .h(px(WELL))
                                 .rounded_full())
+                            // A measure that rests in the middle shows where that is, also while nothing fills.
+                            .when(self.from_middle, |well| {
+                                well.child(
+                                    div()
+                                        .absolute()
+                                        .left(relative(0.5))
+                                        .ml(px(-REST_MARK / 2.))
+                                        .top(px(-REST_REACH))
+                                        .bottom(px(-REST_REACH))
+                                        .w(px(REST_MARK))
+                                        .rounded_full()
+                                        .bg(tone.ink.opacity(0.45)),
+                                )
+                            })
                             .child(
                                 div()
                                     .absolute()
                                     .top_0()
                                     .bottom_0()
-                                    .left_0()
-                                    .w(relative(at))
+                                    .left(relative(begin))
+                                    .w(relative(width))
                                     .rounded_full()
                                     .bg(tone.ink.opacity(0.45)),
                             )
@@ -105,7 +143,15 @@ impl RenderOnce for Slider {
 
 #[cfg(test)]
 mod tests {
-    use super::along;
+    use super::{along, bar};
+
+    #[test]
+    fn the_bar_fills_from_the_start_or_from_the_middle_to_the_nub() {
+        assert_eq!(bar(0.3, false), (0., 0.3));
+        assert_eq!(bar(0.5, true), (0.5, 0.));
+        assert_eq!(bar(0.75, true), (0.5, 0.25));
+        assert_eq!(bar(0.25, true), (0.25, 0.25));
+    }
 
     #[test]
     fn a_value_lies_along_its_well_and_never_beyond_it() {

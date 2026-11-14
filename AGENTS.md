@@ -15,8 +15,9 @@ Lirvel, later by Glut's window and the Studio. One crate:
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `glass` (the glass
   look: its surfaces in `surface.rs`, gpui-kit's own parts dressed for it in `dress.rs`, and the parts made of it —
   key, field, switch, slider, choice, menu, navigation, what a page is made of), `lang` (which of an app's two
-  catalogs of texts to show), `audio` (a waveform, a level meter), `shell` (the plain page parts on gpui-kit's own
-  look, until every window wears the glass).
+  catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass and
+  the window drawn into a picture, feature `shots`), `shell` (the plain page parts on gpui-kit's own look; no window
+  uses them any more since Hauch wears the glass, 2026-11-14).
 
 [`docs/glass.md`](docs/glass.md) says what the glass look is made of, how an app takes it on, and what cost time to
 find out. Measurements and pitfalls go to `docs/`.
@@ -48,5 +49,6 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && ca
 cargo deny check sources licenses
 ```
 
-Pictures of a part are taken in an app that wears it: Lirvel's `lirvel look --page … --desk --shot FILE.png`
-(`--features shots`) draws a page with samples into a picture, without a screen.
+Pictures of a part are taken in an app that wears it: `lirvel look --page … --desk --shot FILE.png` and
+`hauch look --page … --desk --shot FILE.png` (each built with `--features shots`) draw a page with samples into a
+picture, without a screen (`look::shoot`).

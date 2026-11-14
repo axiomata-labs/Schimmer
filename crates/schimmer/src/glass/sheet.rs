@@ -53,6 +53,96 @@ pub fn page(
         .child(content)
 }
 
+/// A page held to the window's height: its title and lead stay, and what stands below them — a [`Split`] — fills
+/// the rest down to the window's lower edge and scrolls by itself. The shell must hold the page too
+/// (`docs/glass.md` §4, step 5).
+pub fn held_page(
+    title: impl Into<SharedString>,
+    lead: impl Into<SharedString>,
+    content: impl IntoElement,
+    cx: &App,
+) -> Div {
+    page(title, lead, div().flex_1().min_h_0().child(content), cx).pb_0()
+}
+
+/// How wide the list of a [`Split`] is, px.
+const LIST_WIDTH: f32 = 252.;
+/// The room between the list and what is picked in it, px.
+const SPLIT_GAP: f32 = 22.;
+
+/// A list at the left and, at the right, what is picked in it — the list a card as tall as the page, the other side
+/// cards on the ground; each scrolls by itself. For a [`held_page`].
+#[derive(IntoElement)]
+pub struct Split {
+    id: ElementId,
+    list: AnyElement,
+    detail: AnyElement,
+    detail_scroll: Option<ScrollHandle>,
+}
+
+/// A [`Split`] of `list` and `detail`.
+pub fn split(id: impl Into<ElementId>, list: impl IntoElement, detail: impl IntoElement) -> Split {
+    Split {
+        id: id.into(),
+        list: list.into_any_element(),
+        detail: detail.into_any_element(),
+        detail_scroll: None,
+    }
+}
+
+impl Split {
+    /// Keeps where the right side is scrolled to in `handle`: a page that shows another thing there can go back
+    /// to the top, and a test can ask how far there is to scroll.
+    pub fn detail_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.detail_scroll = Some(handle.clone());
+        self
+    }
+}
+
+impl RenderOnce for Split {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tone = Tone::of(cx);
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(
+                // The card ends above the window's edge as the navigation does; its rows scroll inside it.
+                div().flex_none().h_full().pb(px(PAGE_SIDE)).child(
+                    tone.card().on(div()
+                        .id((self.id.clone(), "list"))
+                        .w(px(LIST_WIDTH))
+                        .h_full()
+                        .px(px(CARD_SIDE))
+                        .py(px(12.))
+                        .rounded(CARD_RADIUS)
+                        .overflow_y_scroll()
+                        .child(self.list)),
+                ),
+            )
+            .child(
+                // Runs to the window's lower edge: a card leaves there, not at a line in mid-air. The room at its
+                // left is inside the scroller, so a card's shadow is not cut where the scroller begins.
+                div()
+                    .id((self.id, "detail"))
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .overflow_y_scroll()
+                    .when_some(self.detail_scroll, |detail, handle| {
+                        detail.track_scroll(&handle)
+                    })
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .pl(px(SPLIT_GAP))
+                            .pr(px(4.))
+                            .pb(px(PAGE_SIDE))
+                            .child(self.detail),
+                    ),
+            )
+    }
+}
+
 /// A card: a few things that belong together, on the page's ground.
 pub fn card(content: impl IntoElement, cx: &App) -> Div {
     Tone::of(cx)
@@ -219,6 +309,7 @@ pub struct PickRow {
     id: ElementId,
     picked: bool,
     opens: bool,
+    lit: bool,
     pick: Option<Picked>,
     children: Vec<AnyElement>,
 }
@@ -230,6 +321,7 @@ impl PickRow {
             id: id.into(),
             picked: false,
             opens: false,
+            lit: false,
             pick: None,
             children: Vec::new(),
         }
@@ -244,6 +336,13 @@ impl PickRow {
     /// It opens something under it: an arrow at its head says so, and whether it is open.
     pub fn opens(mut self) -> Self {
         self.opens = true;
+        self
+    }
+
+    /// It stands in a list one of whose rows is shown beside the list: picked, it wears the nub, as the page shown
+    /// does in the navigation — a wash alone would not say at a glance which one that is.
+    pub fn lit(mut self) -> Self {
+        self.lit = true;
         self
     }
 
@@ -301,7 +400,14 @@ impl RenderOnce for PickRow {
             .line_height(relative(1.4))
             .rounded(super::surface::ROW_RADIUS)
             .cursor_pointer()
-            .when(self.picked, |row| row.bg(wash.opacity(wash.a * 1.6)))
+            // Every row of such a list keeps the room of an edge, so none moves when it is picked.
+            .when(self.lit, |row| {
+                row.border_1().border_color(gpui_kit::transparent_black())
+            })
+            .when(self.picked && self.lit, |row| tone.nub().on(row))
+            .when(self.picked && !self.lit, |row| {
+                row.bg(wash.opacity(wash.a * 1.6))
+            })
             .when(!self.picked, |row| row.hover(|style| style.bg(wash)))
             .when(focused, |row| row.focus_ring_style(window, cx))
             .when(self.opens, |row| {
@@ -324,5 +430,54 @@ impl RenderOnce for PickRow {
                 )
             })
             .children(self.children)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{
+        AppContext as _, Context, IntoElement, ParentElement as _, Render, ScrollHandle,
+        Styled as _, TestAppContext, Window, WindowOptions, div, px,
+    };
+
+    use super::{held_page, split};
+
+    /// A held page whose right side is far taller than any window.
+    struct Tall(ScrollHandle);
+
+    impl Render for Tall {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let sides = split("tall", div().h(px(40.)), div().h(px(5_000.))).detail_scroll(&self.0);
+            div()
+                .size_full()
+                .child(held_page("Title", "What it is for.", sides, cx))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn what_is_picked_in_a_list_scrolls_when_it_is_taller_than_the_window(cx: &mut TestAppContext) {
+        let handle = ScrollHandle::new();
+        let window = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let handle = handle.clone();
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Tall(handle))
+            })
+            .expect("a test window opens")
+            .0
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            // Layout settles what there is to scroll; the handle knows it from the frame after.
+            window.render_frame(cx);
+        })
+        .unwrap();
+        assert!(
+            handle.max_offset().y > px(1_000.),
+            "the right side has somewhere to scroll to: {:?}",
+            handle.max_offset()
+        );
     }
 }

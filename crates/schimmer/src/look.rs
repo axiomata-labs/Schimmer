@@ -1,0 +1,86 @@
+//! Looking at a window without a screen: a painted desktop to lie behind the glass, and the window drawn into a
+//! picture. An app's sample mode uses both to check its pages one by one (`docs/glass.md` §4, step 6).
+//!
+//! A picture needs the feature `shots` (GPUI's `test-support`, which draws a window off-screen); without it
+//! [`shoot`] says so and ends the app.
+
+use std::path::PathBuf;
+#[cfg(feature = "shots")]
+use std::time::Duration;
+
+use gpui_kit::*;
+
+/// How many frames a picture waits for: what a page reads in the background comes in over the first ones.
+#[cfg(feature = "shots")]
+const SHOT_FRAMES: u32 = 6;
+/// How far apart those frames are.
+#[cfg(feature = "shots")]
+const SHOT_FRAME: Duration = Duration::from_millis(120);
+
+/// A desktop painted behind the glass: pools of colour, about as soft as macOS blurs what lies behind a window.
+/// A picture taken without a screen has nothing to shine through; this stands in for it. Absolute, fills its parent
+/// — the first child of the window's root.
+pub fn desk(dark: bool) -> Div {
+    /// How far a pool's colour runs, px: about the blur macOS lays over a desktop.
+    const BLUR: f32 = 110.;
+    let pool = |left: f32, top: f32, side: f32, hue: f32| {
+        div()
+            .absolute()
+            .left(relative(left))
+            .top(relative(top))
+            .size(px(side))
+            .rounded_full()
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(0.), hsla(hue, 0.85, 0.55, 0.9))
+                    .blur_radius(px(BLUR))
+                    .spread_radius(px(side * 0.2)),
+            ])
+    };
+    div()
+        .absolute()
+        .inset_0()
+        .overflow_hidden()
+        .bg(if dark {
+            hsla(0.64, 0.35, 0.10, 1.)
+        } else {
+            hsla(0.10, 0.30, 0.86, 1.)
+        })
+        .child(pool(0.02, 0.05, 300., 0.60))
+        .child(pool(0.62, -0.05, 260., 0.93))
+        .child(pool(0.40, 0.55, 320., 0.08))
+        .child(pool(0.05, 0.75, 220., 0.45))
+        .child(pool(0.85, 0.65, 240., 0.75))
+}
+
+/// Draws `window` into the picture `path` (PNG) and ends the app. The frames are drawn by hand: without a screen
+/// to show them on (it is locked, or the window is out of sight) the system asks for none.
+#[cfg(feature = "shots")]
+pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        for _ in 0..SHOT_FRAMES {
+            cx.background_executor().timer(SHOT_FRAME).await;
+            let _ = window.update(cx, |_, window, cx| {
+                window.refresh();
+                let drawn = window.draw(cx);
+                drawn.clear(cx);
+            });
+        }
+        let saved = window
+            .update(cx, |_, window, _| window.render_to_image())
+            .map_err(|err| err.to_string())
+            .and_then(|image| image.map_err(|err| err.to_string()))
+            .and_then(|image| image.save(&path).map_err(|err| err.to_string()));
+        if let Err(err) = saved {
+            eprintln!("no picture was taken: {err}");
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+/// Without the feature `shots` no picture can be taken: says so and ends the app.
+#[cfg(not(feature = "shots"))]
+pub fn shoot(_: AnyWindowHandle, _: PathBuf, cx: &mut App) {
+    eprintln!("a picture needs a build with `--features shots`");
+    cx.quit();
+}
