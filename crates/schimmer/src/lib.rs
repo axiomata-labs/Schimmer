@@ -1,0 +1,15 @@
+//! Schimmer: the look and the parts the family's apps are made of, on GPUI through gpui-kit — Hauch, Lirvel, later
+//! Glut's window and the Studio. It knows no app: every part takes plain values and draws in the theme's colours.
+//!
+//! - [`theme`] — Graphit (dark) and Papier (light), the appearance and the glass the owner picks.
+//! - [`glass`] — the glass look: its surfaces, and the parts made of it (key, field, switch, slider, choice, menu,
+//!   navigation, what a page is made of). `docs/glass.md` says what it is and how an app takes it on.
+//! - [`lang`] — which of an app's two catalogs of texts to show.
+//! - [`audio`] — a waveform and a level meter.
+//! - [`shell`] — the plain page parts on gpui-kit's own look, for a window that does not wear the glass yet.
+
+pub mod audio;
+pub mod glass;
+pub mod lang;
+pub mod shell;
+pub mod theme;

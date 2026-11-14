@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository — Claude Code reads it through `CLAUDE.md`. Short and
+pointer-heavy: it is loaded on every turn.
+
+**Worktrees**: every worktree lives under `~/Worktrees/schimmer/<name>/`, never under `~/Documents` (iCloud syncs it
+and chokes on `target/`). Remove the worktree with its folder once its branch is merged.
+
+## What this is
+
+**Schimmer** (since 2026-11-14; until then `hauch-ui` in Hauch and `gui/kit` in Lirvel): the look and the parts the
+family's apps are made of, on GPUI through gpui-kit. Used by path (`../Schimmer/crates/schimmer`) by Hauch and
+Lirvel, later by Glut's window and the Studio. One crate:
+
+- `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `glass` (the glass
+  look: its surfaces in `surface.rs`, gpui-kit's own parts dressed for it in `dress.rs`, and the parts made of it —
+  key, field, switch, slider, choice, menu, navigation, what a page is made of), `lang` (which of an app's two
+  catalogs of texts to show), `audio` (a waveform, a level meter), `shell` (the plain page parts on gpui-kit's own
+  look, until every window wears the glass).
+
+[`docs/glass.md`](docs/glass.md) says what the glass look is made of, how an app takes it on, and what cost time to
+find out. Measurements and pitfalls go to `docs/`.
+
+## Rules
+
+- **Schimmer knows no app**: no text, page or setting of Hauch, Lirvel, Glut or Axiomata, and no crate of theirs. A
+  part takes plain values and closures; an app keeps its own texts.
+- **Built to be public** (still private): licences MIT OR Apache-2.0, no dependency on a private repository;
+  `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`).
+- **gpui-kit is pinned here, exactly** (`=x.y.z`): the apps pin the same version. One version step every week or two;
+  after one, build and test every app that wears Schimmer before it is merged.
+- **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the
+  apps' gates too, and say in the commit what they must change.
+- **Orange only where something lives or for the one primary action.** A selection is neutral glass, never orange.
+- **One recipe per surface** (`glass/surface.rs`): no part mixes its own fills, edges or shadows.
+- **Every part is whole**: it takes focus, answers Enter and Space, has a name a screen reader can say, is there at
+  once under reduced motion (`cx.reduce_motion()`), and **keeps its click** — it calls `cx.stop_propagation()`, so
+  nothing under it is clicked too.
+- **Cross-platform** (macOS, Windows, Linux): what exists on one system only — the window's three buttons in the
+  navigation's head — is an extra an app asks for, never what a part depends on.
+- **No magic values**: sizes, radii and durations are named constants with their unit.
+
+## Commands
+
+```sh
+cargo build --workspace
+cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+cargo deny check sources licenses
+```
+
+Pictures of a part are taken in an app that wears it: Lirvel's `lirvel look --page … --desk --shot FILE.png`
+(`--features shots`) draws a page with samples into a picture, without a screen.

@@ -1,0 +1,18 @@
+[package]
+name = "schimmer"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The look and the parts of the family's apps on GPUI: themes, the glass look, language — knows no app"
+publish = false
+
+[dependencies]
+gpui-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+
+[dev-dependencies]
+# The parts' tests open GPUI's test windows.
+gpui-kit = { workspace = true, features = ["test-support"] }
