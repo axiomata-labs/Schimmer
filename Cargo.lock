@@ -6238,6 +6238,11 @@ name = "schimmer"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-quartz-core 0.3.2",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "sys-locale",
