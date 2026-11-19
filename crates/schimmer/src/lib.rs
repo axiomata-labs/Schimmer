@@ -7,7 +7,8 @@
 //! - [`lang`] — which of an app's two catalogs of texts to show.
 //! - [`audio`] — a waveform and a level meter.
 //! - [`look`] — a window looked at without a screen: a painted desktop behind the glass, the window as a picture.
-//! - [`shell`] — the plain page parts on gpui-kit's own look, for a window that does not wear the glass yet.
+//! - [`shell`] — the window as slabs floating over the desktop: a rail, slabs, floats, drawers, the glass masked to
+//!   them (`docs/plans/library.md`).
 
 pub mod audio;
 pub mod glass;

@@ -18,3 +18,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The system's language for an app's texts, also when started from the Finder (no LANG there).
 sys-locale = "0.3"
+# The shell reaches the native window on macOS (`shell/native.rs`): without the system's shadow, its blur masked to the
+# slabs. The versions gpui-kit already brings.
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "CALayer",
+    "CATransaction",
+] }
+raw-window-handle = "0.6"

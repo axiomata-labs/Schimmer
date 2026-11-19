@@ -22,11 +22,10 @@ sys-locale.workspace = true
 # The parts' tests open GPUI's test windows.
 gpui-kit = { workspace = true, features = ["test-support"] }
 
-# The slabs spike (`examples/slabs.rs`) reaches the native window: without macOS's own shadow, and its blur masked to
-# the slabs.
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2 = "0.6"
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor"] }
-objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "CALayer", "CATransaction"] }
-raw-window-handle = "0.6"
+# The shell reaches the native window (`shell/native.rs`): without macOS's own shadow, and its blur masked to the slabs.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-quartz-core.workspace = true
+raw-window-handle.workspace = true

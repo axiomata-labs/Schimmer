@@ -1,0 +1,1108 @@
+//! The window as slabs floating over the desktop (`docs/plans/library.md` Q3, Q8–Q10, Q17, Q19): an app describes its
+//! window — a rail at the left, the top or the bottom, as many slabs as it needs, floats anchored to the window — and
+//! the shell does the rest: the margin and the gaps, the shadows, the glass's mask, moving the window by a gap, folding
+//! the rail and turning slabs into drawers when the window gets narrow ([`layout`]).
+//!
+//! ```ignore
+//! Shell::new("main")
+//!     .rail(Rail::new().side(Side::Left).pages(pages).chosen(0))
+//!     .slab(Slab::new("list", list).min(280.).grow(1.))
+//!     .slab(Slab::new("details", details).min(300.).yields(details_name, IconName::PanelRight))
+//!     .float(Float::new("menu", pill).anchor(Anchor::TopRight))
+//! ```
+//!
+//! An app opens its window with [`titlebar`] and [`background`], dresses it with [`dress`] and binds the shell's keys
+//! once ([`bind_keys`]): ⌘0 folds the rail, Esc closes an open drawer — both only inside the shell, and Esc goes on
+//! to the app where no drawer is open.
+
+pub mod layout;
+mod native;
+mod paint;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::Button as BaseButton;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Icon, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+pub use paint::{Look, Palette};
+
+use crate::theme::{Appearance, Glass};
+use layout::{Want, arrange};
+
+actions!(schimmer_shell, [FoldRail, CloseDrawer]);
+
+/// The key context the shell's keys are bound in.
+const CONTEXT: &str = "SchimmerShell";
+
+/// The room round the slabs inside the window: their shadows fall into it, px.
+pub const MARGIN: f32 = 24.;
+/// The gap between two slabs, px.
+pub const GAP: f32 = 12.;
+/// A slab's corner, px.
+pub const SLAB_RADIUS: f32 = 26.;
+/// A pill's corner for the glass's mask: as round as it is high (the mask takes half the shorter side at most).
+const PILL_RADIUS: f32 = f32::MAX;
+/// The rail standing open, folded, and lying, px.
+pub const RAIL_OPEN: f32 = 220.;
+pub const RAIL_FOLDED: f32 = 84.;
+pub const RAIL_LYING: f32 = 60.;
+/// What a page with its name takes in a lying rail, about: past it the lying rail folds to its icons, px.
+const LYING_PAGE: f32 = 150.;
+/// The height of a page's row in the open rail, and the side of a page's key in a folded lying rail, px.
+const ROW: f32 = 38.;
+/// The circle round a page's icon, px.
+const SIGN: f32 = 28.;
+/// The key that folds the rail, px.
+const FOLD_KEY: f32 = 26.;
+/// The height of the rail's head, where the window's three buttons stand, px.
+const HEAD: f32 = 44.;
+/// The room the three buttons take at the head's start, px.
+const LIGHTS_ROOM: f32 = 70.;
+/// Where the three buttons stand from the window's corner: in the rail's head, or in the first slab's, px.
+const LIGHTS_IN_RAIL: (f32, f32) = (MARGIN + 18., MARGIN + 22.);
+const LIGHTS_IN_SLAB: (f32, f32) = (MARGIN + 24., MARGIN + 20.);
+/// What the first slab's head leaves free for the three buttons, px.
+const LIGHTS_HEAD: f32 = 28.;
+/// How far a float at the top or bottom stands from the window's edge — higher than the slabs' top — and how far
+/// in from the side at a corner, px.
+const FLOAT_EDGE: f32 = 8.;
+const FLOAT_INSET: f32 = MARGIN + 24.;
+/// What a slab keeps free round its content, px.
+const SLAB_PADDING: f32 = 24.;
+/// The least a slab asks for where the app says nothing, px.
+const SLAB_MIN: f32 = 320.;
+/// The height of the count of what waits on a page, px.
+const COUNT: f32 = 18.;
+/// Where the count sits on a folded page's sign, px.
+const COUNT_OFFSET: (f32, f32) = (-4., -8.);
+/// A key of the drawers' float, and the room their float takes at the window's right, px.
+const DRAWER_KEY: f32 = 36.;
+const DRAWER_KEYS_PADDING: f32 = 4.;
+const DRAWER_KEYS_ROOM: f32 = DRAWER_KEY + 2. * DRAWER_KEYS_PADDING + GAP;
+/// How far the pointer moves with the button held before a float moves the window: a click on a key in it stays a
+/// click, px.
+const DRAG_THRESHOLD: f32 = 4.;
+/// How many frames the glass's mask waits for the system's blur before it gives up (a window without one).
+const MASK_TRIES: u32 = 120;
+
+/// Where the rail lies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Side {
+    #[default]
+    Left,
+    Top,
+    Bottom,
+}
+
+/// Where a float is anchored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Anchor {
+    #[default]
+    TopRight,
+    TopLeft,
+    Top,
+    BottomRight,
+    BottomLeft,
+    Bottom,
+}
+
+/// What is called when a page is picked.
+pub type Go = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// One page in the rail.
+pub struct Page {
+    pub icon: IconName,
+    pub label: SharedString,
+    pub pick: Go,
+    /// What waits on it: a count at the end of its row (the one accent in the rail), and what a screen reader hears.
+    pub waiting: Option<(SharedString, SharedString)>,
+}
+
+impl Page {
+    pub fn new(icon: IconName, label: impl Into<SharedString>, pick: Go) -> Self {
+        Self {
+            icon,
+            label: label.into(),
+            pick,
+            waiting: None,
+        }
+    }
+
+    /// `count` waits on the page; a screen reader hears `named` ("2 proposals wait") after its name.
+    pub fn waiting(
+        mut self,
+        count: impl Into<SharedString>,
+        named: impl Into<SharedString>,
+    ) -> Self {
+        self.waiting = Some((count.into(), named.into()));
+        self
+    }
+}
+
+/// The navigation: a dark slab with the app's pages.
+pub struct Rail {
+    side: Side,
+    pages: Vec<Page>,
+    /// The page that stands apart, at the end: the settings.
+    apart: Option<Page>,
+    /// The page shown, counted with the one apart last.
+    chosen: usize,
+    /// Where a group begins under a quiet heading: a page's index and the heading.
+    sections: Vec<(usize, SharedString)>,
+    /// What a screen reader hears of the key that folds the rail, and of the one that opens it again.
+    fold_names: (SharedString, SharedString),
+}
+
+impl Rail {
+    pub fn new() -> Self {
+        Self {
+            side: Side::Left,
+            pages: Vec::new(),
+            apart: None,
+            chosen: 0,
+            sections: Vec::new(),
+            fold_names: ("Fold the navigation".into(), "Open the navigation".into()),
+        }
+    }
+
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn pages(mut self, pages: impl IntoIterator<Item = Page>) -> Self {
+        self.pages = pages.into_iter().collect();
+        self
+    }
+
+    pub fn apart(mut self, page: Page) -> Self {
+        self.apart = Some(page);
+        self
+    }
+
+    pub fn chosen(mut self, chosen: usize) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    pub fn section(mut self, index: usize, heading: impl Into<SharedString>) -> Self {
+        self.sections.push((index, heading.into()));
+        self
+    }
+
+    /// The names of the fold key in the app's language: folding, and opening again.
+    pub fn fold_names(
+        mut self,
+        fold: impl Into<SharedString>,
+        open: impl Into<SharedString>,
+    ) -> Self {
+        self.fold_names = (fold.into(), open.into());
+        self
+    }
+}
+
+impl Default for Rail {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A slab of content.
+pub struct Slab {
+    id: SharedString,
+    content: AnyElement,
+    min: f32,
+    grow: f32,
+    /// Where it may become a drawer: its name and sign on the key that opens it.
+    yields: Option<(SharedString, IconName)>,
+}
+
+impl Slab {
+    pub fn new(id: impl Into<SharedString>, content: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            content: content.into_any_element(),
+            min: SLAB_MIN,
+            grow: 1.,
+            yields: None,
+        }
+    }
+
+    /// The least it can be laid out in, px.
+    pub fn min(mut self, min: f32) -> Self {
+        self.min = min;
+        self
+    }
+
+    /// Its share of the room left over.
+    pub fn grow(mut self, grow: f32) -> Self {
+        self.grow = grow;
+        self
+    }
+
+    /// It may leave the row when the window gets narrow: a key named `name` with `icon` then opens it as a drawer.
+    pub fn yields(mut self, name: impl Into<SharedString>, icon: IconName) -> Self {
+        self.yields = Some((name.into(), icon));
+        self
+    }
+}
+
+/// A small slab floating over the others, anchored to the window: a pill of keys, a palette, a player.
+pub struct Float {
+    id: SharedString,
+    content: AnyElement,
+    anchor: Anchor,
+}
+
+impl Float {
+    pub fn new(id: impl Into<SharedString>, content: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            content: content.into_any_element(),
+            anchor: Anchor::TopRight,
+        }
+    }
+
+    pub fn anchor(mut self, anchor: Anchor) -> Self {
+        self.anchor = anchor;
+        self
+    }
+}
+
+/// Where the slabs stood in a frame, and how round: what the glass's mask is made of.
+type Spots = Rc<RefCell<Vec<(Bounds<Pixels>, f32)>>>;
+
+/// The mask as last made: the slabs it was made for, in a window of this height.
+#[derive(Default, PartialEq)]
+struct Masked {
+    spots: Vec<(Bounds<Pixels>, f32)>,
+    height: f32,
+}
+
+/// What the shell keeps from frame to frame.
+#[derive(Default)]
+struct State {
+    /// The owner's own fold of the rail (⌘0, its arrow), which the room never overrides the other way.
+    folded_by_hand: Option<bool>,
+    /// The drawer open, by its slab's id.
+    drawer: Option<SharedString>,
+    spots: Spots,
+    /// The mask as last made: it is made again only when the slabs moved or the window changed height.
+    masked: Masked,
+    /// How many frames the mask has waited for the blur.
+    mask_tries: u32,
+    shadow_dropped: bool,
+    background: Option<WindowBackgroundAppearance>,
+    /// Where the button went down on a float: the window moves once the pointer goes on from there.
+    pressed_on_float: Option<Point<Pixels>>,
+}
+
+/// The window's three buttons for a rail on `side`: in the rail's head, or in the first slab's head where the rail
+/// lies at the bottom.
+pub fn titlebar(side: Side) -> TitlebarOptions {
+    let (x, y) = match side {
+        Side::Left | Side::Top => LIGHTS_IN_RAIL,
+        Side::Bottom => LIGHTS_IN_SLAB,
+    };
+    TitlebarOptions {
+        title: None,
+        appears_transparent: true,
+        traffic_light_position: Some(point(px(x), px(y))),
+    }
+}
+
+/// Whether this system lets the blur lie only behind the slabs: elsewhere a blurred window would frost its gaps too,
+/// so the slabs stay solid over a transparent one (Q6).
+pub const MASKED_GLASS: bool = cfg!(target_os = "macos");
+
+/// The window's own background: the system's blur where the glass is on (masked to the slabs), else nothing at all —
+/// the desktop shows between the slabs either way.
+pub fn background(glass: Glass) -> WindowBackgroundAppearance {
+    if glass.on && MASKED_GLASS {
+        WindowBackgroundAppearance::Blurred
+    } else {
+        WindowBackgroundAppearance::Transparent
+    }
+}
+
+/// Dresses the theme (Graphit or Papier) and keeps the glass where the shell finds it; with a window, its background
+/// follows at once.
+pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, cx: &mut App) {
+    match window {
+        Some(window) => {
+            crate::glass::dress(appearance, glass, Some(&mut *window), cx);
+            window.set_background_appearance(background(glass));
+        }
+        None => crate::glass::dress(appearance, glass, None, cx),
+    }
+    cx.set_global(Look(glass));
+}
+
+/// The shell's keys, inside the shell only: ⌘0 folds or opens the rail, Esc closes an open drawer.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-0", FoldRail, Some(CONTEXT)),
+        KeyBinding::new("escape", CloseDrawer, Some(CONTEXT)),
+    ]);
+}
+
+/// A wrapper without a border that notes where it stands for the glass's mask; what it holds is the surface.
+fn noted(wrapper: Div, spots: &Spots, radius: f32) -> Div {
+    let spots = Rc::clone(spots);
+    wrapper.relative().child(
+        canvas(
+            move |bounds, _, _| spots.borrow_mut().push((bounds, radius)),
+            |_, _, _, _| {},
+        )
+        // Pinned to the corner: an absolute child otherwise starts inside its parent's padding.
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
+}
+
+/// A focus handle kept for `id` from frame to frame.
+fn focus_of(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
+    window
+        .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+}
+
+/// The window described as slabs. See the module.
+#[derive(IntoElement)]
+pub struct Shell {
+    id: ElementId,
+    rail: Option<Rail>,
+    slabs: Vec<Slab>,
+    floats: Vec<Float>,
+}
+
+impl Shell {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            rail: None,
+            slabs: Vec::new(),
+            floats: Vec::new(),
+        }
+    }
+
+    pub fn rail(mut self, rail: Rail) -> Self {
+        self.rail = Some(rail);
+        self
+    }
+
+    pub fn slab(mut self, slab: Slab) -> Self {
+        self.slabs.push(slab);
+        self
+    }
+
+    pub fn float(mut self, float: Float) -> Self {
+        self.floats.push(float);
+        self
+    }
+}
+
+impl RenderOnce for Shell {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| State::default());
+        let palette = Palette::of(cx);
+        let wanted = background(Glass {
+            on: palette.glass,
+            ..Glass::default()
+        });
+        // The window's own: without the system's shadow round its rectangle, its background as the glass asks.
+        state.update(cx, |state, _| {
+            if !state.shadow_dropped {
+                native::drop_system_shadow(window);
+                state.shadow_dropped = true;
+            }
+            if state.background != Some(wanted) {
+                window.set_background_appearance(wanted);
+                state.background = Some(wanted);
+                state.masked = Masked::default();
+                state.mask_tries = 0;
+            }
+            state.spots.borrow_mut().clear();
+        });
+        let (spots, folded_by_hand, drawer) = {
+            let state = state.read(cx);
+            (
+                Rc::clone(&state.spots),
+                state.folded_by_hand,
+                state.drawer.clone(),
+            )
+        };
+
+        let viewport = window.viewport_size();
+        let rail_given = self.rail.is_some();
+        let side = self.rail.as_ref().map_or(Side::Left, |rail| rail.side);
+        let standing = self.rail.is_some() && side == Side::Left;
+        let room = f32::from(viewport.width) - 2. * MARGIN;
+        let wants: Vec<Want> = self
+            .slabs
+            .iter()
+            .map(|slab| Want {
+                min: slab.min,
+                grow: slab.grow,
+                yields: slab.yields.is_some(),
+            })
+            .collect();
+        let rail_room = standing.then_some((RAIL_OPEN, RAIL_FOLDED));
+        let mut laid = arrange(room, GAP, rail_room, folded_by_hand, &wants);
+        // Drawers need their keys at the window's right: the row gives up that room and is shared again.
+        if laid.widths.iter().any(Option::is_none) {
+            laid = arrange(
+                room - DRAWER_KEYS_ROOM,
+                GAP,
+                rail_room,
+                folded_by_hand,
+                &wants,
+            );
+        }
+        // A rail lying at the top or bottom folds to its icons when its names do not fit, or when the owner asks.
+        let folded = if standing {
+            laid.folded
+        } else {
+            let pages = self.rail.as_ref().map_or(0, |rail| {
+                rail.pages.len() + usize::from(rail.apart.is_some())
+            });
+            let needed = LIGHTS_ROOM + pages as f32 * LYING_PAGE + FOLD_KEY;
+            folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
+        };
+
+        let mut row_slabs: Vec<AnyElement> = Vec::new();
+        let mut row_width = 0.;
+        let mut drawers: Vec<(SharedString, SharedString, IconName)> = Vec::new();
+        let mut open_drawer: Option<(f32, AnyElement)> = None;
+        let mut drawer_in_row = false;
+        for (slab, width) in self.slabs.into_iter().zip(laid.widths) {
+            let first = row_slabs.is_empty();
+            let lights = first && side == Side::Bottom && self.rail.is_some();
+            match width {
+                Some(width) => {
+                    drawer_in_row |= drawer.as_ref() == Some(&slab.id);
+                    row_width += width + if first { 0. } else { GAP };
+                    row_slabs.push(
+                        slab_view(slab.id, slab.content, Some(width), lights, &palette, &spots)
+                            .into_any_element(),
+                    );
+                }
+                None => {
+                    let (name, icon) = slab
+                        .yields
+                        .clone()
+                        .unwrap_or_else(|| (SharedString::default(), IconName::PanelRight));
+                    drawers.push((slab.id.clone(), name, icon));
+                    if drawer.as_ref() == Some(&slab.id) {
+                        let view = slab_view(slab.id, slab.content, None, false, &palette, &spots)
+                            .shadow(palette.float_shadow())
+                            .into_any_element();
+                        open_drawer = Some((slab.min, view));
+                    }
+                }
+            }
+        }
+        // A drawer whose slab is back in the row is closed: it does not open again by itself when the window narrows.
+        if drawer_in_row {
+            state.update(cx, |state, _| state.drawer = None);
+        }
+
+        let rail_width = if !standing {
+            0.
+        } else if folded {
+            RAIL_FOLDED + GAP
+        } else {
+            RAIL_OPEN + GAP
+        };
+        let keys_room = if drawers.is_empty() {
+            0.
+        } else {
+            DRAWER_KEYS_ROOM
+        };
+        // Only a row wider than its room scrolls: a scroller clips, and would cut the slabs' shadows.
+        let scrolls = rail_width + row_width + keys_room > room + 0.5;
+        let row = h_flex()
+            .id((self.id.clone(), "row"))
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .h_full()
+            .items_stretch()
+            .gap(px(GAP))
+            .when(scrolls, |row| row.overflow_x_scroll())
+            .mr(px(keys_room))
+            .children(row_slabs);
+        let rail = self
+            .rail
+            .map(|rail| rail_view(rail, folded, &palette, &spots, &state, window, cx));
+        let body = match (side, rail) {
+            (_, None) => h_flex().size_full().p(px(MARGIN)).child(row),
+            (Side::Left, Some(rail)) => h_flex()
+                .size_full()
+                .items_stretch()
+                .p(px(MARGIN))
+                .gap(px(GAP))
+                .child(rail)
+                .child(row),
+            (Side::Top, Some(rail)) => v_flex()
+                .size_full()
+                .p(px(MARGIN))
+                .gap(px(GAP))
+                .child(rail)
+                .child(row),
+            (Side::Bottom, Some(rail)) => v_flex()
+                .size_full()
+                .p(px(MARGIN))
+                .gap(px(GAP))
+                .child(row)
+                .child(rail),
+        };
+
+        let floats: Vec<AnyElement> = self
+            .floats
+            .into_iter()
+            .map(|float| float_view(float, &palette, &spots, &state).into_any_element())
+            .collect();
+        let handles = (!drawers.is_empty()).then(|| {
+            drawer_keys(
+                drawers,
+                drawer.clone(),
+                &palette,
+                &spots,
+                &state,
+                window,
+                cx,
+            )
+        });
+        let widest = (f32::from(viewport.width) - 2. * MARGIN - DRAWER_KEYS_ROOM).max(0.);
+        let open = open_drawer.map(|(width, view)| {
+            div()
+                .absolute()
+                .top(px(MARGIN))
+                .bottom(px(MARGIN))
+                .right(px(MARGIN + DRAWER_KEYS_ROOM))
+                .w(px(width.min(widest)))
+                .flex()
+                .child(view)
+        });
+
+        let glass = palette.glass && MASKED_GLASS;
+        let height = f32::from(viewport.height);
+        let has_rail = rail_given;
+        let (fold_state, close_state, gap_state, mask_state) =
+            (state.clone(), state.clone(), state.clone(), state.clone());
+        div()
+            .id(self.id)
+            .key_context(CONTEXT)
+            .relative()
+            .size_full()
+            .text_color(palette.ink)
+            .on_action(move |_: &FoldRail, _, cx| {
+                if !has_rail {
+                    cx.propagate();
+                    return;
+                }
+                fold_state.update(cx, |state, cx| {
+                    state.folded_by_hand = Some(!folded);
+                    cx.notify();
+                });
+            })
+            .on_action(move |_: &CloseDrawer, _, cx| {
+                let closed = close_state.update(cx, |state, cx| {
+                    let closed = state.drawer.take().is_some();
+                    if closed {
+                        cx.notify();
+                    }
+                    closed
+                });
+                // Nothing to close: Esc goes on to the app.
+                if !closed {
+                    cx.propagate();
+                }
+            })
+            // A gap belongs to the window (Q17): a click there closes a drawer, a drag moves the window.
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                let had = gap_state.update(cx, |state, cx| {
+                    let had = state.drawer.take().is_some();
+                    if had {
+                        cx.notify();
+                    }
+                    had
+                });
+                if !had {
+                    window.start_window_move();
+                }
+            })
+            .child(body)
+            .children(floats)
+            .children(handles)
+            .children(open)
+            // Last: every slab has noted where it stands this frame; the blur is masked to them.
+            .when(glass, |root| {
+                root.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |_, _, window, cx| mask(&mask_state, height, window, cx),
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
+            })
+    }
+}
+
+/// Masks the blur to the slabs noted this frame, if they moved or the window changed height; waits for the blur some
+/// frames after the window opens, and gives up on a window that has none.
+fn mask(state: &Entity<State>, height: f32, window: &mut Window, cx: &mut App) {
+    let (spots, unchanged, tries) = {
+        let state = state.read(cx);
+        let spots = state.spots.borrow().clone();
+        let unchanged = state.masked.spots == spots && state.masked.height == height;
+        (spots, unchanged, state.mask_tries)
+    };
+    if unchanged || tries >= MASK_TRIES {
+        return;
+    }
+    if native::mask_blur(window, &spots, height) {
+        state.update(cx, |state, _| {
+            state.masked = Masked { spots, height };
+            state.mask_tries = 0;
+        });
+    } else {
+        state.update(cx, |state, _| state.mask_tries += 1);
+        window.request_animation_frame();
+    }
+}
+
+/// A slab with its content, scrolling by itself; `width` in the row, or as wide as it is given (a drawer).
+fn slab_view(
+    id: SharedString,
+    content: AnyElement,
+    width: Option<f32>,
+    lights: bool,
+    palette: &Palette,
+    spots: &Spots,
+) -> Div {
+    let wrapper = div()
+        .h_full()
+        .flex_none()
+        .when_some(width, |slab, width| slab.w(px(width)))
+        .when(width.is_none(), |slab| slab.size_full())
+        // A click on a slab is the slab's: it moves no window and closes no drawer.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    let surface = div()
+        .size_full()
+        .bg(palette.slab)
+        .border_1()
+        .border_color(palette.slab_edge)
+        .rounded(px(SLAB_RADIUS))
+        .shadow(palette.slab_shadow())
+        .child(
+            div()
+                .id(id)
+                .size_full()
+                .overflow_y_scroll()
+                .p(px(SLAB_PADDING))
+                // With the rail at the bottom, the first slab's head holds the window's three buttons.
+                .when(lights, |content| content.pt(px(SLAB_PADDING + LIGHTS_HEAD)))
+                .child(content),
+        );
+    noted(wrapper, spots, SLAB_RADIUS).child(surface)
+}
+
+fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<State>) -> Div {
+    let place = div().absolute();
+    let place = match float.anchor {
+        Anchor::TopRight => place.top(px(FLOAT_EDGE)).right(px(FLOAT_INSET)),
+        Anchor::TopLeft => place.top(px(FLOAT_EDGE)).left(px(FLOAT_INSET)),
+        Anchor::Top => place
+            .top(px(FLOAT_EDGE))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center(),
+        Anchor::BottomRight => place.bottom(px(FLOAT_EDGE)).right(px(FLOAT_INSET)),
+        Anchor::BottomLeft => place.bottom(px(FLOAT_EDGE)).left(px(FLOAT_INSET)),
+        Anchor::Bottom => place
+            .bottom(px(FLOAT_EDGE))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center(),
+    };
+    let (down, moved, up) = (state.clone(), state.clone(), state.clone());
+    let surface = div()
+        .id(float.id)
+        .bg(palette.card)
+        .border_1()
+        .border_color(palette.slab_edge)
+        .rounded_full()
+        .shadow(palette.float_shadow())
+        .text_color(palette.ink)
+        // Its empty part moves the window (Q10) — once the pointer goes on with the button held, so a click on a key
+        // in it stays that key's: moving the window at once would swallow the key's click.
+        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+            cx.stop_propagation();
+            down.update(cx, |state, _| state.pressed_on_float = Some(event.position));
+        })
+        .on_mouse_move(move |event, window, cx| {
+            let from = moved.read(cx).pressed_on_float;
+            let Some(from) = from else {
+                return;
+            };
+            if event.pressed_button != Some(MouseButton::Left) {
+                moved.update(cx, |state, _| state.pressed_on_float = None);
+                return;
+            }
+            let distance =
+                (f32::from(event.position.x - from.x)).hypot(f32::from(event.position.y - from.y));
+            if distance > DRAG_THRESHOLD {
+                moved.update(cx, |state, _| state.pressed_on_float = None);
+                window.start_window_move();
+            }
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+            up.update(cx, |state, _| state.pressed_on_float = None);
+        })
+        .child(float.content);
+    place.child(noted(div(), spots, PILL_RADIUS).child(surface))
+}
+
+/// The keys that open the slabs that became drawers: a small float at the window's right edge.
+fn drawer_keys(
+    drawers: Vec<(SharedString, SharedString, IconName)>,
+    open: Option<SharedString>,
+    palette: &Palette,
+    spots: &Spots,
+    state: &Entity<State>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let keys: Vec<AnyElement> = drawers
+        .into_iter()
+        .map(|(id, name, icon)| {
+            let here = open.as_ref() == Some(&id);
+            let state = state.clone();
+            let target = id.clone();
+            let key_id = ElementId::Name(SharedString::from(format!("drawer-key:{id}")));
+            let focus = focus_of(&key_id, window, cx);
+            let focused = focus.is_focused(window);
+            let tip = name.clone();
+            BaseButton::new(key_id)
+                .selected(here)
+                .track_focus(&focus)
+                .accessibility_label(name)
+                .size(px(DRAWER_KEY))
+                .justify_center()
+                .rounded_full()
+                .cursor_pointer()
+                .when(here, |key| key.bg(palette.chosen))
+                .when(!here, |key| key.hover(|key| key.bg(palette.well)))
+                .when(focused, |key| key.focus_ring_style(window, cx))
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    state.update(cx, |state, cx| {
+                        state.drawer = if state.drawer.as_ref() == Some(&target) {
+                            None
+                        } else {
+                            Some(target.clone())
+                        };
+                        cx.notify();
+                    });
+                })
+                .child(Icon::new(icon).size_4().text_color(if here {
+                    palette.chosen_ink
+                } else {
+                    palette.ink
+                }))
+                .into_any_element()
+        })
+        .collect();
+    let surface = v_flex()
+        .p(px(DRAWER_KEYS_PADDING))
+        .gap(px(2.))
+        .bg(palette.card)
+        .border_1()
+        .border_color(palette.slab_edge)
+        .rounded_full()
+        .shadow(palette.float_shadow())
+        // Between its keys it is the float's: no window moves, no drawer closes.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .children(keys);
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .right(px(MARGIN))
+        .flex()
+        .items_center()
+        .child(noted(div(), spots, PILL_RADIUS).child(surface))
+}
+
+/// The rail: open (icons with their names), folded (icons, the name small under each), or lying (a row).
+fn rail_view(
+    rail: Rail,
+    folded: bool,
+    palette: &Palette,
+    spots: &Spots,
+    state: &Entity<State>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let lying = rail.side != Side::Left;
+    let chosen = rail.chosen;
+    let count = rail.pages.len();
+    let sections = rail.sections;
+    let fold_key = {
+        let state = state.clone();
+        let id = ElementId::Name("rail-fold".into());
+        let focus = focus_of(&id, window, cx);
+        let focused = focus.is_focused(window);
+        let name = if folded {
+            rail.fold_names.1.clone()
+        } else {
+            rail.fold_names.0.clone()
+        };
+        BaseButton::new(id)
+            .track_focus(&focus)
+            .accessibility_label(name)
+            .flex_none()
+            .size(px(FOLD_KEY))
+            .justify_center()
+            .rounded_full()
+            .cursor_pointer()
+            .bg(palette.rail_ring)
+            .hover(|key| key.bg(palette.rail_wash))
+            .when(focused, |key| key.focus_ring_style(window, cx))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                state.update(cx, |state, cx| {
+                    state.folded_by_hand = Some(!folded);
+                    cx.notify();
+                });
+            })
+            .child(
+                Icon::new(if folded {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronLeft
+                })
+                .size_3p5()
+                .text_color(palette.rail_quiet),
+            )
+    };
+    let mut row = |index: usize, page: Page| -> AnyElement {
+        let here = index == chosen;
+        let pick = page.pick;
+        let id = ElementId::Name(SharedString::from(format!("rail-page:{index}")));
+        let focus = focus_of(&id, window, cx);
+        let focused = focus.is_focused(window);
+        let named = match &page.waiting {
+            Some((_, named)) => SharedString::from(format!("{}, {named}", page.label)),
+            None => page.label.clone(),
+        };
+        let sign = div()
+            .flex_none()
+            .size(px(SIGN))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(if here {
+                palette.rail_chosen
+            } else {
+                palette.rail_ring
+            })
+            .child(Icon::new(page.icon).size_3p5().text_color(if here {
+                palette.rail_chosen_ink
+            } else {
+                palette.rail_quiet
+            }));
+        let colour = if here {
+            palette.rail_ink
+        } else {
+            palette.rail_quiet
+        };
+        let count = page.waiting.map(|(count, _)| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .h(px(COUNT))
+                .min_w(px(COUNT))
+                .px(px(5.))
+                .rounded_full()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .bg(palette.accent)
+                .text_color(palette.accent_ink)
+                .child(count)
+        });
+        let base = BaseButton::new(id)
+            .selected(here)
+            .track_focus(&focus)
+            .accessibility_label(named)
+            .cursor_pointer()
+            .text_color(colour)
+            .when(focused, |row| row.focus_ring_style(window, cx))
+            // A page's click is its own: nothing under the rail gets it too.
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                pick(window, cx);
+            });
+        if folded && !lying {
+            // The folded rail: the sign, its name small under it.
+            base.w_full()
+                .py(px(6.))
+                .flex_col()
+                .justify_center()
+                .gap(px(4.))
+                .rounded(px(14.))
+                .hover(|row| row.bg(palette.rail_wash))
+                .child(div().relative().child(sign).children(count.map(|count| {
+                    div()
+                        .absolute()
+                        .top(px(COUNT_OFFSET.0))
+                        .right(px(COUNT_OFFSET.1))
+                        .child(count)
+                })))
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .line_height(px(12.))
+                        .max_w(px(RAIL_FOLDED - 16.))
+                        .truncate()
+                        .child(page.label),
+                )
+                .into_any_element()
+        } else if folded {
+            base.size(px(ROW))
+                .justify_center()
+                .rounded_full()
+                .when(here, |row| row.bg(palette.rail_wash))
+                .child(sign)
+                .into_any_element()
+        } else {
+            base.h(px(ROW))
+                .when(!lying, |row| row.w_full())
+                .pl(px(5.))
+                .pr(px(12.))
+                .justify_start()
+                .gap(px(10.))
+                .rounded_full()
+                .text_sm()
+                .when(here, |row| row.bg(palette.rail_wash))
+                .when(!here, |row| row.hover(|row| row.bg(palette.rail_wash)))
+                .child(sign)
+                .child(div().flex_1().min_w_0().truncate().child(page.label))
+                .children(count)
+                .into_any_element()
+        }
+    };
+    let mut pages: Vec<AnyElement> = Vec::new();
+    for (index, page) in rail.pages.into_iter().enumerate() {
+        if !lying
+            && !folded
+            && let Some((_, heading)) = sections.iter().find(|(at, _)| *at == index)
+        {
+            pages.push(
+                div()
+                    .pt(px(10.))
+                    .px(px(12.))
+                    .pb(px(4.))
+                    .text_xs()
+                    .text_color(palette.rail_quiet)
+                    .child(heading.clone())
+                    .into_any_element(),
+            );
+        }
+        pages.push(row(index, page));
+    }
+    let apart = rail.apart.map(|page| row(count, page));
+    // The rail's head: room for the window's three buttons; the window is moved by it.
+    let head = div().flex_none().flex().items_center().on_mouse_down(
+        MouseButton::Left,
+        |_, window, cx| {
+            cx.stop_propagation();
+            window.start_window_move();
+        },
+    );
+    let surface = div()
+        .size_full()
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(palette.rail_top, 0.),
+            linear_color_stop(palette.rail_bottom, 1.),
+        ))
+        .border_1()
+        .border_color(palette.rail_edge)
+        .rounded(px(SLAB_RADIUS))
+        .shadow(palette.slab_shadow())
+        .p(px(10.))
+        .flex()
+        .gap(px(4.))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    let surface = if lying {
+        surface
+            .flex_row()
+            .items_center()
+            .when(rail.side == Side::Top, |rail| {
+                rail.child(head.w(px(LIGHTS_ROOM)).h_full())
+            })
+            .children(pages)
+            .child(div().flex_1())
+            .children(apart)
+            .child(fold_key)
+    } else if folded {
+        surface
+            .flex_col()
+            .items_center()
+            .child(head.w_full().h(px(HEAD)))
+            .child(div().pb(px(8.)).child(fold_key))
+            .children(pages)
+            .child(div().flex_1())
+            .children(apart)
+    } else {
+        surface
+            .flex_col()
+            .child(
+                head.w_full()
+                    .h(px(HEAD))
+                    .justify_end()
+                    .pr(px(4.))
+                    .child(fold_key),
+            )
+            .children(pages)
+            .child(div().flex_1())
+            .children(apart)
+    };
+    let width = if lying {
+        None
+    } else if folded {
+        Some(RAIL_FOLDED)
+    } else {
+        Some(RAIL_OPEN)
+    };
+    noted(
+        div()
+            .flex_none()
+            .when_some(width, |rail, width| rail.w(px(width)).h_full())
+            .when(width.is_none(), |rail| rail.w_full().h(px(RAIL_LYING))),
+        spots,
+        SLAB_RADIUS,
+    )
+    .child(surface)
+    .into_any_element()
+}

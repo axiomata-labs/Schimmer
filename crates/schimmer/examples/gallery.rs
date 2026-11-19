@@ -1,0 +1,346 @@
+//! Schimmer's gallery (`docs/plans/library.md` Q7, Q20): the library's own window, showing its parts in every state —
+//! light and dark, glass and solid. Step 1 of the plan: the shell itself, with a float that switches what it shows.
+//!
+//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]`;
+//! a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png [--window WxH]`.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gpui_kit::assets::{Assets, IconName};
+use gpui_kit::component::{Theme, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use schimmer::glass::{Button, Switch, segmented};
+use schimmer::shell::{self, Anchor, Float, Page, Palette, Rail, Shell, Side, Slab};
+use schimmer::theme::{self, Appearance, Glass};
+
+/// The glass's opacity the gallery shows, percent.
+const GLASS_OPACITY: u8 = 70;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sight {
+    light: bool,
+    glass: bool,
+    side: Side,
+    slabs: usize,
+    red: bool,
+}
+
+impl Sight {
+    fn appearance(self) -> Appearance {
+        if self.light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        }
+    }
+
+    fn glass(self) -> Glass {
+        Glass {
+            on: self.glass,
+            opacity: GLASS_OPACITY,
+        }
+    }
+}
+
+struct Gallery {
+    sight: Sight,
+    page: usize,
+    switch: bool,
+    choice: usize,
+    /// A painted desktop behind the slabs, for a picture taken without a screen.
+    desk: bool,
+}
+
+/// Dresses the theme for `sight`, with GEO's red as the accent where asked.
+fn dress(sight: Sight, window: Option<&mut Window>, cx: &mut App) {
+    shell::dress(sight.appearance(), sight.glass(), window, cx);
+    if sight.red {
+        let red = hsla(6. / 360., 0.62, 0.45, 1.);
+        Theme::update(cx, |theme| {
+            theme.primary = red;
+            theme.primary_hover = red.blend(hsla(0., 0., 1., 0.1));
+            theme.primary_active = red.blend(hsla(0., 0., 0., 0.1));
+        });
+    }
+}
+
+impl Gallery {
+    fn set(&mut self, sight: Sight, window: &mut Window, cx: &mut Context<Self>) {
+        self.sight = sight;
+        dress(sight, Some(window), cx);
+        cx.notify();
+    }
+
+    /// The float that switches what the gallery shows.
+    fn switches(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let sight = self.sight;
+        let this = cx.entity().downgrade();
+        let pick = move |change: fn(Sight, usize) -> Sight| {
+            let this = this.clone();
+            move |index: usize, window: &mut Window, cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    gallery.set(change(sight, index), window, cx)
+                })
+                .ok();
+            }
+        };
+        h_flex()
+            .h(px(48.))
+            .px(px(8.))
+            .gap(px(8.))
+            .child(segmented(
+                "appearance",
+                ["Graphit", "Papier"].map(SharedString::from),
+                usize::from(sight.light),
+                pick(|sight, index| Sight {
+                    light: index == 1,
+                    ..sight
+                }),
+            ))
+            .child(segmented(
+                "glass",
+                ["Deckend", "Glas"].map(SharedString::from),
+                usize::from(sight.glass),
+                pick(|sight, index| Sight {
+                    glass: index == 1,
+                    ..sight
+                }),
+            ))
+            .child(segmented(
+                "side",
+                ["Links", "Oben", "Unten"].map(SharedString::from),
+                match sight.side {
+                    Side::Left => 0,
+                    Side::Top => 1,
+                    Side::Bottom => 2,
+                },
+                pick(|sight, index| Sight {
+                    side: [Side::Left, Side::Top, Side::Bottom][index],
+                    ..sight
+                }),
+            ))
+            .child(segmented(
+                "slabs",
+                ["1", "2", "3", "4"].map(SharedString::from),
+                sight.slabs - 1,
+                pick(|sight, index| Sight {
+                    slabs: index + 1,
+                    ..sight
+                }),
+            ))
+    }
+
+    fn content(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Palette::of(cx);
+        let card = |title: &'static str, body: AnyElement| {
+            v_flex()
+                .p(px(18.))
+                .gap(px(10.))
+                .rounded(px(18.))
+                .bg(palette.card)
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
+                .child(body)
+        };
+        let switch = Switch::new(("switch", index))
+            .checked(self.switch)
+            .named("Ein Schalter")
+            .on_click(cx.listener(|this, on: &bool, _, cx| {
+                this.switch = *on;
+                cx.notify();
+            }));
+        let this = cx.entity().downgrade();
+        let choice = segmented(
+            ["days-0", "days-1", "days-2", "days-3"][index % 4],
+            ["7 Tage", "14 Tage", "30 Tage"].map(SharedString::from),
+            self.choice,
+            move |chosen, _, cx| {
+                this.update(cx, |this, cx| {
+                    this.choice = chosen;
+                    cx.notify();
+                })
+                .ok();
+            },
+        );
+        let (title, lead) = match index {
+            0 => ("48 % sichtbar.", Some("Platz 7 von 7.")),
+            1 => ("Inspektor", None),
+            2 => ("Verlauf", None),
+            _ => ("Quellen", None),
+        };
+        v_flex()
+            .gap(px(16.))
+            .child(
+                v_flex()
+                    .child(
+                        div()
+                            .text_3xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .children(lead.map(|lead| {
+                        div()
+                            .text_3xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(palette.quiet)
+                            .child(lead)
+                    })),
+            )
+            .child(card(
+                "Steuerung",
+                v_flex()
+                    .gap(px(12.))
+                    .child(choice)
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .child(div().text_sm().child("Ein Schalter"))
+                            .child(switch),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(8.))
+                            .child(Button::new(("plain", index)).label("Knopf"))
+                            .child(Button::new(("primary", index)).primary().label("Los")),
+                    )
+                    .into_any_element(),
+            ))
+            .children((0..6).map(|line| {
+                div().text_sm().text_color(palette.quiet).child(format!(
+                    "Zeile {} der Platte {}",
+                    line + 1,
+                    index + 1
+                ))
+            }))
+            .into_any_element()
+    }
+}
+
+impl Render for Gallery {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        let page = |index: usize, icon: IconName, label: &'static str| {
+            let this = this.clone();
+            Page::new(
+                icon,
+                label,
+                Rc::new(move |_, cx: &mut App| {
+                    this.update(cx, |gallery, cx| {
+                        gallery.page = index;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+            )
+        };
+        let rail = Rail::new()
+            .side(self.sight.side)
+            .pages([
+                page(0, IconName::LayoutDashboard, "Platten"),
+                page(1, IconName::Frame, "Knöpfe").waiting("2", "2 warten"),
+                page(2, IconName::CircleCheck, "Auswahl"),
+                page(3, IconName::ChartPie, "Werte"),
+            ])
+            .apart(page(4, IconName::Settings, "Einstellungen"))
+            .chosen(self.page);
+        let mut shell = Shell::new("gallery").rail(rail);
+        for index in 0..self.sight.slabs {
+            let slab = Slab::new(
+                SharedString::from(format!("slab-{index}")),
+                self.content(index, cx),
+            );
+            let slab = match index {
+                0 => slab.min(420.).grow(3.),
+                1 => slab
+                    .min(320.)
+                    .grow(1.)
+                    .yields("Inspektor", IconName::PanelRight),
+                _ => slab
+                    .min(300.)
+                    .grow(1.)
+                    .yields("Mehr", IconName::PanelRightOpen),
+            };
+            shell = shell.slab(slab);
+        }
+        let shell = shell.float(Float::new("switches", self.switches(cx)).anchor(Anchor::Bottom));
+        div()
+            .relative()
+            .size_full()
+            .when(self.desk, |root| {
+                root.child(schimmer::look::desk(!self.sight.light))
+            })
+            .child(shell)
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let value = |name: &str| {
+        args.iter()
+            .position(|arg| arg == name)
+            .and_then(|at| args.get(at + 1))
+            .cloned()
+    };
+    let flag = |name: &str| args.iter().any(|arg| arg == name);
+    let sight = Sight {
+        light: flag("--light"),
+        glass: flag("--glass"),
+        side: match value("--rail").as_deref() {
+            Some("top") => Side::Top,
+            Some("bottom") => Side::Bottom,
+            _ => Side::Left,
+        },
+        slabs: value("--slabs")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(3usize)
+            .clamp(1, 4),
+        red: flag("--red"),
+    };
+    let shot = value("--shot").map(PathBuf::from);
+    let (width, height) = value("--window")
+        .and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((1400f32, 860f32));
+    application().with_assets(Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        theme::install(cx);
+        shell::bind_keys(cx);
+        dress(sight, None, cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(width), px(height)),
+                cx,
+            ))),
+            titlebar: Some(shell::titlebar(sight.side)),
+            window_background: shell::background(sight.glass()),
+            ..Default::default()
+        };
+        let desk = shot.is_some();
+        let opened = gpui_kit::open_window(options, cx, |_, cx| {
+            cx.new(|_| Gallery {
+                sight,
+                page: 0,
+                switch: true,
+                choice: 1,
+                desk,
+            })
+        });
+        match opened {
+            Ok((window, _)) => {
+                let _ = window.update(cx, |_, window, cx| theme::clear_ground(window, cx));
+                if let Some(path) = shot {
+                    schimmer::look::shoot(window, path, cx);
+                }
+            }
+            Err(err) => {
+                eprintln!("the window did not open: {err}");
+                cx.quit();
+            }
+        }
+        cx.activate(true);
+    });
+}
