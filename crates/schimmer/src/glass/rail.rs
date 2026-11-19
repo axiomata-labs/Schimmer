@@ -55,6 +55,8 @@ pub struct Rail {
     /// What waits on a page: the page's index, the count shown at the end of its row, and what a screen reader
     /// hears of it.
     waiting: Vec<(usize, SharedString, SharedString)>,
+    /// Where a group of pages begins, under a quiet heading: the page's index and the heading.
+    sections: Vec<(usize, SharedString)>,
 }
 
 impl Rail {
@@ -69,6 +71,7 @@ impl Rail {
             apart: None,
             chosen: 0,
             waiting: Vec::new(),
+            sections: Vec::new(),
         }
     }
 
@@ -100,6 +103,13 @@ impl Rail {
         named: impl Into<SharedString>,
     ) -> Self {
         self.waiting.push((index, count.into(), named.into()));
+        self
+    }
+
+    /// Begins a group at the page `index` (counted as for [`Self::chosen`], not the one apart) under a quiet
+    /// `heading`: pages that are not the app's own — a plugin's (Axiomata's plugins.md Q15) — stand apart from its own.
+    pub fn section(mut self, index: usize, heading: impl Into<SharedString>) -> Self {
+        self.sections.push((index, heading.into()));
         self
     }
 
@@ -183,12 +193,24 @@ impl RenderOnce for Rail {
                 }))
         };
         let count = self.items.len();
-        let pages: Vec<_> = self
-            .items
-            .into_iter()
-            .enumerate()
-            .map(|(index, item)| row(index, item))
-            .collect();
+        let sections = self.sections;
+        let mut pages: Vec<AnyElement> = Vec::new();
+        for (index, item) in self.items.into_iter().enumerate() {
+            if let Some((_, heading)) = sections.iter().find(|(at, _)| *at == index) {
+                pages.push(
+                    div()
+                        .pt(px(10.))
+                        .px(px(12.))
+                        .pb(px(4.))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(tone.quiet)
+                        .child(heading.clone())
+                        .into_any_element(),
+                );
+            }
+            pages.push(row(index, item).into_any_element());
+        }
         let apart = self.apart.map(|item| row(count, item));
 
         let sign = if self.alive {
