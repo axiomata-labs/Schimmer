@@ -13,7 +13,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{
-    CONTROL_HEIGHT, DIP, DISABLED, EDGE, HOVER_VEIL, PRESS_VEIL, PRIMARY_HEIGHT, focus_of,
+    CONTROL_HEIGHT, DIP, DISABLED, EDGE, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT,
+    focus_of,
 };
 use crate::shell::{Palette, ink_on, light_ground};
 
@@ -247,7 +248,9 @@ impl RenderOnce for Key {
                     .hover(move |style| style.bg(hover))
                     .active(move |style| style.bg(pressed).top(px(DIP)))
             })
-            .when(!usable, |key| key.cursor_not_allowed().opacity(DISABLED))
+            .when(!usable, |key| {
+                key.inert().cursor_not_allowed().opacity(DISABLED)
+            })
             .when(focused, |key| key.focus_ring_style(window, cx))
             .children(self.icon.map(|icon| Icon::new(icon).small()))
             .when(!wordless, |key| key.child(self.label))

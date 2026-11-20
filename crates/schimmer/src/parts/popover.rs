@@ -64,8 +64,8 @@ fn turned(
             (state.focus.clone(), state.before.take().filter(|_| !open))
         });
         let entering = state.clone();
-        // The focus moves once this frame is drawn: the sheet's focus is tracked by then. Going, it goes back only if it
-        // is still the overlay's — whatever was pressed to close it, and took the focus, keeps it.
+        // The focus moves once this frame is drawn: the sheet's focus is tracked by then. Going, it goes back only if
+        // it is still the overlay's — whatever was pressed to close it, and took the focus, keeps it.
         window.defer(cx, move |window, cx| {
             let held = focus.contains_focused(window, cx) || window.focused(cx).is_none();
             match (open, before) {
@@ -98,8 +98,8 @@ pub struct Popover {
 }
 
 impl Popover {
-    /// A popover named `name` for a screen reader, holding `content`, hanging from `anchor` — usually the key that opens
-    /// it.
+    /// A popover named `name` for a screen reader, holding `content`, hanging from `anchor` — usually the key that
+    /// opens it.
     pub fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,

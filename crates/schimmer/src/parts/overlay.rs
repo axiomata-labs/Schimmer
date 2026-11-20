@@ -65,8 +65,9 @@ impl Turning {
     }
 }
 
-/// The ground of an overlay: a card's colour, the slabs' edge, a float's shadow.
-pub(super) fn sheet(palette: &Palette) -> Div {
+/// The ground of what floats over the page — a menu, a popover, a toast, or what an app lets follow the pointer (a
+/// thing being dragged): a card's colour, the slabs' edge, a float's shadow.
+pub fn sheet(palette: &Palette) -> Div {
     div()
         .bg(palette.card)
         .border_1()

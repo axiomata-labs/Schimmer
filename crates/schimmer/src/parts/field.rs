@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, PRESS_VEIL};
+use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL};
 use crate::shell::{Palette, hold_still};
 
 /// The room between the well's edge and what it holds, px.
@@ -66,7 +66,9 @@ fn well(palette: Palette, focused: bool, disabled: bool, window: &mut Window, cx
         .rounded_full()
         .bg(palette.well)
         .text_color(palette.ink)
-        .when(disabled, |well| well.cursor_not_allowed().opacity(DISABLED))
+        .when(disabled, |well| {
+            well.inert().cursor_not_allowed().opacity(DISABLED)
+        })
         .when(focused, |well| well.focus_ring_style(window, cx))
         // Words are selected by dragging: in a float, that must not move the window.
         .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
@@ -215,7 +217,7 @@ impl RenderOnce for TextArea {
             .bg(palette.well)
             .text_color(palette.ink)
             .when(self.disabled, |area| {
-                area.cursor_not_allowed().opacity(DISABLED)
+                area.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .when(focused, |area| area.focus_ring_style(window, cx))
             .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))

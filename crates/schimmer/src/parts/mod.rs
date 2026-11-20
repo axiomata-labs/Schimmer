@@ -5,7 +5,8 @@
 //! gpui-base's unstyled primitives'; their motion follows reduced motion.
 //!
 //! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
-//! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars.
+//! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
+//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures.
 
 mod card;
 mod check;
@@ -18,8 +19,10 @@ mod heading;
 mod key;
 mod menu;
 mod overlay;
+mod picture;
 mod popover;
 mod progress;
+mod setting;
 mod slider;
 mod statement;
 mod switch;
@@ -37,9 +40,11 @@ pub use figure::{Figure, Row, Trend};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
 pub use key::Key;
 pub use menu::{ContextMenu, Picker};
-pub use overlay::MenuItem;
+pub use overlay::{MenuItem, sheet};
+pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
+pub use setting::SettingRow;
 pub use slider::Slider;
 pub use statement::Statement;
 pub use switch::Switch;
@@ -50,7 +55,9 @@ pub use toast::{Toast, ToastHost, show as show_toast};
 use std::time::Duration;
 
 use gpui_kit::base::Spring;
-use gpui_kit::{App, ElementId, FocusHandle, Hsla, KeyDownEvent, Window};
+use gpui_kit::{
+    App, ElementId, FocusHandle, Hsla, InteractiveElement, KeyDownEvent, MouseButton, Window,
+};
 
 /// The height of a control: a key, a choice, a tab of pills, px.
 pub const CONTROL_HEIGHT: f32 = 32.;
@@ -73,6 +80,17 @@ const LIGHT_UP: Spring = Spring::new(Duration::from_millis(300)).with_damping(1.
 /// How much a key lightens under the pointer and darkens pressed, as a veil over its colour.
 const HOVER_VEIL: f32 = 0.08;
 const PRESS_VEIL: f32 = 0.12;
+
+/// A part that cannot be used still keeps its presses: one on a disabled key in a row is not the row's.
+trait Inert: InteractiveElement + Sized {
+    /// Presses on it go no further.
+    fn inert(self) -> Self {
+        self.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    }
+}
+
+impl<E: InteractiveElement> Inert for E {}
 
 /// The focus of the part `id`, kept from frame to frame: the part draws its ring from the same handle the primitive
 /// tracks.

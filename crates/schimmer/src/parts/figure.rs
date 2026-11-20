@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Card, DISABLED, focus_of};
+use super::{Card, DISABLED, Inert as _, focus_of};
 use crate::shell::Palette;
 
 /// The circle round a tile's sign, px.
@@ -160,6 +160,8 @@ pub struct Row {
     chosen: bool,
     disabled: bool,
     on_click: Option<Clicked>,
+    wraps: bool,
+    flush: bool,
 }
 
 impl Row {
@@ -174,6 +176,8 @@ impl Row {
             chosen: false,
             disabled: false,
             on_click: None,
+            wraps: false,
+            flush: false,
         }
     }
 
@@ -201,6 +205,19 @@ impl Row {
         self
     }
 
+    /// Its words wrap rather than end in "…": for rows whose words are what they hold.
+    pub fn wrap(mut self) -> Self {
+        self.wraps = true;
+        self
+    }
+
+    /// Its words stand where the words around it stand — in a card, under its title —, not a row's room further in;
+    /// its ground, while pointed at or chosen, reaches out into that room.
+    pub fn flush(mut self) -> Self {
+        self.flush = true;
+        self
+    }
+
     /// Whether it cannot be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -220,6 +237,9 @@ impl Row {
 impl RenderOnce for Row {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
+        let wraps = self.wraps;
+        // Flush, the row reaches out by its room on either side, so its words stand where the others do.
+        let reach = if self.flush { -ROW_PAD } else { 0. };
         let usable = !self.disabled && self.on_click.is_some();
         let ground = if self.chosen {
             palette.well
@@ -246,7 +266,7 @@ impl RenderOnce for Row {
                     .text_sm()
                     .line_height(px(TITLE_LINE))
                     .font_weight(FontWeight::MEDIUM)
-                    .truncate()
+                    .when(!wraps, |line| line.truncate())
                     .child(self.title),
             )
             .children(self.detail.map(|detail| {
@@ -254,7 +274,7 @@ impl RenderOnce for Row {
                     .text_xs()
                     .line_height(px(DETAIL_LINE))
                     .text_color(palette.quiet)
-                    .truncate()
+                    .when(!wraps, |line| line.truncate())
                     .child(detail)
             }));
         // What the row shows, the same whether it can be pressed or not; its ground is the row's own.
@@ -279,6 +299,7 @@ impl RenderOnce for Row {
                 .role(Role::ListItem)
                 .w_full()
                 .rounded(px(ROW_CORNER))
+                .mx(px(reach))
                 .bg(ground)
                 .when(self.disabled, |row| row.opacity(DISABLED))
                 .child(body)
@@ -306,10 +327,11 @@ impl RenderOnce for Row {
                 })
             })
             .when(self.disabled, |row| {
-                row.cursor_not_allowed().opacity(DISABLED)
+                row.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .w_full()
             .rounded(px(ROW_CORNER))
+            .mx(px(reach))
             .bg(ground)
             .when(focused, |row| row.focus_ring_style(window, cx))
             .child(body)

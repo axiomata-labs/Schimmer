@@ -9,7 +9,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, mix, roving, stepped};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, mix, roving, stepped};
 use crate::glass::marker::{Spots, Way};
 use crate::glass::surface::Surface;
 use crate::shell::Palette;
@@ -173,7 +173,7 @@ impl RenderOnce for Choice {
             .rounded_full()
             .bg(palette.well)
             .when(disabled, |choice| {
-                choice.cursor_not_allowed().opacity(DISABLED)
+                choice.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .child(spots.marker(
                 chosen,

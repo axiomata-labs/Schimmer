@@ -13,7 +13,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, focus_of};
+use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, Inert as _, focus_of};
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
 /// The well's height and the thumb's side, px.
@@ -288,7 +288,7 @@ impl RenderOnce for Slider {
                     // Room for half a thumb at both ends, so it never leaves the control.
                     .px(px(THUMB / 2.))
                     .when(usable, |track| track.cursor_pointer())
-                    .when(!usable, |track| track.cursor_not_allowed())
+                    .when(!usable, |track| track.inert().cursor_not_allowed())
                     .child(
                         SliderIndicator::new(&self.state)
                             .relative()

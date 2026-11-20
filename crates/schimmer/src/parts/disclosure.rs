@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Divider, focus_of};
+use super::{DISABLED, Divider, Inert as _, focus_of};
 use crate::shell::Palette;
 
 /// A heading's height, and the room before what it opens, px.
@@ -106,7 +106,7 @@ impl RenderOnce for Disclosure {
                             .cursor_pointer()
                     })
                     .when(!usable, |heading| {
-                        heading.cursor_not_allowed().opacity(DISABLED)
+                        heading.inert().cursor_not_allowed().opacity(DISABLED)
                     })
                     .flex()
                     .items_center()

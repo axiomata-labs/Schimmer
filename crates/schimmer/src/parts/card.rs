@@ -31,10 +31,41 @@ impl Card {
         }
     }
 
+    /// What `build` makes, built when the card lays it out: `build` gets the palette in the card's roles, so words,
+    /// wells and marks drawn with it read on the card — also where the card is light on a dark slab. What is built
+    /// before (with `Palette::of` in the page's render) has the slab's roles.
+    pub fn child_with(
+        mut self,
+        build: impl FnOnce(&Palette, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.children
+            .push(Later(Box::new(build)).into_any_element());
+        self
+    }
+
     /// A heading over what it holds.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
+    }
+}
+
+type Build = Box<dyn FnOnce(&Palette, &mut Window, &mut App) -> AnyElement>;
+
+/// What is built when it is laid out: inside a card, with the card's roles.
+#[derive(IntoElement)]
+struct Later(Build);
+
+impl RenderOnce for Later {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        // On a card its own ink is the card's, whether or not it differs from the slab's in lightness.
+        let palette = Palette {
+            ink: palette.card_ink,
+            quiet: palette.card_quiet,
+            ..palette
+        };
+        (self.0)(&palette, window, cx)
     }
 }
 
@@ -109,20 +140,34 @@ mod tests {
     struct Page {
         outside: Rc<Cell<Option<Hsla>>>,
         inside: Rc<Cell<Option<Hsla>>>,
+        built: Rc<Cell<Option<Hsla>>>,
     }
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .child(Probe(Rc::clone(&self.outside)))
-                .child(Card::new().child(Probe(Rc::clone(&self.inside))))
+            div().child(Probe(Rc::clone(&self.outside))).child(
+                Card::new()
+                    .child(Probe(Rc::clone(&self.inside)))
+                    .child_with({
+                        let built = Rc::clone(&self.built);
+                        move |palette, _, _| {
+                            built.set(Some(palette.ink));
+                            div().into_any_element()
+                        }
+                    }),
+            )
         }
     }
 
     #[gpui_kit::test]
     fn a_part_on_a_light_card_over_a_dark_slab_takes_the_card_s_ink(cx: &mut TestAppContext) {
-        let (outside, inside) = (Rc::new(Cell::new(None)), Rc::new(Cell::new(None)));
-        let (seen_outside, seen_inside) = (Rc::clone(&outside), Rc::clone(&inside));
+        let (outside, inside, built) = (
+            Rc::new(Cell::new(None)),
+            Rc::new(Cell::new(None)),
+            Rc::new(Cell::new(None)),
+        );
+        let (seen_outside, seen_inside, seen_built) =
+            (Rc::clone(&outside), Rc::clone(&inside), Rc::clone(&built));
         let own = Colours {
             slab: Some(hsla(0.62, 0.3, 0.2, 1.)),
             card: Some(hsla(0., 0., 0.98, 1.)),
@@ -139,7 +184,11 @@ mod tests {
                 cx,
             );
             gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| Page { outside, inside })
+                cx.new(|_| Page {
+                    outside,
+                    inside,
+                    built,
+                })
             })
             .expect("a test window opens");
             Palette::of(cx)
@@ -156,6 +205,11 @@ mod tests {
             "on the card, the card's"
         );
         assert_ne!(palette.ink, palette.card_ink);
+        assert_eq!(
+            seen_built.get(),
+            Some(palette.card_ink),
+            "built in the card, with the card's ink"
+        );
         assert_eq!(
             cx.update(|cx| Palette::of(cx).ink),
             palette.ink,

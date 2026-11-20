@@ -10,7 +10,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HALFWAY, MARK_EDGE, focus_of};
+use super::{DISABLED, HALFWAY, Inert as _, MARK_EDGE, focus_of};
 use crate::shell::Palette;
 
 /// The track, px.
@@ -103,7 +103,7 @@ impl RenderOnce for Switch {
             .flex_none()
             .when(usable, |switch| switch.cursor_pointer())
             .when(!usable, |switch| {
-                switch.cursor_not_allowed().opacity(DISABLED)
+                switch.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .child(
                 SwitchTrack::new((self.id.clone(), "track"))

@@ -1,6 +1,6 @@
 //! The check and the radio: a small well with its label beside it, the whole row to press. Ticked, the well fills with
-//! the ink and the mark wears the ink's opposite (Q14); a check may also stand half, for "some of these". Radios come in
-//! a group ([`Radios`]): one of them is chosen, the Tab key reaches the group once and the arrows go from radio to
+//! the ink and the mark wears the ink's opposite (Q14); a check may also stand half, for "some of these". Radios come
+//! in a group ([`Radios`]): one of them is chosen, the Tab key reaches the group once and the arrows go from radio to
 //! radio, and a screen reader hears the group by its name. Their labels take the ink of what they lie on.
 
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, MARK_EDGE, focus_of, roving, stepped};
+use super::{DISABLED, Inert as _, MARK_EDGE, focus_of, roving, stepped};
 use crate::shell::Palette;
 
 /// The check's box and the radio's circle, px.
@@ -107,7 +107,7 @@ impl RenderOnce for Check {
             .text_sm()
             .when(usable, |check| check.cursor_pointer())
             .when(!usable, |check| {
-                check.cursor_not_allowed().opacity(DISABLED)
+                check.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .child(
                 div()
@@ -256,7 +256,7 @@ impl RenderOnce for Radios {
                     .text_sm()
                     .when(usable, |radio| radio.cursor_pointer())
                     .when(!usable, |radio| {
-                        radio.cursor_not_allowed().opacity(DISABLED)
+                        radio.inert().cursor_not_allowed().opacity(DISABLED)
                     })
                     .child(
                         div()

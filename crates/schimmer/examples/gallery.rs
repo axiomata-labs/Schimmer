@@ -1,10 +1,10 @@
 //! Schimmer's gallery (`docs/plans/library.md` Q7, Q20): the library's own window, showing its parts in every state —
 //! light and dark, glass and solid. Step 1 of the plan: the shell itself, with a float that switches what it shows.
 //!
-//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own] [--page N]`;
-//! a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png [--window WxH]`.
-//! Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder holds a file per
-//! weight; `--family NAME` alone takes one the system has.
+//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own]
+//! [--page N]`; a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png
+//! [--window WxH]`. Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder
+//! holds a file per weight; `--family NAME` alone takes one the system has.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -18,10 +18,11 @@ use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Accordion, Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Column, ContextMenu, Dialog,
-    Disclosure, Divider, EmptyState, Figure, Key, MenuItem, NumberField, Order, Picker, Popover,
-    Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner, Statement,
-    Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Toast, Trend, show_toast,
+    Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, ContextMenu,
+    Dialog, Disclosure, Divider, EmptyState, Figure, Fit, Key, MenuItem, NumberField, Order,
+    Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row, SearchField, SectionHeading,
+    SettingRow, Slider, Spinner, Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea,
+    TextField, Toast, Trend, show_toast,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -198,7 +199,58 @@ impl Fields {
     }
 }
 
-/// Colours of its own, to show an app may have them (Q22): a blue rail, sand slabs on Papier, blue-grey ones on Graphit.
+/// A picture of the gallery's own, drawn for it: `name` in `examples/pictures`.
+fn sample(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples/pictures")
+        .join(format!("{name}.png"))
+}
+
+/// The page "Bilder": pictures, alone and as a set (step 3, Q16).
+fn pictures() -> AnyElement {
+    let names = || BoxNames::new("Schließen", "Zurück", "Weiter");
+    v_flex()
+        .gap(px(16.))
+        .child(Statement::new("Bilder.").lead("Ein Klick zeigt sie groß."))
+        .child(
+            Grid::new("pictures-grid").cells([
+                Cell::new(
+                    Picture::new("dunes", sample("dunes"), "Dünen am Abend")
+                        .ratio(3. / 2.)
+                        .caption("Zugeschnitten, mit Bildunterschrift")
+                        .opens(names()),
+                )
+                .at(Size::Medium, 6),
+                Cell::new(
+                    Picture::new("sea", sample("sea"), "Das Meer")
+                        .ratio(1.)
+                        .fit(Fit::Contain)
+                        .caption("Ganz gezeigt")
+                        .opens(names()),
+                )
+                .at(Size::Medium, 3),
+                Cell::new(
+                    Picture::new("missing", sample("fehlt"), "Ein Bild, das fehlt")
+                        .ratio(3. / 4.)
+                        .caption("Kann nicht geladen werden"),
+                )
+                .at(Size::Medium, 3),
+            ]),
+        )
+        .child(SectionHeading::new("set-heading", "Eine Reihe").note("← → in der Großansicht"))
+        .child(
+            Pictures::new("set", 4. / 3., names())
+                .across(4)
+                .picture(sample("dunes"), "Dünen", Some("Dünen".into()))
+                .picture(sample("sea"), "Meer", Some("Meer".into()))
+                .picture(sample("forest"), "Wald", Some("Wald".into()))
+                .picture(sample("night"), "Nacht", Some("Nacht".into())),
+        )
+        .into_any_element()
+}
+
+/// Colours of its own, to show an app may have them (Q22): a blue rail, sand slabs on Papier, blue-grey ones on
+/// Graphit.
 fn own_colours() -> OwnColours {
     OwnColours {
         light: Colours {
@@ -682,7 +734,10 @@ impl Gallery {
                         MenuItem::new("Löschen").grave(),
                     ],
                 )
-                .on_take(|item, _, cx| show_toast(Toast::new(format!("Menüpunkt {} gewählt.", item + 1), "Schließen"), cx)),
+                .on_take(|item, _, cx| {
+                    let says = format!("Menüpunkt {} gewählt.", item + 1);
+                    show_toast(Toast::new(says, "Schließen"), cx);
+                }),
             )
             .child(
                 Card::new()
@@ -690,9 +745,17 @@ impl Gallery {
                         "more",
                         "Mehr Einstellungen",
                         v_flex()
-                            .gap(px(10.))
-                            .child(Toggle::new("more-a", "Pausen glätten").on(true))
-                            .child(Toggle::new("more-b", "Atmen hörbar")),
+                            .child(
+                                SettingRow::new("Pausen glätten")
+                                    .detail("Lange Pausen beim Sprechen werden kürzer.")
+                                    .control(Toggle::new("more-a", "Pausen glätten").on(true)),
+                            )
+                            .child(Divider::new())
+                            .child(
+                                SettingRow::new("Atmen hörbar")
+                                    .detail("Sie atmet zwischen den Sätzen, leise.")
+                                    .control(Toggle::new("more-b", "Atmen hörbar")),
+                            ),
                     )
                     .open(board.more)
                     .on_toggle(more)),
@@ -998,8 +1061,9 @@ impl Render for Gallery {
                 page(2, IconName::Eye, "Anzeige"),
                 page(3, IconName::ChartPie, "Werte"),
                 page(4, IconName::Copy, "Ebenen"),
+                page(5, IconName::Maximize, "Bilder"),
             ])
-            .apart(page(5, IconName::Settings, "Einstellungen"))
+            .apart(page(6, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -1009,6 +1073,8 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 5 && index == 0 {
+                    pictures()
                 } else if self.page == 4 && index == 0 {
                     self.layers(cx)
                 } else if self.page == 3 && index == 0 {

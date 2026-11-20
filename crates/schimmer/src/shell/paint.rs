@@ -283,8 +283,8 @@ impl Palette {
             Self {
                 dark,
                 glass: glass.on,
-                rail_top: grey(0.32, rail_see),
-                rail_bottom: grey(0.18, rail_see),
+                rail_top: grey(0.27, rail_see),
+                rail_bottom: grey(0.15, rail_see),
                 rail_edge: grey(1., 0.06),
                 rail_ink: grey(0.98, 1.),
                 rail_quiet: grey(0.98, 0.66),

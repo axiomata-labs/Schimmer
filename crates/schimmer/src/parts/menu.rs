@@ -16,7 +16,7 @@ use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
     sheet,
 };
-use super::{CONTROL_HEIGHT, DISABLED, EDGE};
+use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _};
 use crate::glass::marker::Spots;
 use crate::shell::Palette;
 
@@ -345,7 +345,9 @@ impl RenderOnce for Picker {
             .when(usable, |pill| {
                 pill.on_click(toggle).on_key_down(arrow).cursor_pointer()
             })
-            .when(!usable, |pill| pill.cursor_not_allowed().opacity(DISABLED))
+            .when(!usable, |pill| {
+                pill.inert().cursor_not_allowed().opacity(DISABLED)
+            })
             .relative()
             .flex_none()
             .w(px(self.width))

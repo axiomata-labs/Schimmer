@@ -12,7 +12,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HOVER_VEIL, focus_of};
+use super::{DISABLED, HOVER_VEIL, Inert as _, focus_of};
 use crate::shell::{Palette, ink_on};
 
 /// A chip's height, the room beside its word and the side of its ×, px.
@@ -145,7 +145,7 @@ impl RenderOnce for Chip {
                     })
                     .cursor_pointer()
                 })
-                .when(!usable, |chip| chip.cursor_not_allowed())
+                .when(!usable, |chip| chip.inert().cursor_not_allowed())
                 .h_full()
                 .pl(px(CHIP_PAD))
                 .pr(px(pad_right))
