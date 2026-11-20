@@ -18,9 +18,9 @@ use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Divider, EmptyState, Figure, Key,
-    NumberField, Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner,
-    Statement, Switch as Toggle, Tabs, TabsLook, TextArea, TextField, Trend,
+    Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Column, Divider, EmptyState, Figure, Key,
+    NumberField, Order, Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner,
+    Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Trend,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -86,6 +86,10 @@ struct Board {
     added: bool,
     /// The row chosen on the page "Anzeige".
     row: usize,
+    /// The table on the page "Anzeige": what it is sorted by, and its row chosen.
+    sort: (usize, Order),
+    /// The voice chosen, by name: it stays chosen wherever a sort puts it.
+    picked: Option<&'static str>,
 }
 
 impl Default for Board {
@@ -100,6 +104,8 @@ impl Default for Board {
             chips: [true, false, false],
             added: true,
             row: 0,
+            sort: (0, Order::Rising),
+            picked: Some("Ben Kessler"),
         }
     }
 }
@@ -513,6 +519,8 @@ impl Gallery {
                             .trailing(Badge::new("neu").tone(BadgeTone::Live)),
                     ),
             )
+            .child(SectionHeading::new("table-heading", "Alle Stimmen").note("sortierbar"))
+            .child(self.voices(cx))
             .child(Divider::new())
             .child(SectionHeading::new("loading-heading", "Laden"))
             .child(
@@ -546,6 +554,82 @@ impl Gallery {
                 ),
             )
             .into_any_element()
+    }
+
+    /// The table of voices on the page "Anzeige", sorted as the board says.
+    fn voices(&self, cx: &mut Context<Self>) -> AnyElement {
+        const VOICES: [(&str, &str, u32, u32); 5] = [
+            ("Aurora", "Deutsch", 64, 212),
+            ("Ben Kessler", "Deutsch", 41, 87),
+            ("Clara Ostrow", "Englisch", 92, 15),
+            ("Dario Neri", "Italienisch", 30, 140),
+            ("Edda Lund", "Schwedisch", 55, 3),
+        ];
+        // The columns in the order the table shows them.
+        const NAME: usize = 0;
+        const LANGUAGE: usize = 1;
+        const LENGTH: usize = 2;
+        let (column, order) = self.board.sort;
+        let mut voices = VOICES.to_vec();
+        voices.sort_by(|a, b| {
+            let by = match column {
+                NAME => a.0.cmp(b.0),
+                LANGUAGE => a.1.cmp(b.1).then(a.0.cmp(b.0)),
+                LENGTH => a.2.cmp(&b.2),
+                _ => a.3.cmp(&b.3),
+            };
+            if order == Order::Rising {
+                by
+            } else {
+                by.reverse()
+            }
+        });
+        let (sort, pick) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let names: Vec<&'static str> = voices.iter().map(|voice| voice.0).collect();
+        let mut table = Table::new(
+            "voices",
+            "Stimmen",
+            [
+                Column::new("Name").shares(2.).sortable(),
+                Column::new("Sprache").sortable(),
+                Column::new("Länge").fixed(96.).end().sortable(),
+                Column::new("Genutzt").fixed(96.).end().sortable(),
+            ],
+        )
+        .sorted(column, order)
+        .order_names("aufsteigend", "absteigend")
+        .chosen(
+            self.board
+                .picked
+                .and_then(|picked| voices.iter().position(|voice| voice.0 == picked)),
+        )
+        .on_sort(move |column, order, _, cx| {
+            sort.update(cx, |gallery, cx| {
+                gallery.board.sort = (column, order);
+                cx.notify();
+            })
+            .ok();
+        })
+        .on_pick(move |row, _, cx| {
+            pick.update(cx, |gallery, cx| {
+                gallery.board.picked = names.get(row).copied();
+                cx.notify();
+            })
+            .ok();
+        });
+        for (name, language, seconds, uses) in voices {
+            table = table.row([
+                h_flex()
+                    .gap(px(10.))
+                    .child(Avatar::new(name).side(24.))
+                    .child(name)
+                    .into_any_element(),
+                div().child(language).into_any_element(),
+                div().child(format!("{seconds} s")).into_any_element(),
+                div().child(format!("{uses}×")).into_any_element(),
+            ]);
+        }
+        table.into_any_element()
     }
 
     /// The page "Werte": sliders and fields (step 3, values and words).

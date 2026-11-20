@@ -19,6 +19,7 @@ mod progress;
 mod slider;
 mod statement;
 mod switch;
+mod table;
 mod tabs;
 
 pub use card::{CARD_CORNER, Card};
@@ -33,6 +34,7 @@ pub use progress::{Progress, Spinner};
 pub use slider::Slider;
 pub use statement::Statement;
 pub use switch::Switch;
+pub use table::{Column, Order, Table};
 pub use tabs::{Tabs, TabsLook};
 
 use std::time::Duration;

@@ -10,7 +10,7 @@ use gpui_kit::{
     TestAppContext, Window, WindowOptions, div, px,
 };
 
-use super::{Choice, Slider, Tabs};
+use super::{Choice, Column, Slider, Table, Tabs};
 
 /// A window with tabs and a choice, each keeping what it was asked for.
 struct Board {
@@ -156,4 +156,65 @@ fn each_thumb_of_a_span_is_a_stop_and_the_keys_move_it_but_never_past_the_other(
     );
     cx.simulate_keystrokes(window, "home");
     assert_eq!(value(cx), SliderValue::Range(18., 18.));
+}
+
+/// A window with a table whose rows can be chosen.
+struct Rows {
+    chosen: Option<usize>,
+    picks: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Render for Rows {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        let mut table = Table::new("table", "Stimmen", [Column::new("Name")])
+            .chosen(self.chosen)
+            .on_pick(move |row, _, cx| {
+                this.update(cx, |rows, cx| {
+                    rows.picks.borrow_mut().push(row);
+                    rows.chosen = Some(row);
+                    cx.notify();
+                })
+                .ok();
+            });
+        for name in ["Aurora", "Ben", "Clara", "Dario"] {
+            table = table.row([name]);
+        }
+        div().w(px(400.)).child(table)
+    }
+}
+
+#[gpui_kit::test]
+fn the_tab_key_reaches_the_chosen_row_and_the_arrows_choose_along_the_table(
+    cx: &mut TestAppContext,
+) {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&picks);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Rows {
+                    chosen: Some(1),
+                    picks: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "down");
+    assert_eq!(*picks.borrow(), vec![2], "the stop was the chosen row");
+    cx.simulate_keystrokes(window, "end");
+    cx.simulate_keystrokes(window, "down");
+    assert_eq!(
+        *picks.borrow(),
+        vec![2, 3],
+        "End goes to the last row, and no further"
+    );
+    cx.simulate_keystrokes(window, "home");
+    assert_eq!(picks.borrow().last(), Some(&0));
 }
