@@ -66,6 +66,14 @@ const LIGHTS_ROOM: f32 = 70.;
 /// Where the three buttons stand from the window's corner: in the rail's head, or in the first slab's, px.
 const LIGHTS_IN_RAIL: (f32, f32) = (MARGIN + 18., MARGIN + 22.);
 const LIGHTS_IN_SLAB: (f32, f32) = (MARGIN + 24., MARGIN + 20.);
+/// How wide the three buttons stand together where the system cannot say, px: in a folded rail they stand in its
+/// middle.
+const LIGHTS_WIDTH: f32 = 60.;
+/// The grip at a corner of the window, from the window's edge: the margin and a little of the slab's rounded corner —
+/// beyond its curve, or within the slab's padding, where nothing can be pressed, px.
+const CORNER_GRIP: f32 = MARGIN + 12.;
+/// The least the window is resized to, px.
+const LEAST_WINDOW: (f64, f64) = (480., 360.);
 /// What the first slab's head leaves free for the three buttons, px.
 const LIGHTS_HEAD: f32 = 28.;
 /// How far a float at the top or bottom stands from the window's edge — higher than the slabs' top — and how far
@@ -84,8 +92,8 @@ const COUNT_OFFSET: (f32, f32) = (-4., -8.);
 const DRAWER_KEY: f32 = 36.;
 const DRAWER_KEYS_PADDING: f32 = 4.;
 const DRAWER_KEYS_ROOM: f32 = DRAWER_KEY + 2. * DRAWER_KEYS_PADDING + GAP;
-/// How far the pointer moves with the button held before a float moves the window: a click on a key in it stays a
-/// click, px.
+/// How far the pointer moves with the button held before the rail or a float moves the window: a click on a key in
+/// them stays a click, px.
 const DRAG_THRESHOLD: f32 = 4.;
 /// How many frames the glass's mask waits for the system's blur before it gives up (a window without one).
 const MASK_TRIES: u32 = 120;
@@ -298,8 +306,12 @@ struct State {
     mask_tries: u32,
     shadow_dropped: bool,
     background: Option<WindowBackgroundAppearance>,
-    /// Where the button went down on a float: the window moves once the pointer goes on from there.
-    pressed_on_float: Option<Point<Pixels>>,
+    /// Where the button went down on the rail or a float: the window moves once the pointer goes on from there.
+    pressed_to_move: Option<Point<Pixels>>,
+    /// A resize under way: the edge taken hold of, and where it was taken.
+    resizing: Option<(ResizeEdge, native::Grip)>,
+    /// Where the window's three buttons were put last.
+    lights_at: Option<(f32, f32)>,
 }
 
 /// The window's three buttons for a rail on `side`: in the rail's head, or in the first slab's head where the rail
@@ -478,6 +490,23 @@ impl RenderOnce for Shell {
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
+        // In a folded standing rail the three buttons stand in its middle; elsewhere where the window opened them.
+        if self.rail.is_some() && side != Side::Bottom {
+            let lights = if standing && folded {
+                let width = native::lights_width(window).unwrap_or(LIGHTS_WIDTH);
+                (MARGIN + (RAIL_FOLDED - width) / 2., LIGHTS_IN_RAIL.1)
+            } else {
+                LIGHTS_IN_RAIL
+            };
+            state.update(cx, |state, _| {
+                if state.lights_at != Some(lights) {
+                    #[cfg(target_os = "macos")]
+                    window.set_traffic_light_position(point(px(lights.0), px(lights.1)));
+                    state.lights_at = Some(lights);
+                }
+            });
+        }
+
         let mut row_slabs: Vec<AnyElement> = Vec::new();
         let mut row_width = 0.;
         let mut drawers: Vec<(SharedString, SharedString, IconName)> = Vec::new();
@@ -599,12 +628,26 @@ impl RenderOnce for Shell {
         let has_rail = rail_given;
         let (fold_state, close_state, gap_state, mask_state) =
             (state.clone(), state.clone(), state.clone(), state.clone());
+        let resizing = state.read(cx).resizing.map(|(edge, _)| edge);
+        // Windows resizes no window of GPUI's from its inside: no grips there, the margin stays a gap.
+        // Nor in full screen, where the window has no size of its own.
+        let grips = if cfg!(target_os = "windows") || window.is_fullscreen() {
+            Vec::new()
+        } else {
+            grips(&state)
+        };
+        let release_state = state.clone();
+        let follow = resizing.map(|edge| following(edge, &state));
         div()
             .id(self.id)
             .key_context(CONTEXT)
             .relative()
             .size_full()
             .text_color(palette.ink)
+            // A release anywhere ends a press that might have moved the window, wherever the press was.
+            .capture_any_mouse_up(move |_, _, cx| {
+                release_state.update(cx, |state, _| state.pressed_to_move = None);
+            })
             .on_action(move |_: &FoldRail, _, cx| {
                 if !has_rail {
                     cx.propagate();
@@ -642,9 +685,11 @@ impl RenderOnce for Shell {
                 }
             })
             .child(body)
+            .children(grips)
             .children(floats)
             .children(handles)
             .children(open)
+            .children(follow)
             // Last: every slab has noted where it stands this frame; the blur is masked to them.
             .when(glass, |root| {
                 root.child(
@@ -659,6 +704,129 @@ impl RenderOnce for Shell {
                 )
             })
     }
+}
+
+/// The cursor that shows a window can be resized at `edge`.
+fn resize_cursor(edge: ResizeEdge) -> CursorStyle {
+    match edge {
+        ResizeEdge::Left | ResizeEdge::Right => CursorStyle::ResizeLeftRight,
+        ResizeEdge::Top | ResizeEdge::Bottom => CursorStyle::ResizeUpDown,
+        ResizeEdge::TopLeft | ResizeEdge::BottomRight => CursorStyle::ResizeUpLeftDownRight,
+        ResizeEdge::TopRight | ResizeEdge::BottomLeft => CursorStyle::ResizeUpRightDownLeft,
+    }
+}
+
+/// The grips round the window, in the margin: an edge resizes it, a corner both ways, and the cursor says so. On
+/// macOS the shell resizes the window itself — without its shadow it has no edge the system takes hold of.
+fn grips(state: &Entity<State>) -> Vec<AnyElement> {
+    let edges = [
+        ResizeEdge::Top,
+        ResizeEdge::Bottom,
+        ResizeEdge::Left,
+        ResizeEdge::Right,
+        ResizeEdge::TopLeft,
+        ResizeEdge::TopRight,
+        ResizeEdge::BottomLeft,
+        ResizeEdge::BottomRight,
+    ];
+    edges
+        .into_iter()
+        .map(|edge| {
+            let place = div().absolute();
+            let place = match edge {
+                ResizeEdge::Top => place
+                    .top_0()
+                    .left(px(CORNER_GRIP))
+                    .right(px(CORNER_GRIP))
+                    .h(px(MARGIN)),
+                ResizeEdge::Bottom => place
+                    .bottom_0()
+                    .left(px(CORNER_GRIP))
+                    .right(px(CORNER_GRIP))
+                    .h(px(MARGIN)),
+                ResizeEdge::Left => place
+                    .left_0()
+                    .top(px(CORNER_GRIP))
+                    .bottom(px(CORNER_GRIP))
+                    .w(px(MARGIN)),
+                ResizeEdge::Right => place
+                    .right_0()
+                    .top(px(CORNER_GRIP))
+                    .bottom(px(CORNER_GRIP))
+                    .w(px(MARGIN)),
+                ResizeEdge::TopLeft => place.top_0().left_0(),
+                ResizeEdge::TopRight => place.top_0().right_0(),
+                ResizeEdge::BottomLeft => place.bottom_0().left_0(),
+                ResizeEdge::BottomRight => place.bottom_0().right_0(),
+            };
+            let corner = !matches!(
+                edge,
+                ResizeEdge::Top | ResizeEdge::Bottom | ResizeEdge::Left | ResizeEdge::Right
+            );
+            let state = state.clone();
+            place
+                .when(corner, |grip| grip.size(px(CORNER_GRIP)))
+                .cursor(resize_cursor(edge))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    match native::grip(window) {
+                        Some(grip) => state.update(cx, |state, cx| {
+                            state.resizing = Some((edge, grip));
+                            cx.notify();
+                        }),
+                        None => window.start_window_resize(edge),
+                    }
+                })
+                .into_any_element()
+        })
+        .collect()
+}
+
+/// While a resize is under way: the cursor over the whole window, and the window following the pointer — wherever it
+/// goes, out of the window too — until the button comes up.
+fn following(edge: ResizeEdge, state: &Entity<State>) -> AnyElement {
+    let state = state.clone();
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .cursor(resize_cursor(edge))
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let moving = state.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture {
+                            return;
+                        }
+                        let Some((edge, grip)) = moving.read(cx).resizing else {
+                            return;
+                        };
+                        if event.pressed_button != Some(MouseButton::Left) {
+                            moving.update(cx, |state, cx| {
+                                state.resizing = None;
+                                cx.notify();
+                            });
+                            return;
+                        }
+                        native::resize(window, grip, edge, LEAST_WINDOW, cx);
+                    });
+                    let ending = state.clone();
+                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture {
+                            ending.update(cx, |state, cx| {
+                                state.resizing = None;
+                                cx.notify();
+                            });
+                        }
+                    });
+                },
+            )
+            .size_full(),
+        )
+        .into_any_element()
 }
 
 /// Masks the blur to the slabs noted this frame, if they moved or the window changed height; waits for the blur some
@@ -740,7 +908,6 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
             .flex()
             .justify_center(),
     };
-    let (down, moved, up) = (state.clone(), state.clone(), state.clone());
     let surface = div()
         .id(float.id)
         .bg(palette.card)
@@ -749,32 +916,10 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         .rounded_full()
         .shadow(palette.float_shadow())
         .text_color(palette.ink)
-        // Its empty part moves the window (Q10) — once the pointer goes on with the button held, so a click on a key
-        // in it stays that key's: moving the window at once would swallow the key's click.
-        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-            cx.stop_propagation();
-            down.update(cx, |state, _| state.pressed_on_float = Some(event.position));
-        })
-        .on_mouse_move(move |event, window, cx| {
-            let from = moved.read(cx).pressed_on_float;
-            let Some(from) = from else {
-                return;
-            };
-            if event.pressed_button != Some(MouseButton::Left) {
-                moved.update(cx, |state, _| state.pressed_on_float = None);
-                return;
-            }
-            let distance =
-                (f32::from(event.position.x - from.x)).hypot(f32::from(event.position.y - from.y));
-            if distance > DRAG_THRESHOLD {
-                moved.update(cx, |state, _| state.pressed_on_float = None);
-                window.start_window_move();
-            }
-        })
-        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-            up.update(cx, |state, _| state.pressed_on_float = None);
-        })
-        .child(float.content);
+        // A float lying over a grip of the window's edge is the float's: its cursor, not the grip's.
+        .cursor_default()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    let surface = moves_window(surface, state).child(float.content);
     place.child(noted(div(), spots, PILL_RADIUS).child(surface))
 }
 
@@ -848,6 +993,35 @@ fn drawer_keys(
         .flex()
         .items_center()
         .child(noted(div(), spots, PILL_RADIUS).child(surface))
+}
+
+/// Lets `surface` move the window (Q10) wherever it is pressed — on its empty part and on its keys alike — once the
+/// pointer goes on with the button held: a click stays the key's, since moving the window at once would swallow it.
+/// A part in it that drags by itself (a slider) keeps the window where it is: while a drag is under way the window
+/// does not move.
+fn moves_window<E: InteractiveElement>(surface: E, state: &Entity<State>) -> E {
+    let (down, moved) = (state.clone(), state.clone());
+    surface
+        .capture_any_mouse_down(move |event, _, cx| {
+            if event.button == MouseButton::Left {
+                down.update(cx, |state, _| state.pressed_to_move = Some(event.position));
+            }
+        })
+        .on_mouse_move(move |event, window, cx| {
+            let Some(from) = moved.read(cx).pressed_to_move else {
+                return;
+            };
+            if event.pressed_button != Some(MouseButton::Left) || cx.has_active_drag() {
+                moved.update(cx, |state, _| state.pressed_to_move = None);
+                return;
+            }
+            let distance =
+                (f32::from(event.position.x - from.x)).hypot(f32::from(event.position.y - from.y));
+            if distance > DRAG_THRESHOLD {
+                moved.update(cx, |state, _| state.pressed_to_move = None);
+                window.start_window_move();
+            }
+        })
 }
 
 /// The rail: open (icons with their names), folded (icons, the name small under each), or lying (a row).
@@ -1031,14 +1205,8 @@ fn rail_view(
         pages.push(row(index, page));
     }
     let apart = rail.apart.map(|page| row(count, page));
-    // The rail's head: room for the window's three buttons; the window is moved by it.
-    let head = div().flex_none().flex().items_center().on_mouse_down(
-        MouseButton::Left,
-        |_, window, cx| {
-            cx.stop_propagation();
-            window.start_window_move();
-        },
-    );
+    // The rail's head: room for the window's three buttons.
+    let head = div().flex_none().flex().items_center();
     let surface = div()
         .size_full()
         .bg(linear_gradient(
@@ -1054,6 +1222,8 @@ fn rail_view(
         .flex()
         .gap(px(4.))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    // The whole rail moves the window, its empty part and its pages alike.
+    let surface = moves_window(surface, state);
     let surface = if lying {
         surface
             .flex_row()
