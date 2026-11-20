@@ -552,8 +552,16 @@ impl RenderOnce for Shell {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
                     row_width += width + if first { 0. } else { GAP };
                     row_slabs.push(
-                        slab_view(slab.id, slab.content, slab.scroll, Some(width), lights, &palette, &spots)
-                            .into_any_element(),
+                        slab_view(
+                            slab.id,
+                            slab.content,
+                            slab.scroll,
+                            Some(width),
+                            lights,
+                            &palette,
+                            &spots,
+                        )
+                        .into_any_element(),
                     );
                 }
                 None => {
@@ -563,9 +571,17 @@ impl RenderOnce for Shell {
                         .unwrap_or_else(|| (SharedString::default(), IconName::PanelRight));
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
-                        let view = slab_view(slab.id, slab.content, slab.scroll, None, false, &palette, &spots)
-                            .shadow(palette.float_shadow())
-                            .into_any_element();
+                        let view = slab_view(
+                            slab.id,
+                            slab.content,
+                            slab.scroll,
+                            None,
+                            false,
+                            &palette,
+                            &spots,
+                        )
+                        .shadow(palette.float_shadow())
+                        .into_any_element();
                         open_drawer = Some((slab.min, view));
                     }
                 }

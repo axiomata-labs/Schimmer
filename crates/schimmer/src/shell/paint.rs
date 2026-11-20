@@ -20,7 +20,7 @@ const SLAB_ALPHA_FLOOR: f32 = 0.5;
 const ALIVE_EDGE: f32 = 0.75;
 const ALIVE_GLOW: f32 = 0.45;
 /// How far the glow reaches, px: within the window's margin ([`super::MARGIN`]).
-const ALIVE_GLOW_BLUR: f32 = 18.;
+const ALIVE_GLOW_BLUR: f32 = 12.;
 
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
