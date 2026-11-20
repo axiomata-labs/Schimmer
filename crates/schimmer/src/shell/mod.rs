@@ -29,7 +29,7 @@ use gpui_kit::component::{Icon, ThemeStyled as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-pub use paint::{Colours, Look, OwnColours, Palette, ink_on, light_ground};
+pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::theme::{Appearance, Glass};
 use layout::{Want, arrange};
@@ -986,7 +986,7 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         // A float lying over a grip of the window's edge is the float's: its cursor, not the grip's.
         .cursor_default()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-    let surface = moves_window(surface, state).child(float.content);
+    let surface = moves_window(surface, state).child(OnCard::new(float.content));
     place.child(noted(div(), spots, PILL_RADIUS).child(surface))
 }
 
@@ -1062,6 +1062,18 @@ fn drawer_keys(
         .child(noted(div(), spots, PILL_RADIUS).child(surface))
 }
 
+/// Whether the press now under way belongs to a part that drags without a drag of GPUI's — words selected in a
+/// field, a slider's track —: then the float it lies in stays where it is ([`hold_still`]).
+struct Still(bool);
+
+impl Global for Still {}
+
+/// Keeps the window where it is for the press now under way: a part calls this when it is pressed and goes on to
+/// take the pointer's moves itself, so the float it lies in does not move the window (Q10) under it.
+pub fn hold_still(cx: &mut App) {
+    cx.set_global(Still(true));
+}
+
 /// Lets `surface` move the window (Q10) wherever it is pressed — on its empty part and on its keys alike — once the
 /// pointer goes on with the button held: a click stays the key's, since moving the window at once would swallow it.
 /// A part in it that drags by itself (a slider) keeps the window where it is: while a drag is under way the window
@@ -1071,6 +1083,7 @@ fn moves_window<E: InteractiveElement>(surface: E, state: &Entity<State>) -> E {
     surface
         .capture_any_mouse_down(move |event, _, cx| {
             if event.button == MouseButton::Left {
+                cx.set_global(Still(false));
                 down.update(cx, |state, _| state.pressed_to_move = Some(event.position));
             }
         })
@@ -1078,7 +1091,8 @@ fn moves_window<E: InteractiveElement>(surface: E, state: &Entity<State>) -> E {
             let Some(from) = moved.read(cx).pressed_to_move else {
                 return;
             };
-            if event.pressed_button != Some(MouseButton::Left) || cx.has_active_drag() {
+            let still = cx.try_global::<Still>().is_some_and(|still| still.0);
+            if event.pressed_button != Some(MouseButton::Left) || cx.has_active_drag() || still {
                 moved.update(cx, |state, _| state.pressed_to_move = None);
                 return;
             }

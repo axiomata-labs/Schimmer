@@ -3,8 +3,13 @@
 //! chosen, the app's one accent for what lives and the primary action. An app may give any of these grounds a colour of
 //! its own (Q22, [`Colours`]); the ink on it then follows the ground's lightness, so words stay readable.
 
+use std::panic::Location;
+
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::{App, BoxShadow, Global, Hsla, hsla, px};
+use gpui_kit::{
+    AnyElement, App, Bounds, BoxShadow, Element, ElementId, Global, GlobalElementId, Hsla,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Window, hsla, px,
+};
 
 use crate::theme::Glass;
 
@@ -30,6 +35,9 @@ const DARK_INK: f32 = 0.07;
 const LIGHT_INK: f32 = 0.96;
 /// How strongly the quiet ink shows against the ink.
 const QUIET: f32 = 0.58;
+/// How deep a well sinks below a dark ground and a light one: black, this strong.
+const DARK_WELL: f32 = 0.28;
+const LIGHT_WELL: f32 = 0.06;
 
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
@@ -91,6 +99,89 @@ pub struct OwnColours {
 }
 
 impl Global for OwnColours {}
+
+/// How many cards are being laid out around the parts drawn now ([`OnCard`]): more than none, and
+/// [`Palette::of`] is the palette [`Palette::on_card`].
+#[derive(Default)]
+struct OnCards(usize);
+
+impl Global for OnCards {}
+
+/// What it holds is on a card (or a float, which wears a card's colour): its parts draw in the card's roles
+/// ([`Palette::on_card`]). Parts take their colours when they are laid out, so this counts the cards around them
+/// while it lays out what it holds. What is drawn later than that — a cached view (`Entity::cached`), the rows of a
+/// `list` — does not see the card: such a view takes `Palette::of(cx).on_card()` itself.
+pub struct OnCard {
+    child: AnyElement,
+}
+
+impl OnCard {
+    /// `child`, on a card.
+    pub fn new(child: impl IntoElement) -> Self {
+        Self {
+            child: child.into_any_element(),
+        }
+    }
+}
+
+impl IntoElement for OnCard {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for OnCard {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        cx.default_global::<OnCards>().0 += 1;
+        let layout = self.child.request_layout(window, cx);
+        cx.default_global::<OnCards>().0 -= 1;
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
 
 /// The colours of one frame.
 #[derive(Debug, Clone, Copy)]
@@ -173,7 +264,7 @@ impl Palette {
                 card: grey(0.21, card_see),
                 card_ink: grey(0.95, 1.),
                 card_quiet: grey(0.95, 0.6),
-                well: grey(0., 0.28),
+                well: grey(0., DARK_WELL),
                 ink: grey(0.95, 1.),
                 quiet: grey(0.95, 0.6),
                 chosen: grey(0.95, 1.),
@@ -200,7 +291,7 @@ impl Palette {
                 card: grey(1., card_see),
                 card_ink: grey(0.07, 1.),
                 card_quiet: grey(0.07, 0.56),
-                well: grey(0., 0.06),
+                well: grey(0., LIGHT_WELL),
                 ink: grey(0.07, 1.),
                 quiet: grey(0.07, 0.56),
                 chosen: grey(0.07, 1.),
@@ -210,9 +301,48 @@ impl Palette {
                 danger: theme.danger,
             }
         };
-        match own {
+        let palette = match own {
             Some(own) => base.coloured(own, see, card_see, rail_see),
             None => base,
+        };
+        if cx.try_global::<OnCards>().is_some_and(|cards| cards.0 > 0) {
+            palette.on_card()
+        } else {
+            palette
+        }
+    }
+
+    /// What a part on a card sees: the card's ink where the slab's would not read on it — a light card on a dark
+    /// slab, a dark one on a light slab —, and what is chosen and the wells after it. On a card like its slab, the
+    /// palette as it is.
+    pub fn on_card(self) -> Self {
+        if light_ground(self.card) == light_ground(self.slab) {
+            return self;
+        }
+        let ink = self.card_ink;
+        // What is chosen and the wells follow the card only where they followed the slab: colours the app gave them
+        // (Q22) stay.
+        let (chosen, chosen_ink) = if self.chosen == self.ink {
+            (ink, ink_on(ink))
+        } else {
+            (self.chosen, self.chosen_ink)
+        };
+        let well = if self.well == grey(0., LIGHT_WELL) || self.well == grey(0., DARK_WELL) {
+            if light_ground(self.card) {
+                grey(0., LIGHT_WELL)
+            } else {
+                grey(0., DARK_WELL)
+            }
+        } else {
+            self.well
+        };
+        Self {
+            ink,
+            quiet: self.card_quiet,
+            chosen,
+            chosen_ink,
+            well,
+            ..self
         }
     }
 
@@ -242,6 +372,12 @@ impl Palette {
         if let Some(slab) = own.slab {
             let ink = ink_on(slab);
             palette.slab = slab.opacity(see);
+            // The wells sink below the slab as below the library's own of its lightness, unless given below.
+            palette.well = if light_ground(slab) {
+                grey(0., LIGHT_WELL)
+            } else {
+                grey(0., DARK_WELL)
+            };
             palette.slab_edge = if light_ground(slab) {
                 grey(1., 0.9)
             } else {
@@ -251,8 +387,10 @@ impl Palette {
             palette.quiet = ink.opacity(QUIET);
             palette.chosen = ink;
             palette.chosen_ink = ink_on(ink);
-            palette.card_ink = ink;
-            palette.card_quiet = ink.opacity(QUIET);
+            // The library's card stays as it is: its ink is the one that reads on it, not the slab's.
+            let card_ink = ink_on(palette.card);
+            palette.card_ink = card_ink;
+            palette.card_quiet = card_ink.opacity(QUIET);
         }
         if let Some(card) = own.card {
             let ink = ink_on(card);
@@ -385,8 +523,8 @@ mod tests {
         assert_eq!(palette.ink, grey(LIGHT_INK, 1.));
         assert_eq!(
             palette.card_ink,
-            grey(LIGHT_INK, 1.),
-            "cards follow the slab until given their own"
+            grey(DARK_INK, 1.),
+            "the library's white card keeps the ink that reads on it"
         );
         assert_eq!(palette.rail_ink, grey(DARK_INK, 1.));
         assert!(
@@ -429,5 +567,60 @@ mod tests {
             grey(DARK_INK, 1.),
             "dark words on a yellow key"
         );
+    }
+
+    #[test]
+    fn a_light_card_on_a_dark_slab_gives_its_parts_the_card_s_ink_and_wells() {
+        let palette = library(false).coloured(
+            Colours {
+                slab: Some(hsla(0.62, 0.3, 0.2, 1.)),
+                card: Some(grey(0.98, 1.)),
+                ..Colours::default()
+            },
+            1.,
+            1.,
+            1.,
+        );
+        assert_eq!(
+            palette.well,
+            grey(0., DARK_WELL),
+            "a dark slab's wells sink as Graphit's"
+        );
+        let card = palette.on_card();
+        assert_eq!(card.ink, grey(DARK_INK, 1.));
+        assert_eq!(card.chosen, grey(DARK_INK, 1.));
+        assert_eq!(card.chosen_ink, grey(LIGHT_INK, 1.));
+        assert_eq!(card.well, grey(0., LIGHT_WELL));
+    }
+
+    #[test]
+    fn a_card_like_its_slab_leaves_the_palette_as_it_is() {
+        let palette = library(false);
+        let card = palette.on_card();
+        assert_eq!(card.ink, palette.ink);
+        assert_eq!(card.well, palette.well);
+        assert_eq!(card.chosen, palette.chosen);
+    }
+
+    #[test]
+    fn on_a_card_the_app_s_own_chosen_and_wells_stay() {
+        let blue = hsla(0.6, 0.7, 0.45, 1.);
+        let well = hsla(0.6, 0.2, 0.5, 0.2);
+        let palette = library(false)
+            .coloured(
+                Colours {
+                    slab: Some(hsla(0.62, 0.3, 0.2, 1.)),
+                    chosen: Some(blue),
+                    well: Some(well),
+                    ..Colours::default()
+                },
+                1.,
+                1.,
+                1.,
+            )
+            .on_card();
+        assert_eq!(palette.ink, grey(DARK_INK, 1.), "the white card's ink");
+        assert_eq!(palette.chosen, blue);
+        assert_eq!(palette.well, well);
     }
 }

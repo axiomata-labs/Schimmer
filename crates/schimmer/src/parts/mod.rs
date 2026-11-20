@@ -4,18 +4,25 @@
 //! what lives; fields and tracks are wells. Their behaviour — focus, Enter and Space, what a screen reader hears — is
 //! gpui-base's unstyled primitives'; their motion follows reduced motion.
 //!
-//! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs.
+//! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
+//! sliders and fields.
 
+mod card;
 mod check;
 mod choice;
+mod field;
 mod key;
+mod slider;
 mod statement;
 mod switch;
 mod tabs;
 
+pub use card::{CARD_CORNER, Card};
 pub use check::{Check, Radio, Radios};
 pub use choice::Choice;
+pub use field::{NumberField, SearchField, TextArea, TextField};
 pub use key::Key;
+pub use slider::Slider;
 pub use statement::Statement;
 pub use switch::Switch;
 pub use tabs::{Tabs, TabsLook};

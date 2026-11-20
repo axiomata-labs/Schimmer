@@ -10,13 +10,16 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::assets::{Assets, IconName};
+use gpui_kit::base::slider::SliderState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Check, Choice, Key, Radio, Radios, Statement, Switch as Toggle, Tabs, TabsLook,
+    Card, Check, Choice, Key, NumberField, Radio, Radios, SearchField, Slider, Statement,
+    Switch as Toggle, Tabs, TabsLook, TextArea, TextField,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -61,6 +64,8 @@ struct Gallery {
     choice: usize,
     /// The parts' own states on the page "Knöpfe".
     board: Board,
+    /// The fields and sliders on the page "Werte".
+    fields: Fields,
     /// A painted desktop behind the slabs, for a picture taken without a screen.
     desk: bool,
     /// The gallery's focus, held by the shell's root: its keys (⌘0, Esc) count from the start.
@@ -86,6 +91,82 @@ impl Default for Board {
             choice: 1,
             line_tab: 0,
             pill_tab: 1,
+        }
+    }
+}
+
+/// The fields and sliders on the page "Werte": they keep their own text and measure.
+struct Fields {
+    name: Entity<InputState>,
+    search: Entity<InputState>,
+    note: Entity<TextareaState>,
+    count: Entity<InputState>,
+    volume: Entity<SliderState>,
+    pitch: Entity<SliderState>,
+    span: Entity<SliderState>,
+    /// A slider that cannot be moved, and the parts on the card: each part keeps a state of its own.
+    held: Entity<SliderState>,
+    card_volume: Entity<SliderState>,
+    card_search: Entity<InputState>,
+}
+
+impl Fields {
+    fn new(window: &mut Window, cx: &mut App) -> Self {
+        Self {
+            name: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Name der Stimme")
+                    .default_value("Aurora")
+            }),
+            search: cx.new(|cx| InputState::new(window, cx).placeholder("Stimmen suchen")),
+            note: cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .placeholder("Wie soll sie klingen?")
+                    .rows(3)
+            }),
+            count: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value("3")
+                    .step(1.)
+                    .min(1.)
+                    .max(12.)
+            }),
+            volume: cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(100.)
+                    .step(1.)
+                    .default_value(64.)
+            }),
+            held: cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(100.)
+                    .step(1.)
+                    .default_value(64.)
+            }),
+            card_volume: cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(100.)
+                    .step(1.)
+                    .default_value(40.)
+            }),
+            card_search: cx.new(|cx| InputState::new(window, cx).placeholder("Stimmen suchen")),
+            pitch: cx.new(|_| {
+                SliderState::new()
+                    .min(-12.)
+                    .max(12.)
+                    .step(1.)
+                    .default_value(3.)
+            }),
+            span: cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(24.)
+                    .step(1.)
+                    .default_value((8., 18.))
+            }),
         }
     }
 }
@@ -206,7 +287,6 @@ impl Gallery {
 
     /// The page "Knöpfe": the new parts (step 3, keys, choices and tabs) in their states.
     fn board(&self, cx: &mut Context<Self>) -> AnyElement {
-        let palette = Palette::of(cx);
         let board = &self.board;
         let this = cx.entity().downgrade();
         let set = move |change: fn(&mut Board, usize)| {
@@ -219,16 +299,7 @@ impl Gallery {
                 .ok();
             }
         };
-        let section = |title: &'static str, body: AnyElement| {
-            v_flex()
-                .p(px(18.))
-                .gap(px(14.))
-                .rounded(px(18.))
-                .bg(palette.card)
-                .text_color(palette.card_ink)
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
-                .child(body)
-        };
+        let section = |title: &'static str, body: AnyElement| Card::new().title(title).child(body);
         let row = || h_flex().gap(px(10.)).flex_wrap().items_center();
         let flip = set(|board, on| board.switch = on == 1);
         let tick = set(|board, on| board.check = on == 1);
@@ -339,6 +410,82 @@ impl Gallery {
                     )
                     .into_any_element(),
             ))
+            .into_any_element()
+    }
+
+    /// The page "Werte": sliders and fields (step 3, values and words).
+    fn values(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Palette::of(cx);
+        let fields = &self.fields;
+        let labelled = |label: &'static str, part: AnyElement| {
+            v_flex()
+                .gap(px(6.))
+                .child(div().text_sm().text_color(palette.quiet).child(label))
+                .child(part)
+        };
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Regler und Felder.").lead("Schritt 3, zweite Gruppe."))
+            .child(
+                v_flex()
+                    .gap(px(14.))
+                    .child(labelled(
+                        "Lautstärke",
+                        Slider::new("volume", &fields.volume, "Lautstärke").into_any_element(),
+                    ))
+                    .child(labelled(
+                        "Tonhöhe",
+                        Slider::new("pitch", &fields.pitch, "Tonhöhe")
+                            .from_middle()
+                            .into_any_element(),
+                    ))
+                    .child(labelled(
+                        "Ruhezeit",
+                        Slider::new("span", &fields.span, "Ruhezeit")
+                            .ends("Von", "Bis")
+                            .into_any_element(),
+                    ))
+                    .child(labelled(
+                        "Gesperrt",
+                        Slider::new("held", &fields.held, "Gesperrt")
+                            .disabled(true)
+                            .into_any_element(),
+                    )),
+            )
+            .child(
+                v_flex()
+                    .gap(px(14.))
+                    .child(SearchField::new(&fields.search, "Stimmen suchen"))
+                    .child(labelled(
+                        "Name",
+                        TextField::new(&fields.name)
+                            .icon(IconName::User)
+                            .clearable()
+                            .into_any_element(),
+                    ))
+                    .child(labelled(
+                        "Beschreibung",
+                        TextArea::new(&fields.note).into_any_element(),
+                    ))
+                    .child(labelled(
+                        "Sätze",
+                        NumberField::new(&fields.count, "Sätze")
+                            .steps("Weniger", "Mehr")
+                            .into_any_element(),
+                    )),
+            )
+            .child(
+                Card::new()
+                    .title("Auf einer Kachel")
+                    .child(Slider::new(
+                        "card-volume",
+                        &fields.card_volume,
+                        "Lautstärke",
+                    ))
+                    .child(SearchField::new(&fields.card_search, "Stimmen suchen"))
+                    .child(Choice::new("card-choice", ["Leise", "Normal", "Laut"]).chosen(1))
+                    .child(Toggle::new("card-switch", "Mitschnitt").on(true)),
+            )
             .into_any_element()
     }
 
@@ -475,6 +622,8 @@ impl Render for Gallery {
                 SharedString::from(format!("slab-{index}")),
                 if self.page == 1 && index == 0 {
                     self.board(cx)
+                } else if self.page == 3 && index == 0 {
+                    self.values(cx)
                 } else {
                     self.content(index, cx)
                 },
@@ -599,6 +748,7 @@ fn main() {
                     switch: true,
                     choice: 1,
                     board: Board::default(),
+                    fields: Fields::new(window, cx),
                     desk,
                     focus,
                 }

@@ -1,15 +1,16 @@
 //! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
-//! choose, Enter never chooses twice.
+//! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gpui_kit::base::slider::{SliderState, SliderValue};
 use gpui_kit::{
-    AppContext as _, Context, IntoElement, ParentElement as _, Render, TestAppContext, Window,
-    WindowOptions, div,
+    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, Window, WindowOptions, div, px,
 };
 
-use super::{Choice, Tabs};
+use super::{Choice, Slider, Tabs};
 
 /// A window with tabs and a choice, each keeping what it was asked for.
 struct Board {
@@ -90,4 +91,69 @@ fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut Tes
         Some(&("choice", 1)),
         "a key with a modifier is the app's"
     );
+}
+
+/// A window with a range slider, its state kept outside to read back.
+struct Span {
+    state: Entity<SliderState>,
+}
+
+impl Render for Span {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(400.))
+            .child(Slider::new("span", &self.state, "Ruhezeit").ends("Von", "Bis"))
+    }
+}
+
+#[gpui_kit::test]
+fn each_thumb_of_a_span_is_a_stop_and_the_keys_move_it_but_never_past_the_other(
+    cx: &mut TestAppContext,
+) {
+    let (window, state) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let state = cx.new(|_| {
+            SliderState::new()
+                .min(0.)
+                .max(24.)
+                .step(1.)
+                .default_value((8., 18.))
+        });
+        let shown = state.clone();
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| Span { state: shown })
+        })
+        .expect("a test window opens")
+        .0;
+        (window, state)
+    });
+    let value = |cx: &mut TestAppContext| cx.read(|cx| state.read(cx).value());
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    next(cx);
+    cx.simulate_keystrokes(window, "right");
+    assert_eq!(
+        value(cx),
+        SliderValue::Range(9., 18.),
+        "the first stop is the start's thumb"
+    );
+    cx.simulate_keystrokes(window, "end");
+    assert_eq!(
+        value(cx),
+        SliderValue::Range(18., 18.),
+        "it stops at the end's thumb"
+    );
+    next(cx);
+    cx.simulate_keystrokes(window, "pageup");
+    assert_eq!(
+        value(cx),
+        SliderValue::Range(18., 24.),
+        "then the end's thumb, ten steps at most to the end"
+    );
+    cx.simulate_keystrokes(window, "home");
+    assert_eq!(value(cx), SliderValue::Range(18., 18.));
 }
