@@ -40,7 +40,7 @@ actions!(schimmer_shell, [FoldRail, CloseDrawer]);
 const CONTEXT: &str = "SchimmerShell";
 
 /// The room round the slabs inside the window: their shadows fall into it, px.
-pub const MARGIN: f32 = 24.;
+pub const MARGIN: f32 = 16.;
 /// The gap between two slabs, px.
 pub const GAP: f32 = 12.;
 /// A slab's corner, px.
@@ -69,10 +69,13 @@ const LIGHTS_IN_SLAB: (f32, f32) = (MARGIN + 24., MARGIN + 20.);
 /// How wide the three buttons stand together where the system cannot say, px: in a folded rail they stand in its
 /// middle.
 const LIGHTS_WIDTH: f32 = 60.;
-/// The grip along an edge of the window: its outer part of the margin, so the inner part still moves the window, px.
-const EDGE_GRIP: f32 = 10.;
-/// The grip at a corner of the window, from the window's edge: as deep as the margin, px.
-const CORNER_GRIP: f32 = MARGIN;
+/// The grip along an edge of the window: the whole margin, from the window's edge to the slabs'. macOS shows its own
+/// resize cursor at the window's edge and cannot be stopped without losing the zoom button, so the grip runs on from
+/// there without a break: the cursor changes once, px.
+const EDGE_GRIP: f32 = MARGIN;
+/// The grip at a corner of the window, from the window's edge: the margin and a little of the slab's rounded corner —
+/// its curve and the slab's padding, where nothing is laid that could be pressed, px.
+const CORNER_GRIP: f32 = MARGIN + 10.;
 /// The least the window is resized to, px.
 const LEAST_WINDOW: (f64, f64) = (480., 360.);
 /// What the first slab's head leaves free for the three buttons, px.
@@ -375,6 +378,8 @@ pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, 
         None => crate::glass::dress(appearance, glass, None, cx),
     }
     cx.set_global(Look(glass));
+    // The library's typeface, unless the app chose its own (Q12).
+    crate::font::install(cx);
 }
 
 /// The shell's keys, inside the shell only: ⌘0 folds or opens the rail, Esc closes an open drawer.

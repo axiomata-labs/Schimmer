@@ -3,6 +3,8 @@
 //!
 //! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]`;
 //! a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png [--window WxH]`.
+//! Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder holds a file per
+//! weight; `--family NAME` alone takes one the system has.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -12,6 +14,8 @@ use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
+use schimmer::grid::{Cell, Grid, Size};
+use schimmer::parts::Statement;
 use schimmer::shell::{self, Anchor, Float, Page, Palette, Rail, Shell, Side, Slab};
 use schimmer::theme::{self, Appearance, Glass};
 
@@ -51,6 +55,8 @@ struct Gallery {
     choice: usize,
     /// A painted desktop behind the slabs, for a picture taken without a screen.
     desk: bool,
+    /// The gallery's focus, held by the shell's root: its keys (⌘0, Esc) count from the start.
+    focus: FocusHandle,
 }
 
 /// Dresses the theme for `sight`, with GEO's red as the accent where asked.
@@ -163,30 +169,44 @@ impl Gallery {
                 .ok();
             },
         );
-        let (title, lead) = match index {
-            0 => ("48 % sichtbar.", Some("Platz 7 von 7.")),
-            1 => ("Inspektor", None),
-            2 => ("Verlauf", None),
-            _ => ("Quellen", None),
+        let head = match index {
+            0 => Statement::new("48 % sichtbar.")
+                .lead("Platz 7 von 7.")
+                .into_any_element(),
+            1 => Statement::new("Inspektor").into_any_element(),
+            2 => Statement::new("Verlauf").into_any_element(),
+            _ => Statement::new("Quellen").into_any_element(),
         };
-        v_flex()
-            .gap(px(16.))
-            .child(
+        let figure = |label: &'static str, value: &'static str, note: &'static str| {
+            card(
+                label,
                 v_flex()
                     .child(
                         div()
                             .text_3xl()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
+                            .child(value),
                     )
-                    .children(lead.map(|lead| {
-                        div()
-                            .text_3xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(palette.quiet)
-                            .child(lead)
-                    })),
+                    .child(div().text_sm().text_color(palette.quiet).child(note))
+                    .into_any_element(),
             )
+        };
+        // The first slab shows the grid: three figures side by side where it is wide, one under the other where not.
+        let figures = (index == 0).then(|| {
+            Grid::new("figures").cells([
+                Cell::new(figure("Sichtbarkeit", "48 %", "+6 seit letzter Woche"))
+                    .at(Size::Medium, 6)
+                    .at(Size::Wide, 4),
+                Cell::new(figure("Erwähnungen", "1.284", "in 30 Tagen"))
+                    .at(Size::Medium, 6)
+                    .at(Size::Wide, 4),
+                Cell::new(figure("Quellen", "37", "davon 12 neu")).at(Size::Wide, 4),
+            ])
+        });
+        v_flex()
+            .gap(px(16.))
+            .child(head)
+            .children(figures)
             .child(card(
                 "Steuerung",
                 v_flex()
@@ -244,7 +264,7 @@ impl Render for Gallery {
             ])
             .apart(page(4, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
-        let mut shell = Shell::new("gallery").rail(rail);
+        let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
             let slab = Slab::new(
                 SharedString::from(format!("slab-{index}")),
@@ -298,6 +318,8 @@ fn main() {
         red: flag("--red"),
     };
     let shot = value("--shot").map(PathBuf::from);
+    let font = value("--font").map(PathBuf::from);
+    let family = value("--family");
     let (width, height) = value("--window")
         .and_then(|size| {
             let (w, h) = size.split_once('x')?;
@@ -308,6 +330,40 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         shell::bind_keys(cx);
+        if font.is_some() && family.is_none() {
+            eprintln!("--font needs --family: the name the typeface is known by");
+        }
+        if let Some(family) = &family {
+            // A variable font gives GPUI only its default weight: a folder of fixed weights shows the font as it is.
+            let files: Vec<PathBuf> = match &font {
+                Some(file) => match std::fs::read_dir(file) {
+                    Ok(entries) => entries
+                        .filter_map(Result::ok)
+                        .map(|entry| entry.path())
+                        .filter(|path| {
+                            path.extension()
+                                .is_some_and(|ext| ext == "ttf" || ext == "otf")
+                        })
+                        .collect(),
+                    Err(_) => vec![file.clone()],
+                },
+                None => Vec::new(),
+            };
+            let chosen = files
+                .iter()
+                .map(|file| {
+                    std::fs::read(file)
+                        .map(Into::into)
+                        .map_err(|err| err.to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .and_then(|fonts| {
+                    schimmer::font::choose(family.clone(), fonts, cx).map_err(|err| err.to_string())
+                });
+            if let Err(err) = chosen {
+                eprintln!("the typeface {family} could not be loaded: {err}");
+            }
+        }
         dress(sight, None, cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -320,13 +376,18 @@ fn main() {
             ..Default::default()
         };
         let desk = shot.is_some();
-        let opened = gpui_kit::open_window(options, cx, |_, cx| {
-            cx.new(|_| Gallery {
-                sight,
-                page: 0,
-                switch: true,
-                choice: 1,
-                desk,
+        let opened = gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                Gallery {
+                    sight,
+                    page: 0,
+                    switch: true,
+                    choice: 1,
+                    desk,
+                    focus,
+                }
             })
         });
         match opened {

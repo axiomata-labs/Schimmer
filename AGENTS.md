@@ -18,10 +18,13 @@ Lirvel, later by Glut's window and the Studio. One crate:
   catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass and
   the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over the
   desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
-  masked to the slabs; `shell/layout.rs` shares the room, `shell/native.rs` holds what only macOS does).
+  masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
+  `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
+  (the parts of the floating look, drawn by Schimmer itself — so far `Statement`), `font` (Inter in four fixed weights,
+  the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
-for every app, every visible part drawn by Schimmer itself (`parts`, `grid` to come), `glass` kept until Lirvel has
+for every app, every visible part drawn by Schimmer itself (`parts`, step 3 of the plan), `glass` kept until Lirvel has
 moved. The spike that showed what the platform allows: [`docs/slabs-spike.md`](docs/slabs-spike.md).
 
 [`docs/glass.md`](docs/glass.md) says what the glass look is made of, how an app takes it on, and what cost time to

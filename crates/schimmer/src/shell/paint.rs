@@ -20,7 +20,7 @@ const SLAB_ALPHA_FLOOR: f32 = 0.5;
 const ALIVE_EDGE: f32 = 0.75;
 const ALIVE_GLOW: f32 = 0.45;
 /// How far the glow reaches, px: within the window's margin ([`super::MARGIN`]).
-const ALIVE_GLOW_BLUR: f32 = 12.;
+const ALIVE_GLOW_BLUR: f32 = 6.;
 
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
@@ -138,8 +138,8 @@ impl Palette {
     pub fn slab_shadow(&self) -> Vec<BoxShadow> {
         let strength = if self.dark { 1.25 } else { 1. };
         vec![
-            BoxShadow::new(px(0.), px(3.), grey(0., 0.22 * strength)).blur_radius(px(8.)),
-            BoxShadow::new(px(0.), px(1.), grey(0., 0.12 * strength)).blur_radius(px(4.)),
+            BoxShadow::new(px(0.), px(2.), grey(0., 0.22 * strength)).blur_radius(px(5.)),
+            BoxShadow::new(px(0.), px(1.), grey(0., 0.12 * strength)).blur_radius(px(3.)),
         ]
     }
 

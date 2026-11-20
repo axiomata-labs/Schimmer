@@ -60,12 +60,25 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 - **Q20 Pictures of parts:** the gallery takes both — headless (fast, no glass) and from the screen (with glass, needs
   an unlocked Mac); a board of every part's states, light and dark, kept to compare before and after a change.
 
+- **Q22 Colours an app chooses (owner, 2026-11-20):** Graphit and Papier are the defaults, not a limit. An app may
+  give any role of the palette its own colour, per appearance — the rail, the slabs, the cards, the wells, the
+  chosen, the accent — and leave the rest to the library. Where it gives a ground (rail, slab, card) and no ink, the
+  ink and the quiet ink are taken from that ground's lightness, so words stay readable on any colour. Every part
+  reads its colours from the palette's roles only, never a grey of its own, so one change reaches all of them.
+- **Q23 The catalog (owner, 2026-11-20):** once the parts are done, the gallery grows into an app of its own that shows
+  everything there is: every part in every state, its code beside it, light and dark, glass and solid — and a corner
+  to try an app's own colours (Q22) on all of it at once.
+- **Q24 Design reviews (owner, 2026-11-20):** after its move, each app gets a review of its design: pictures of every
+  page (Graphit and Papier, glass and solid, a narrow window), and per page its one `Statement`, which slabs, what
+  belongs in a float, what GEO's ideas (figure tiles, filter chips, the width used) would add. The result is a list
+  of proposals for the owner to choose from.
+
 ## Order (Q21)
 
 1. The shell: slabs, the rail (three sides, folding), floats, the glass's mask, the native module — and the gallery.
 2. The grid and `Statement`; the font chosen.
 3. The parts, in groups: keys and choices → values and input → showing → picture → overlays.
-4. Hauch moves over.
-5. Lirvel moves over.
+4. Hauch moves over (its shell first, 2026-11-20; its parts after step 3), then its design review (Q24).
+5. Lirvel moves over, then its design review (Q24).
 6. `glass` and the old frames go.
-7. Charts; the Studio.
+7. Charts; the catalog (Q23); the Studio.
