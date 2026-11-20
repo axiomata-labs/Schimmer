@@ -1,0 +1,291 @@
+//! What overlays share: a sheet over the page (a card's colour, a float's shadow, round corners) that comes at ease
+//! and goes quickly — at once where motion is to be spared —, and the list of a menu on it: a light that follows
+//! the pointer and the arrow keys from item to item and glides like the drop of the choice, a tick on the chosen
+//! one, Enter or Space to take the lit one, Escape or Tab to close.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{Icon, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::DISABLED;
+use super::choice::ink_surface;
+use crate::glass::marker::{Spots, Way};
+use crate::shell::Palette;
+
+/// How long a sheet takes to come, and to go: it comes at ease and leaves quickly.
+const COMES: Duration = Duration::from_millis(170);
+const GOES: Duration = Duration::from_millis(110);
+/// A sheet's corner, and the room inside it around a menu's items, px.
+pub(super) const SHEET_CORNER: f32 = 16.;
+pub(super) const SHEET_INSET: f32 = 5.;
+/// A menu item's height, corner and the room beside its words, px.
+pub(super) const ITEM_HEIGHT: f32 = 30.;
+const ITEM_CORNER: f32 = 10.;
+const ITEM_PAD: f32 = 10.;
+const ITEM_GAP: f32 = 8.;
+/// The room between what a sheet hangs from and the sheet, and between the sheet and the window's edge, px.
+pub(super) const HANG: f32 = 6.;
+pub(super) const WINDOW_ROOM: f32 = 8.;
+/// The tallest a menu grows before it scrolls, px.
+pub(super) const MENU_MOST: f32 = 320.;
+
+/// Whether an overlay is open, and since when it comes or goes.
+#[derive(Default)]
+pub(super) struct Turning {
+    pub open: bool,
+    turned: Option<Instant>,
+}
+
+impl Turning {
+    /// Open, or closed: from now on it comes, or goes.
+    pub fn turn(&mut self, open: bool) {
+        if self.open != open {
+            self.open = open;
+            self.turned = Some(Instant::now());
+        }
+    }
+
+    /// How far it has come, 0–1, and whether it is still on its way; at once where it must `still` (reduced motion).
+    pub fn shown(&self, still: bool) -> (f32, bool) {
+        let rest = if self.open { 1. } else { 0. };
+        let Some(turned) = self.turned.filter(|_| !still) else {
+            return (rest, false);
+        };
+        let lasts = if self.open { COMES } else { GOES };
+        let gone = turned.elapsed().as_secs_f32() / lasts.as_secs_f32();
+        if gone >= 1. {
+            return (rest, false);
+        }
+        let eased = ease_out_quint()(gone);
+        (if self.open { eased } else { 1. - eased }, true)
+    }
+}
+
+/// The ground of an overlay: a card's colour, the slabs' edge, a float's shadow.
+pub(super) fn sheet(palette: &Palette) -> Div {
+    div()
+        .bg(palette.card)
+        .border_1()
+        .border_color(palette.slab_edge)
+        .rounded(px(SHEET_CORNER))
+        .shadow(palette.float_shadow())
+        .text_color(palette.card_ink)
+}
+
+/// An item of a menu.
+#[derive(Clone, Debug)]
+pub struct MenuItem {
+    pub(super) label: SharedString,
+    pub(super) icon: Option<IconName>,
+    pub(super) grave: bool,
+    pub(super) disabled: bool,
+}
+
+impl MenuItem {
+    /// An item that says `label`.
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+            grave: false,
+            disabled: false,
+        }
+    }
+
+    /// A sign before its words.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// It takes something away for good: its words wear the colour of danger.
+    pub fn grave(mut self) -> Self {
+        self.grave = true;
+        self
+    }
+
+    /// Whether it cannot be taken: the light passes it by.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// What is told the item the light comes to, and the item taken.
+pub(super) type Lit = Rc<dyn Fn(usize, &mut App)>;
+pub(super) type Taken = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// What a key asks of an open menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asked {
+    /// The light to this item.
+    Light(usize),
+    /// The lit item taken.
+    Take,
+    /// The menu closed, nothing taken.
+    Close,
+}
+
+/// What `key` asks of a menu whose light is on `lit`, among items of which `usable` can be taken: the arrows go round
+/// and pass by what cannot be taken.
+pub(super) fn asked(lit: usize, key: &str, usable: &[bool]) -> Option<Asked> {
+    let count = usable.len();
+    let usable_at = |index: usize| usable.get(index).copied().unwrap_or(false);
+    let walk = |from: usize, forward: bool| {
+        (1..=count)
+            .map(|step| {
+                if forward {
+                    (from + step) % count
+                } else {
+                    (from + count * 2 - step) % count
+                }
+            })
+            .find(|&index| usable_at(index))
+    };
+    match key {
+        // A way out, also from a menu with nothing in it.
+        "escape" | "tab" => Some(Asked::Close),
+        _ if count == 0 => None,
+        "down" => walk(lit, true).map(Asked::Light),
+        "up" => walk(lit, false).map(Asked::Light),
+        "home" => walk(count - 1, true).map(Asked::Light),
+        "end" => walk(0, false).map(Asked::Light),
+        "enter" | "space" => usable_at(lit).then_some(Asked::Take),
+        _ => None,
+    }
+}
+
+/// The items of a menu, for a sheet: `lit` under the light, `chosen` ticked. `light` is called as the pointer comes
+/// over an item, `take` when one is clicked.
+pub(super) fn items(
+    items: &[MenuItem],
+    lit: usize,
+    chosen: Option<usize>,
+    spots: &Spots,
+    palette: &Palette,
+    light: Lit,
+    take: Taken,
+) -> Vec<AnyElement> {
+    let mut list: Vec<AnyElement> = vec![
+        spots
+            .marker(
+                lit.min(items.len().saturating_sub(1)),
+                Way::Down,
+                ink_surface(palette.well),
+                px(ITEM_CORNER),
+            )
+            .into_any_element(),
+    ];
+    list.extend(items.iter().enumerate().map(|(index, item)| {
+        let (light, take) = (Rc::clone(&light), Rc::clone(&take));
+        let ink = if item.grave {
+            palette.danger
+        } else {
+            palette.card_ink
+        };
+        div()
+            .id(("item", index))
+            .role(Role::MenuItem)
+            .aria_label(item.label.clone())
+            .when(chosen.is_some(), |row| {
+                row.aria_selected(chosen == Some(index))
+            })
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(ITEM_GAP))
+            .h(px(ITEM_HEIGHT))
+            .px(px(ITEM_PAD))
+            .rounded(px(ITEM_CORNER))
+            .text_sm()
+            .text_color(ink)
+            .child(spots.note(index))
+            .children(item.icon.map(|icon| Icon::new(icon).small()))
+            .child(div().flex_1().truncate().child(item.label.clone()))
+            .when(chosen == Some(index), |row| {
+                row.child(Icon::new(IconName::Check).small())
+            })
+            .when(item.disabled, |row| {
+                row.opacity(DISABLED).cursor_not_allowed()
+            })
+            .when(!item.disabled, |row| {
+                row.cursor_pointer()
+                    .on_hover(move |over, _, cx| {
+                        if *over {
+                            light(index, cx);
+                        }
+                    })
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        take(index, window, cx);
+                    })
+            })
+            .into_any_element()
+    }));
+    list
+}
+
+/// How tall a menu of `count` items stands, fully come: all of them, or [`MENU_MOST`] and a scroll.
+pub(super) fn menu_height(count: usize) -> f32 {
+    // Its items, the room around them, and its edge above and below.
+    (count as f32 * ITEM_HEIGHT + 2. * SHEET_INSET + 2.).min(MENU_MOST)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::{Asked, ITEM_HEIGHT, MENU_MOST, Turning, asked, menu_height};
+
+    #[test]
+    fn the_arrows_go_round_and_pass_by_what_cannot_be_taken() {
+        let all = [true, true, true];
+        assert_eq!(asked(0, "down", &all), Some(Asked::Light(1)));
+        assert_eq!(asked(2, "down", &all), Some(Asked::Light(0)));
+        assert_eq!(asked(0, "up", &all), Some(Asked::Light(2)));
+        let middle_off = [true, false, true];
+        assert_eq!(asked(0, "down", &middle_off), Some(Asked::Light(2)));
+        assert_eq!(asked(2, "up", &middle_off), Some(Asked::Light(0)));
+        let first_off = [false, true, true];
+        assert_eq!(asked(2, "home", &first_off), Some(Asked::Light(1)));
+        assert_eq!(asked(1, "end", &[true, true, false]), Some(Asked::Light(1)));
+        assert_eq!(
+            asked(1, "enter", &middle_off),
+            None,
+            "what cannot be taken is not taken"
+        );
+        assert_eq!(asked(0, "enter", &all), Some(Asked::Take));
+        assert_eq!(asked(0, "escape", &all), Some(Asked::Close));
+        assert_eq!(asked(0, "a", &all), None);
+        assert_eq!(asked(0, "down", &[]), None);
+        assert_eq!(
+            asked(0, "escape", &[]),
+            Some(Asked::Close),
+            "an empty menu can be left"
+        );
+    }
+
+    #[test]
+    fn a_menu_is_as_tall_as_its_items_until_it_scrolls() {
+        assert!(menu_height(3) > 3. * ITEM_HEIGHT);
+        assert!(menu_height(3) < 4. * ITEM_HEIGHT);
+        assert_eq!(menu_height(100), MENU_MOST);
+    }
+
+    #[gpui_kit::test]
+    fn an_overlay_that_must_not_move_is_there_or_gone_at_once(_: &mut TestAppContext) {
+        let mut turning = Turning::default();
+        assert_eq!(turning.shown(false), (0., false));
+        turning.turn(true);
+        assert_eq!(turning.shown(true), (1., false));
+        let (coming, moving) = turning.shown(false);
+        assert!(moving && coming < 1., "just opened, it is on its way");
+        turning.turn(false);
+        assert_eq!(turning.shown(true), (0., false));
+    }
+}

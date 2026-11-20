@@ -38,6 +38,9 @@ const QUIET: f32 = 0.58;
 /// How deep a well sinks below a dark ground and a light one: black, this strong.
 const DARK_WELL: f32 = 0.28;
 const LIGHT_WELL: f32 = 0.06;
+/// How strongly the page behind a dialog is dimmed on Graphit and on Papier: more on Papier, whose page is bright.
+const DARK_SCRIM: f32 = 0.45;
+const LIGHT_SCRIM: f32 = 0.28;
 
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
@@ -219,6 +222,8 @@ pub struct Palette {
     pub accent_ink: Hsla,
     /// What takes something away for good: the theme's colour of danger, on the word of a grave key.
     pub danger: Hsla,
+    /// What lies over the page behind a dialog: it dims the page, so the dialog is what is seen.
+    pub scrim: Hsla,
 }
 
 impl Palette {
@@ -272,6 +277,7 @@ impl Palette {
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
                 danger: theme.danger,
+                scrim: grey(0., DARK_SCRIM),
             }
         } else {
             Self {
@@ -299,6 +305,7 @@ impl Palette {
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
                 danger: theme.danger,
+                scrim: grey(0., LIGHT_SCRIM),
             }
         };
         let palette = match own {
@@ -480,6 +487,7 @@ mod tests {
             accent: hsla(0.06, 0.6, 0.5, 1.),
             accent_ink: grey(1., 1.),
             danger: hsla(0., 0.7, 0.5, 1.),
+            scrim: grey(0., LIGHT_SCRIM),
         }
     }
 

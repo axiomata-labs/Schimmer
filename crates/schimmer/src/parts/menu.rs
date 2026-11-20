@@ -1,0 +1,504 @@
+//! Menus. The picker: one choice among many, a well that shows what is chosen, and under it — on a click, Enter,
+//! Space or an arrow key — a sheet with the options, unrolling from it and rolling back. The context menu: what can be
+//! done with a thing, at the pointer, on a right click or a click with ⌃ held. Both keep the keys of a menu (see
+//! [`super::overlay`]); closed, the focus goes back where it was.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::Button as BaseButton;
+use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::overlay::{
+    Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
+    sheet,
+};
+use super::{CONTROL_HEIGHT, DISABLED, EDGE};
+use crate::glass::marker::Spots;
+use crate::shell::Palette;
+
+/// The picker's width, unless asked for another, and the room beside its words, px.
+const PICKER_WIDTH: f32 = 200.;
+const PICKER_LEAD: f32 = 14.;
+const PICKER_END: f32 = 10.;
+/// A context menu's least width, px.
+const CONTEXT_WIDTH: f32 = 200.;
+/// The share of its coming in which a sheet fades in: it is seen at once, and unrolls on.
+const FADE_IN: f32 = 0.5;
+/// A half turn: the picker's chevron turns over as the sheet comes.
+const HALF_TURN: f32 = std::f32::consts::PI;
+
+/// What a menu keeps from frame to frame.
+struct MenuState {
+    turning: Turning,
+    /// The item under the light.
+    lit: usize,
+    /// Where the picker stood, or where the context menu was asked for, when last laid out.
+    at: Rc<Cell<Bounds<Pixels>>>,
+    /// The sheet's focus: the keys reach it while it is open.
+    focus: FocusHandle,
+    /// Where the focus was before the menu opened: it goes back there.
+    before: Option<FocusHandle>,
+    scroll: ScrollHandle,
+    /// The context menu's area: a stop for the Tab key, where ⇧F10 opens the menu.
+    area: FocusHandle,
+    /// Where the context menu's area stood when last laid out.
+    region: Rc<Cell<Bounds<Pixels>>>,
+}
+
+impl MenuState {
+    fn new(cx: &mut App) -> Self {
+        Self {
+            turning: Turning::default(),
+            lit: 0,
+            at: Rc::default(),
+            focus: cx.focus_handle(),
+            before: None,
+            scroll: ScrollHandle::new(),
+            area: cx.focus_handle(),
+            region: Rc::default(),
+        }
+    }
+}
+
+/// Opens the menu of `state` with the light on `lit`, or closes it and gives the focus back — only if it is still the
+/// menu's: whatever took it since (a press elsewhere, the Tab key) keeps it.
+fn turn(state: &Entity<MenuState>, opens: bool, lit: usize, window: &mut Window, cx: &mut App) {
+    let focused = window.focused(cx);
+    let held = state.read(cx).focus.contains_focused(window, cx) || focused.is_none();
+    let (focus, before) = state.update(cx, |state, cx| {
+        state.turning.turn(opens);
+        if opens {
+            state.lit = lit;
+            state.before = focused;
+            // The light's marker is the list's first child: the items follow it.
+            state.scroll.scroll_to_item(lit + 1);
+        }
+        cx.notify();
+        (state.focus.clone(), state.before.take().filter(|_| !opens))
+    });
+    match (opens, before) {
+        (true, _) => window.focus(&focus, cx),
+        (false, Some(before)) if held => window.focus(&before, cx),
+        // Nothing to go back to: the focus leaves the sheet that is going.
+        (false, None) if held => window.blur(cx),
+        (false, _) => {}
+    }
+}
+
+/// Closes the menu of `state` once the focus has left it — the Tab key, a press on something that takes the focus —:
+/// an open menu without the focus would take no more keys.
+fn close_when_left(state: &Entity<MenuState>, window: &mut Window, cx: &mut App) {
+    let menu = state.read(cx);
+    if menu.turning.open && !menu.focus.contains_focused(window, cx) && window.focused(cx).is_some()
+    {
+        let state = state.clone();
+        window.defer(cx, move |window, cx| turn(&state, false, 0, window, cx));
+    }
+}
+
+/// The sheet of an open menu at `at` (under it for a picker, at its corner for a context menu), with `entries`.
+#[allow(clippy::too_many_arguments)]
+fn menu_sheet(
+    id: &ElementId,
+    state: &Entity<MenuState>,
+    entries: &[MenuItem],
+    chosen: Option<usize>,
+    at: Point<Pixels>,
+    least_width: Pixels,
+    spots: &Spots,
+    shown: f32,
+    take: Taken,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let palette = Palette::of(cx).on_card();
+    let (lit, focus, scroll, held) = {
+        let state = state.read(cx);
+        (
+            state.lit,
+            state.focus.clone(),
+            state.scroll.clone(),
+            state.at.get(),
+        )
+    };
+    let usable: Vec<bool> = entries.iter().map(|item| !item.disabled).collect();
+    let close = {
+        let state = state.clone();
+        Rc::new(move |window: &mut Window, cx: &mut App| turn(&state, false, 0, window, cx))
+    };
+    let light = {
+        let state = state.clone();
+        Rc::new(move |index: usize, cx: &mut App| {
+            state.update(cx, |state, cx| {
+                // A menu on its way out keeps its light where it was.
+                if state.turning.open && state.lit != index {
+                    state.lit = index;
+                    cx.notify();
+                }
+            });
+        })
+    };
+    let taken = {
+        let (state, close, take) = (state.clone(), Rc::clone(&close), Rc::clone(&take));
+        Rc::new(move |index: usize, window: &mut Window, cx: &mut App| {
+            // A second press while it goes takes nothing more.
+            if !state.read(cx).turning.open {
+                return;
+            }
+            close(window, cx);
+            take(index, window, cx);
+        })
+    };
+    let list = items(
+        entries,
+        lit,
+        chosen,
+        spots,
+        &palette,
+        light,
+        Rc::clone(&taken) as Taken,
+    );
+    let on_key = {
+        let (state, close) = (state.clone(), Rc::clone(&close));
+        move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+            let (lit, open) = {
+                let state = state.read(cx);
+                (state.lit, state.turning.open)
+            };
+            // A menu on its way out takes no more keys: they are for what has the focus again.
+            if !open {
+                return;
+            }
+            match asked(lit, event.keystroke.key.as_str(), &usable) {
+                Some(Asked::Light(next)) => state.update(cx, |state, cx| {
+                    state.lit = next;
+                    state.scroll.scroll_to_item(next + 1);
+                    cx.notify();
+                }),
+                Some(Asked::Take) => taken(lit, window, cx),
+                Some(Asked::Close) => close(window, cx),
+                None => return,
+            }
+            cx.stop_propagation();
+        }
+    };
+    let count = entries.len();
+    deferred(
+        anchored()
+            .position(at)
+            .snap_to_window_with_margin(px(WINDOW_ROOM))
+            .child(
+                sheet(&palette)
+                    .id((id.clone(), "sheet"))
+                    .role(Role::Menu)
+                    .track_focus(&focus)
+                    .occlude()
+                    .flex()
+                    .flex_col()
+                    .min_w(least_width)
+                    // It unrolls: its upper edge stays, its height comes.
+                    .h(px(menu_height(count) * shown))
+                    .overflow_hidden()
+                    .opacity((shown / FADE_IN).min(1.))
+                    // A press on what the menu hangs from is that one's to answer: it closes the menu itself.
+                    .on_mouse_down_out(move |event, window, cx| {
+                        if !held.contains(&event.position) {
+                            close(window, cx);
+                        }
+                    })
+                    .on_key_down(on_key)
+                    .child(
+                        div()
+                            .id((id.clone(), "items"))
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .p(px(SHEET_INSET))
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .children(list),
+                    ),
+            ),
+    )
+    .with_priority(1)
+}
+
+/// A picker: one choice among many. Controlled: `on_pick` gets the option taken; the owner keeps it and draws again.
+#[derive(IntoElement)]
+pub struct Picker {
+    id: ElementId,
+    name: SharedString,
+    options: Vec<MenuItem>,
+    chosen: Option<usize>,
+    placeholder: SharedString,
+    width: f32,
+    disabled: bool,
+    pick: Option<Taken>,
+}
+
+impl Picker {
+    /// A picker named `name` for a screen reader, of `options`, nothing chosen yet.
+    pub fn new(
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        options: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            options: options.into_iter().map(MenuItem::new).collect(),
+            chosen: None,
+            placeholder: SharedString::default(),
+            width: PICKER_WIDTH,
+            disabled: false,
+            pick: None,
+        }
+    }
+
+    /// The option chosen.
+    pub fn chosen(mut self, chosen: Option<usize>) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    /// What it shows in the quiet ink while nothing is chosen ("Stimme wählen").
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Its width, px: the sheet is at least as wide.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Whether the choice cannot be changed: it shows what is chosen, fainter.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Called with the option a click, Enter or Space takes.
+    pub fn on_pick(mut self, pick: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.pick = Some(Rc::new(pick));
+        self
+    }
+}
+
+impl RenderOnce for Picker {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        let state =
+            window.use_keyed_state((self.id.clone(), "menu"), cx, |_, cx| MenuState::new(cx));
+        let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
+        let (open, shown, moving, at) = {
+            let menu = state.read(cx);
+            let (shown, moving) = menu.turning.shown(cx.reduce_motion());
+            (menu.turning.open, shown, moving, Rc::clone(&menu.at))
+        };
+        if moving {
+            window.request_animation_frame();
+        }
+        close_when_left(&state, window, cx);
+        let count = self.options.len();
+        let chosen = self.chosen.filter(|chosen| *chosen < count);
+        let usable = !self.disabled && count > 0 && self.pick.is_some();
+        let focus = super::focus_of(&self.id, window, cx);
+        let focused = focus.is_focused(window);
+        let label = match chosen {
+            Some(chosen) => div().child(self.options[chosen].label.clone()),
+            None => div().text_color(palette.quiet).child(self.placeholder),
+        };
+        let toggle = {
+            let state = state.clone();
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                // The picker's click is its own: nothing under it gets it too.
+                cx.stop_propagation();
+                let opens = !state.read(cx).turning.open;
+                turn(&state, opens, chosen.unwrap_or(0), window, cx);
+            }
+        };
+        // An arrow key on the picker opens it, as on a menu of macOS.
+        let arrow = {
+            let state = state.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if matches!(event.keystroke.key.as_str(), "down" | "up")
+                    && !event.keystroke.modifiers.modified()
+                {
+                    turn(&state, true, chosen.unwrap_or(0), window, cx);
+                    cx.stop_propagation();
+                }
+            }
+        };
+        let noted = Rc::clone(&at);
+        let pill = BaseButton::new(self.id.clone())
+            .track_focus(&focus)
+            .disabled(!usable)
+            .accessibility_label(self.name)
+            .aria_expanded(open)
+            .when(usable, |pill| {
+                pill.on_click(toggle).on_key_down(arrow).cursor_pointer()
+            })
+            .when(!usable, |pill| pill.cursor_not_allowed().opacity(DISABLED))
+            .relative()
+            .flex_none()
+            .w(px(self.width))
+            .h(px(CONTROL_HEIGHT))
+            .pl(px(PICKER_LEAD))
+            .pr(px(PICKER_END))
+            .justify_between()
+            .rounded_full()
+            .bg(palette.well)
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .when(usable, |pill| {
+                pill.hover(move |style| style.border_color(palette.ink.opacity(EDGE)))
+            })
+            .text_sm()
+            .text_color(palette.ink)
+            .when(focused, |pill| pill.focus_ring_style(window, cx))
+            .child(
+                canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(label.min_w_0().truncate())
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .small()
+                    .text_color(palette.quiet)
+                    .rotate(radians(HALF_TURN * shown)),
+            );
+        let sheet = (usable && (open || shown > 0.)).then(|| {
+            let held = at.get();
+            menu_sheet(
+                &self.id,
+                &state,
+                &self.options,
+                chosen,
+                point(held.left(), held.bottom() + px(HANG)),
+                held.size.width,
+                &spots,
+                shown,
+                self.pick.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),
+                cx,
+            )
+        });
+        div().flex_none().child(pill).children(sheet)
+    }
+}
+
+/// A context menu over `area`: a right click there (or a click with ⌃ held, which macOS makes one) opens `items` at
+/// the pointer; ⇧F10 opens them from the keys while the area has the focus.
+#[derive(IntoElement)]
+pub struct ContextMenu {
+    id: ElementId,
+    area: AnyElement,
+    items: Vec<MenuItem>,
+    take: Option<Taken>,
+}
+
+impl ContextMenu {
+    /// A context menu of `items` over `area`.
+    pub fn new(
+        id: impl Into<ElementId>,
+        area: impl IntoElement,
+        items: impl IntoIterator<Item = MenuItem>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            area: area.into_any_element(),
+            items: items.into_iter().collect(),
+            take: None,
+        }
+    }
+
+    /// Called with the item a click, Enter or Space takes.
+    pub fn on_take(mut self, take: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.take = Some(Rc::new(take));
+        self
+    }
+}
+
+impl RenderOnce for ContextMenu {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state =
+            window.use_keyed_state((self.id.clone(), "menu"), cx, |_, cx| MenuState::new(cx));
+        let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
+        let (open, shown, moving, at) = {
+            let menu = state.read(cx);
+            let (shown, moving) = menu.turning.shown(cx.reduce_motion());
+            (menu.turning.open, shown, moving, menu.at.get())
+        };
+        if moving {
+            window.request_animation_frame();
+        }
+        let first = self
+            .items
+            .iter()
+            .position(|item| !item.disabled)
+            .unwrap_or(0);
+        let opens = {
+            let state = state.clone();
+            move |position: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                // Where it was asked for, as a point: the sheet hangs from there.
+                state
+                    .read(cx)
+                    .at
+                    .set(Bounds::new(position, size(px(0.), px(0.))));
+                turn(&state, true, first, window, cx);
+            }
+        };
+        let (area, region) = {
+            let menu = state.read(cx);
+            (menu.area.clone(), Rc::clone(&menu.region))
+        };
+        let noted = Rc::clone(&region);
+        let by_key = opens.clone();
+        close_when_left(&state, window, cx);
+        let sheet = (open || shown > 0.).then(|| {
+            menu_sheet(
+                &self.id,
+                &state,
+                &self.items,
+                None,
+                at.origin,
+                px(CONTEXT_WIDTH),
+                &spots,
+                shown,
+                self.take.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),
+                cx,
+            )
+        });
+        div()
+            .id(self.id.clone())
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                cx.stop_propagation();
+                opens(event.position, window, cx);
+            })
+            // From the keys: ⇧F10 or the menu key, as on the other desktops; it hangs from the area's top left.
+            .track_focus(&area)
+            .on_key_down(move |event, window, cx| {
+                let key = event.keystroke.key.as_str();
+                let asks = (key == "f10" && event.keystroke.modifiers.shift) || key == "menu";
+                if asks {
+                    cx.stop_propagation();
+                    by_key(region.get().origin, window, cx);
+                }
+            })
+            .relative()
+            .child(
+                canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(self.area)
+            .children(sheet)
+    }
+}

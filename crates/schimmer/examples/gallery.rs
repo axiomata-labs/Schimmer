@@ -18,9 +18,10 @@ use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Column, Divider, EmptyState, Figure, Key,
-    NumberField, Order, Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner,
-    Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Trend,
+    Accordion, Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Column, ContextMenu, Dialog,
+    Disclosure, Divider, EmptyState, Figure, Key, MenuItem, NumberField, Order, Picker, Popover,
+    Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner, Statement,
+    Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Toast, Trend, show_toast,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -90,6 +91,12 @@ struct Board {
     sort: (usize, Order),
     /// The voice chosen, by name: it stays chosen wherever a sort puts it.
     picked: Option<&'static str>,
+    /// The overlays on the page "Ebenen".
+    voice: Option<usize>,
+    popover: bool,
+    dialog: bool,
+    more: bool,
+    section: Option<usize>,
 }
 
 impl Default for Board {
@@ -106,6 +113,11 @@ impl Default for Board {
             row: 0,
             sort: (0, Order::Rising),
             picked: Some("Ben Kessler"),
+            voice: Some(0),
+            popover: false,
+            dialog: false,
+            more: false,
+            section: Some(0),
         }
     }
 }
@@ -556,6 +568,159 @@ impl Gallery {
             .into_any_element()
     }
 
+    /// The page "Ebenen": what lies over the page (step 3, the last group).
+    fn layers(&self, cx: &mut Context<Self>) -> AnyElement {
+        let board = &self.board;
+        let this = cx.entity().downgrade();
+        let change = move |change: fn(&mut Board)| {
+            let this = this.clone();
+            move |_: &mut Window, cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    change(&mut gallery.board);
+                    cx.notify();
+                })
+                .ok();
+            }
+        };
+        let pick_voice = {
+            let this = cx.entity().downgrade();
+            move |voice: usize, _: &mut Window, cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    gallery.board.voice = Some(voice);
+                    cx.notify();
+                })
+                .ok();
+            }
+        };
+        let open_popover = change(|board: &mut Board| board.popover = !board.popover);
+        let close_popover = change(|board: &mut Board| board.popover = false);
+        let open_dialog = change(|board: &mut Board| board.dialog = true);
+        let close_dialog = change(|board: &mut Board| board.dialog = false);
+        let (cancel, delete) = (close_dialog.clone(), close_dialog.clone());
+        let more = {
+            let toggle = change(|board: &mut Board| board.more = !board.more);
+            move |_: &bool, window: &mut Window, cx: &mut App| toggle(window, cx)
+        };
+        let section = {
+            let this = cx.entity().downgrade();
+            move |section: Option<usize>, _: &mut Window, cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    gallery.board.section = section;
+                    cx.notify();
+                })
+                .ok();
+            }
+        };
+        let toast = |says: &'static str, grave: bool| {
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                let toast = Toast::new(says, "Schließen");
+                let toast = if grave {
+                    toast.grave()
+                } else {
+                    toast.key("Rückgängig", |_, _| {})
+                };
+                show_toast(toast, cx);
+            }
+        };
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Was darüber liegt.").lead("Schritt 3, letzte Gruppe."))
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .flex_wrap()
+                    .items_center()
+                    .child(
+                        Picker::new(
+                            "voice-picker",
+                            "Stimme",
+                            ["Aurora", "Ben Kessler", "Clara Ostrow", "Dario Neri", "Edda Lund"],
+                        )
+                        .placeholder("Stimme wählen")
+                        .chosen(board.voice)
+                        .on_pick(pick_voice),
+                    )
+                    .child(
+                        Popover::new(
+                            "about-voice",
+                            "Über die Stimme",
+                            Key::new("about-key", "Über die Stimme")
+                                .icon(IconName::Info)
+                                .on_click(move |_, window, cx| open_popover(window, cx)),
+                            v_flex()
+                                .gap(px(8.))
+                                .w(px(260.))
+                                .child(div().font_weight(FontWeight::SEMIBOLD).child("Aurora"))
+                                .child(div().text_sm().child("Warm, ruhig, Deutsch. 64 Sekunden Aufnahme."))
+                                .child(Toggle::new("popover-switch", "Als Standard").on(true)),
+                        )
+                        .open(board.popover)
+                        .on_close(close_popover),
+                    )
+                    .child(
+                        Key::new("dialog-key", "Stimme löschen")
+                            .grave()
+                            .on_click(move |_, window, cx| open_dialog(window, cx)),
+                    )
+                    .child(Key::new("toast-key", "Speichern").on_click(toast("Stimme gespeichert.", false)))
+                    .child(Key::new("toast-grave", "Fehler zeigen").quiet().on_click(toast(
+                        "Die Stimme konnte nicht geladen werden.",
+                        true,
+                    ))),
+            )
+            .child(
+                ContextMenu::new(
+                    "context",
+                    Card::new()
+                        .title("Aurora")
+                        .child(div().text_sm().child("Rechtsklick oder ⌃-Klick hier öffnet ein Menü.")),
+                    [
+                        MenuItem::new("Abspielen").icon(IconName::Mic),
+                        MenuItem::new("Umbenennen"),
+                        MenuItem::new("Kopieren").icon(IconName::Copy),
+                        MenuItem::new("Teilen").disabled(true),
+                        MenuItem::new("Löschen").grave(),
+                    ],
+                )
+                .on_take(|item, _, cx| show_toast(Toast::new(format!("Menüpunkt {} gewählt.", item + 1), "Schließen"), cx)),
+            )
+            .child(
+                Card::new()
+                    .child(Disclosure::new(
+                        "more",
+                        "Mehr Einstellungen",
+                        v_flex()
+                            .gap(px(10.))
+                            .child(Toggle::new("more-a", "Pausen glätten").on(true))
+                            .child(Toggle::new("more-b", "Atmen hörbar")),
+                    )
+                    .open(board.more)
+                    .on_toggle(more)),
+            )
+            .child(
+                Accordion::new("faq")
+                    .section("Wie lange dauert eine Aufnahme?", div().text_sm().child("Etwa eine Minute."))
+                    .section("Wo liegt meine Stimme?", div().text_sm().child("Nur auf diesem Mac."))
+                    .section("Kann ich sie löschen?", div().text_sm().child("Jederzeit, unter Stimmen."))
+                    .open(board.section)
+                    .on_open(section),
+            )
+            .child(
+                Dialog::new("delete-dialog", "Stimme löschen?")
+                    .body("Aurora und ihre Aufnahme sind dann fort. Das lässt sich nicht rückgängig machen.")
+                    .key(Key::new("dialog-cancel", "Abbrechen").on_click(move |_, window, cx| cancel(window, cx)))
+                    .key(
+                        Key::new("dialog-delete", "Löschen")
+                            .primary()
+                            .grave()
+                            .on_click(move |_, window, cx| delete(window, cx)),
+                    )
+                    .open(board.dialog)
+                    .on_close(close_dialog),
+            )
+            .into_any_element()
+    }
+
     /// The table of voices on the page "Anzeige", sorted as the board says.
     fn voices(&self, cx: &mut Context<Self>) -> AnyElement {
         const VOICES: [(&str, &str, u32, u32); 5] = [
@@ -832,8 +997,9 @@ impl Render for Gallery {
                 page(1, IconName::Frame, "Knöpfe").waiting("2", "2 warten"),
                 page(2, IconName::Eye, "Anzeige"),
                 page(3, IconName::ChartPie, "Werte"),
+                page(4, IconName::Copy, "Ebenen"),
             ])
-            .apart(page(4, IconName::Settings, "Einstellungen"))
+            .apart(page(5, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -843,6 +1009,8 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 4 && index == 0 {
+                    self.layers(cx)
                 } else if self.page == 3 && index == 0 {
                     self.values(cx)
                 } else {

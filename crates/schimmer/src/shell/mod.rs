@@ -752,6 +752,8 @@ impl RenderOnce for Shell {
             .child(body)
             .children(grips)
             .children(floats)
+            // Toasts stand over the slabs and the floats; a dialog, deferred, stands over them.
+            .child(crate::parts::ToastHost)
             .children(handles)
             .children(open)
             .children(follow)

@@ -10,7 +10,7 @@ use gpui_kit::{
     TestAppContext, Window, WindowOptions, div, px,
 };
 
-use super::{Choice, Column, Slider, Table, Tabs};
+use super::{Choice, Column, Dialog, Picker, Slider, Table, Tabs};
 
 /// A window with tabs and a choice, each keeping what it was asked for.
 struct Board {
@@ -217,4 +217,122 @@ fn the_tab_key_reaches_the_chosen_row_and_the_arrows_choose_along_the_table(
     );
     cx.simulate_keystrokes(window, "home");
     assert_eq!(picks.borrow().last(), Some(&0));
+}
+
+/// A window with a picker and a dialog, each keeping what it was asked for.
+struct Layers {
+    chosen: Option<usize>,
+    dialog: bool,
+    picks: Rc<RefCell<Vec<(&'static str, usize)>>>,
+}
+
+impl Render for Layers {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (pick, close) = (cx.entity().downgrade(), cx.entity().downgrade());
+        div()
+            .size_full()
+            .child(
+                Picker::new("picker", "Stimme", ["Aurora", "Ben", "Clara"])
+                    .chosen(self.chosen)
+                    .on_pick(move |option, _, cx| {
+                        pick.update(cx, |layers, cx| {
+                            layers.picks.borrow_mut().push(("picker", option));
+                            layers.chosen = Some(option);
+                            cx.notify();
+                        })
+                        .ok();
+                    }),
+            )
+            .child(
+                Dialog::new("dialog", "Löschen?")
+                    .open(self.dialog)
+                    .on_close(move |_, cx| {
+                        close
+                            .update(cx, |layers, cx| {
+                                layers.picks.borrow_mut().push(("closed", 0));
+                                layers.dialog = false;
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn a_picker_opens_on_an_arrow_and_takes_the_lit_option_on_enter(cx: &mut TestAppContext) {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&picks);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Layers {
+                    chosen: Some(0),
+                    dialog: false,
+                    picks: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "down");
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "down");
+    cx.simulate_keystrokes(window, "down");
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    assert_eq!(
+        *picks.borrow(),
+        vec![("picker", 2)],
+        "opened on the chosen one, lit two on, taken"
+    );
+    cx.simulate_keystrokes(window, "down");
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "escape");
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(
+        picks.borrow().len(),
+        1,
+        "Escape closes without taking anything: {:?}",
+        picks.borrow()
+    );
+    // The focus is back on the picker: an arrow opens it again, Enter takes the chosen one.
+    cx.simulate_keystrokes(window, "down");
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(
+        picks.borrow().last(),
+        Some(&("picker", 2)),
+        "{:?}",
+        picks.borrow()
+    );
+}
+
+#[gpui_kit::test]
+fn a_dialog_takes_the_focus_and_closes_on_escape(cx: &mut TestAppContext) {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&picks);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Layers {
+                    chosen: None,
+                    dialog: true,
+                    picks: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "escape");
+    assert_eq!(*picks.borrow(), vec![("closed", 0)]);
 }
