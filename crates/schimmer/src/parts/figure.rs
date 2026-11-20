@@ -234,12 +234,22 @@ impl Row {
     }
 }
 
+/// A row's frame as wide as the list, or flush: reaching out by its room on either side, so its words stand where
+/// the others do. A full width would only move a flush row aside, its far end short by that room; at its natural
+/// width, stretched by the list, the room taken on both sides widens it.
+fn widened<E: Styled>(row: E, flush: bool) -> E {
+    if flush {
+        row.mx(px(-ROW_PAD))
+    } else {
+        row.w_full()
+    }
+}
+
 impl RenderOnce for Row {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let wraps = self.wraps;
-        // Flush, the row reaches out by its room on either side, so its words stand where the others do.
-        let reach = if self.flush { -ROW_PAD } else { 0. };
+        let flush = self.flush;
         let usable = !self.disabled && self.on_click.is_some();
         let ground = if self.chosen {
             palette.well
@@ -297,9 +307,8 @@ impl RenderOnce for Row {
             return div()
                 .id(self.id)
                 .role(Role::ListItem)
-                .w_full()
+                .map(|row| widened(row, flush))
                 .rounded(px(ROW_CORNER))
-                .mx(px(reach))
                 .bg(ground)
                 .when(self.disabled, |row| row.opacity(DISABLED))
                 .child(body)
@@ -329,12 +338,92 @@ impl RenderOnce for Row {
             .when(self.disabled, |row| {
                 row.inert().cursor_not_allowed().opacity(DISABLED)
             })
-            .w_full()
+            .map(|row| widened(row, flush))
             .rounded(px(ROW_CORNER))
-            .mx(px(reach))
             .bg(ground)
             .when(focused, |row| row.focus_ring_style(window, cx))
             .child(body)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Pixels, Render,
+        Styled as _, TestAppContext, Window, WindowOptions, canvas, div, px,
+    };
+
+    use super::{ROW_PAD, Row};
+
+    /// Where a row's sign before it and its part at its end lay out, as wide as a list of [`LIST`] px at [`AT`].
+    struct List {
+        flush: bool,
+        start: Rc<Cell<Option<Bounds<Pixels>>>>,
+        end: Rc<Cell<Option<Bounds<Pixels>>>>,
+    }
+
+    const AT: f32 = 100.;
+    const LIST: f32 = 200.;
+
+    fn noted(into: &Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
+        let into = Rc::clone(into);
+        canvas(move |bounds, _, _| into.set(Some(bounds)), |_, (), _, _| {}).size(px(1.))
+    }
+
+    impl Render for List {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = Row::new("row", "Eine Zeile")
+                .leading(noted(&self.start))
+                .trailing(noted(&self.end));
+            div()
+                .pl(px(AT))
+                .child(div().w(px(LIST)).flex().flex_col().child(if self.flush {
+                    row.flush()
+                } else {
+                    row
+                }))
+        }
+    }
+
+    fn laid_out(flush: bool, cx: &mut TestAppContext) -> (f32, f32) {
+        let (start, end) = (Rc::new(Cell::new(None)), Rc::new(Cell::new(None)));
+        let (seen_start, seen_end) = (Rc::clone(&start), Rc::clone(&end));
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| List {
+                    flush,
+                    start: seen_start,
+                    end: seen_end,
+                })
+            })
+            .expect("a window opens");
+        });
+        cx.run_until_parked();
+        let (start, end) = (start.get().expect("drawn"), end.get().expect("drawn"));
+        (f32::from(start.left()), f32::from(end.right()))
+    }
+
+    #[gpui_kit::test]
+    fn a_row_keeps_its_room_inside_the_list(cx: &mut TestAppContext) {
+        let (start, end) = laid_out(false, cx);
+        assert_eq!(start, AT + ROW_PAD);
+        assert_eq!(end, AT + LIST - ROW_PAD);
+    }
+
+    #[gpui_kit::test]
+    fn a_flush_row_reaches_out_on_both_sides(cx: &mut TestAppContext) {
+        let (start, end) = laid_out(true, cx);
+        assert_eq!(start, AT, "its words stand where the list's do");
+        assert_eq!(
+            end,
+            AT + LIST,
+            "its far end reaches as far out as its near one"
+        );
     }
 }
