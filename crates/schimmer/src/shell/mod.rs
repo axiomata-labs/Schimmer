@@ -69,9 +69,10 @@ const LIGHTS_IN_SLAB: (f32, f32) = (MARGIN + 24., MARGIN + 20.);
 /// How wide the three buttons stand together where the system cannot say, px: in a folded rail they stand in its
 /// middle.
 const LIGHTS_WIDTH: f32 = 60.;
-/// The grip at a corner of the window, from the window's edge: the margin and a little of the slab's rounded corner —
-/// beyond its curve, or within the slab's padding, where nothing can be pressed, px.
-const CORNER_GRIP: f32 = MARGIN + 12.;
+/// The grip along an edge of the window: its outer part of the margin, so the inner part still moves the window, px.
+const EDGE_GRIP: f32 = 10.;
+/// The grip at a corner of the window, from the window's edge: as deep as the margin, px.
+const CORNER_GRIP: f32 = MARGIN;
 /// The least the window is resized to, px.
 const LEAST_WINDOW: (f64, f64) = (480., 360.);
 /// What the first slab's head leaves free for the three buttons, px.
@@ -164,6 +165,8 @@ pub struct Rail {
     sections: Vec<(usize, SharedString)>,
     /// What a screen reader hears of the key that folds the rail, and of the one that opens it again.
     fold_names: (SharedString, SharedString),
+    /// Something lives (a microphone open, a recording under way): the rail glows in the accent.
+    alive: bool,
 }
 
 impl Rail {
@@ -175,6 +178,7 @@ impl Rail {
             chosen: 0,
             sections: Vec::new(),
             fold_names: ("Fold the navigation".into(), "Open the navigation".into()),
+            alive: false,
         }
     }
 
@@ -203,6 +207,14 @@ impl Rail {
         self
     }
 
+    /// Whether something lives: the rail then wears the accent's glow (Q4: the accent is for what lives). It does
+    /// not move, so it asks nothing of reduced motion; what lives says so in words where it lives, for a screen
+    /// reader.
+    pub fn alive(mut self, alive: bool) -> Self {
+        self.alive = alive;
+        self
+    }
+
     /// The names of the fold key in the app's language: folding, and opening again.
     pub fn fold_names(
         mut self,
@@ -228,6 +240,8 @@ pub struct Slab {
     grow: f32,
     /// Where it may become a drawer: its name and sign on the key that opens it.
     yields: Option<(SharedString, IconName)>,
+    /// Where its content is scrolled to, kept by the app.
+    scroll: Option<ScrollHandle>,
 }
 
 impl Slab {
@@ -238,6 +252,7 @@ impl Slab {
             min: SLAB_MIN,
             grow: 1.,
             yields: None,
+            scroll: None,
         }
     }
 
@@ -250,6 +265,13 @@ impl Slab {
     /// Its share of the room left over.
     pub fn grow(mut self, grow: f32) -> Self {
         self.grow = grow;
+        self
+    }
+
+    /// Keeps where its content is scrolled to in `handle`: an app can send it back to the top, or ask how far there
+    /// is to scroll.
+    pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.scroll = Some(handle.clone());
         self
     }
 
@@ -391,6 +413,8 @@ fn focus_of(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
 #[derive(IntoElement)]
 pub struct Shell {
     id: ElementId,
+    /// The app's focus, held by the shell's root: its keys (⌘0, Esc) count wherever the app's focus is.
+    focus: Option<FocusHandle>,
     rail: Option<Rail>,
     slabs: Vec<Slab>,
     floats: Vec<Float>,
@@ -400,10 +424,18 @@ impl Shell {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            focus: None,
             rail: None,
             slabs: Vec::new(),
             floats: Vec::new(),
         }
+    }
+
+    /// Lets the shell's root hold the app's focus `handle`: the shell's keys are bound inside the shell, so with the
+    /// focus on an element round it they would never reach it.
+    pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
     }
 
     pub fn rail(mut self, rail: Rail) -> Self {
@@ -520,7 +552,7 @@ impl RenderOnce for Shell {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
                     row_width += width + if first { 0. } else { GAP };
                     row_slabs.push(
-                        slab_view(slab.id, slab.content, Some(width), lights, &palette, &spots)
+                        slab_view(slab.id, slab.content, slab.scroll, Some(width), lights, &palette, &spots)
                             .into_any_element(),
                     );
                 }
@@ -531,7 +563,7 @@ impl RenderOnce for Shell {
                         .unwrap_or_else(|| (SharedString::default(), IconName::PanelRight));
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
-                        let view = slab_view(slab.id, slab.content, None, false, &palette, &spots)
+                        let view = slab_view(slab.id, slab.content, slab.scroll, None, false, &palette, &spots)
                             .shadow(palette.float_shadow())
                             .into_any_element();
                         open_drawer = Some((slab.min, view));
@@ -641,6 +673,7 @@ impl RenderOnce for Shell {
         div()
             .id(self.id)
             .key_context(CONTEXT)
+            .when_some(self.focus, |root, focus| root.track_focus(&focus))
             .relative()
             .size_full()
             .text_color(palette.ink)
@@ -738,22 +771,22 @@ fn grips(state: &Entity<State>) -> Vec<AnyElement> {
                     .top_0()
                     .left(px(CORNER_GRIP))
                     .right(px(CORNER_GRIP))
-                    .h(px(MARGIN)),
+                    .h(px(EDGE_GRIP)),
                 ResizeEdge::Bottom => place
                     .bottom_0()
                     .left(px(CORNER_GRIP))
                     .right(px(CORNER_GRIP))
-                    .h(px(MARGIN)),
+                    .h(px(EDGE_GRIP)),
                 ResizeEdge::Left => place
                     .left_0()
                     .top(px(CORNER_GRIP))
                     .bottom(px(CORNER_GRIP))
-                    .w(px(MARGIN)),
+                    .w(px(EDGE_GRIP)),
                 ResizeEdge::Right => place
                     .right_0()
                     .top(px(CORNER_GRIP))
                     .bottom(px(CORNER_GRIP))
-                    .w(px(MARGIN)),
+                    .w(px(EDGE_GRIP)),
                 ResizeEdge::TopLeft => place.top_0().left_0(),
                 ResizeEdge::TopRight => place.top_0().right_0(),
                 ResizeEdge::BottomLeft => place.bottom_0().left_0(),
@@ -856,6 +889,7 @@ fn mask(state: &Entity<State>, height: f32, window: &mut Window, cx: &mut App) {
 fn slab_view(
     id: SharedString,
     content: AnyElement,
+    scroll: Option<ScrollHandle>,
     width: Option<f32>,
     lights: bool,
     palette: &Palette,
@@ -880,6 +914,7 @@ fn slab_view(
                 .id(id)
                 .size_full()
                 .overflow_y_scroll()
+                .when_some(scroll, |content, scroll| content.track_scroll(&scroll))
                 .p(px(SLAB_PADDING))
                 // With the rail at the bottom, the first slab's head holds the window's three buttons.
                 .when(lights, |content| content.pt(px(SLAB_PADDING + LIGHTS_HEAD)))
@@ -1035,6 +1070,7 @@ fn rail_view(
     cx: &mut App,
 ) -> AnyElement {
     let lying = rail.side != Side::Left;
+    let alive = rail.alive;
     let chosen = rail.chosen;
     let count = rail.pages.len();
     let sections = rail.sections;
@@ -1215,9 +1251,17 @@ fn rail_view(
             linear_color_stop(palette.rail_bottom, 1.),
         ))
         .border_1()
-        .border_color(palette.rail_edge)
+        .border_color(if alive {
+            palette.alive_edge()
+        } else {
+            palette.rail_edge
+        })
         .rounded(px(SLAB_RADIUS))
-        .shadow(palette.slab_shadow())
+        .shadow(if alive {
+            palette.alive_shadow()
+        } else {
+            palette.slab_shadow()
+        })
         .p(px(10.))
         .flex()
         .gap(px(4.))

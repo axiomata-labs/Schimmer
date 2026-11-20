@@ -16,6 +16,12 @@ impl Global for Look {}
 /// The least a slab's ground may be seen through: below, words on it get lost in the blur.
 const SLAB_ALPHA_FLOOR: f32 = 0.5;
 
+/// How strongly the accent shows on the edge of a slab where something lives, and in its glow.
+const ALIVE_EDGE: f32 = 0.75;
+const ALIVE_GLOW: f32 = 0.45;
+/// How far the glow reaches, px: within the window's margin ([`super::MARGIN`]).
+const ALIVE_GLOW_BLUR: f32 = 18.;
+
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
 }
@@ -126,20 +132,39 @@ impl Palette {
         }
     }
 
-    /// The shadow under a slab: its depth over the desktop.
+    /// The shadow under a slab: its depth over the desktop. It fades out inside the window's margin — the blur is a
+    /// Gaussian that reaches about one and a half times its radius, plus the offset — since cut off at the window's
+    /// edge, even faintly, it would draw the window's frame onto the desktop.
     pub fn slab_shadow(&self) -> Vec<BoxShadow> {
         let strength = if self.dark { 1.25 } else { 1. };
         vec![
-            BoxShadow::new(px(0.), px(14.), grey(0., 0.24 * strength)).blur_radius(px(30.)),
-            BoxShadow::new(px(0.), px(2.), grey(0., 0.14 * strength)).blur_radius(px(6.)),
+            BoxShadow::new(px(0.), px(3.), grey(0., 0.22 * strength)).blur_radius(px(8.)),
+            BoxShadow::new(px(0.), px(1.), grey(0., 0.12 * strength)).blur_radius(px(4.)),
         ]
     }
 
-    /// The shadow under what floats over the slabs: a float, an open drawer.
+    /// The edge of a slab where something lives: the accent, a little softened.
+    pub fn alive_edge(&self) -> Hsla {
+        self.accent.opacity(ALIVE_EDGE)
+    }
+
+    /// The shadow of a slab where something lives: its depth, and the accent glowing round it. The glow stays inside
+    /// the window's margin as the depth does.
+    pub fn alive_shadow(&self) -> Vec<BoxShadow> {
+        let mut shadows = self.slab_shadow();
+        shadows.push(
+            BoxShadow::new(px(0.), px(0.), self.accent.opacity(ALIVE_GLOW))
+                .blur_radius(px(ALIVE_GLOW_BLUR)),
+        );
+        shadows
+    }
+
+    /// The shadow under what floats over the slabs: a float, an open drawer. Tight, since a float may stand close to
+    /// the window's edge (`FLOAT_EDGE`) and its shadow must not be cut there.
     pub fn float_shadow(&self) -> Vec<BoxShadow> {
         vec![
-            BoxShadow::new(px(0.), px(18.), grey(0., 0.30)).blur_radius(px(40.)),
-            BoxShadow::new(px(0.), px(3.), grey(0., 0.16)).blur_radius(px(8.)),
+            BoxShadow::new(px(0.), px(1.), grey(0., 0.22)).blur_radius(px(4.)),
+            BoxShadow::new(px(0.), px(1.), grey(0., 0.12)).blur_radius(px(2.)),
         ]
     }
 }
