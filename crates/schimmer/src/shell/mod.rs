@@ -173,7 +173,14 @@ pub struct Rail {
     fold_names: (SharedString, SharedString),
     /// Something lives (a microphone open, a recording under way): the rail glows in the accent.
     alive: bool,
+    /// How the owner left the rail folded last time, which the shell starts from; `None` lets the room decide.
+    folded: Option<bool>,
+    /// Told whenever the owner folds or opens the rail by hand, so the app can keep it for the next start.
+    on_fold: Option<Folded>,
 }
+
+/// What is told the rail's new fold: `true` folded.
+type Folded = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 impl Rail {
     pub fn new() -> Self {
@@ -185,6 +192,8 @@ impl Rail {
             sections: Vec::new(),
             fold_names: ("Fold the navigation".into(), "Open the navigation".into()),
             alive: false,
+            folded: None,
+            on_fold: None,
         }
     }
 
@@ -218,6 +227,20 @@ impl Rail {
     /// reader.
     pub fn alive(mut self, alive: bool) -> Self {
         self.alive = alive;
+        self
+    }
+
+    /// How the owner folded the rail by hand when the app last ran: the shell starts from it, as if it had just
+    /// been folded so. Read once, when the shell first draws; `None` (the default) lets the room decide.
+    pub fn folded(mut self, folded: Option<bool>) -> Self {
+        self.folded = folded;
+        self
+    }
+
+    /// Called with the rail's new fold whenever the owner folds or opens it by hand (⌘0, its arrow) — for an app
+    /// that keeps it for the next start ([`Self::folded`]). A fold the room makes on its own is not told.
+    pub fn on_fold(mut self, on_fold: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_fold = Some(Rc::new(on_fold));
         self
     }
 
@@ -472,7 +495,12 @@ impl Shell {
 
 impl RenderOnce for Shell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| State::default());
+        let first_fold = self.rail.as_ref().and_then(|rail| rail.folded);
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| State {
+            folded_by_hand: first_fold,
+            ..State::default()
+        });
+        let on_fold = self.rail.as_ref().and_then(|rail| rail.on_fold.clone());
         let palette = Palette::of(cx);
         let wanted = background(Glass {
             on: palette.glass,
@@ -713,7 +741,7 @@ impl RenderOnce for Shell {
             .capture_any_mouse_up(move |_, _, cx| {
                 release_state.update(cx, |state, _| state.pressed_to_move = None);
             })
-            .on_action(move |_: &FoldRail, _, cx| {
+            .on_action(move |_: &FoldRail, window, cx| {
                 if !has_rail {
                     cx.propagate();
                     return;
@@ -722,6 +750,9 @@ impl RenderOnce for Shell {
                     state.folded_by_hand = Some(!folded);
                     cx.notify();
                 });
+                if let Some(on_fold) = &on_fold {
+                    on_fold(!folded, window, cx);
+                }
             })
             .on_action(move |_: &CloseDrawer, _, cx| {
                 let closed = close_state.update(cx, |state, cx| {
@@ -1124,6 +1155,7 @@ fn rail_view(
     let sections = rail.sections;
     let fold_key = {
         let state = state.clone();
+        let on_fold = rail.on_fold.clone();
         let id = ElementId::Name("rail-fold".into());
         let focus = focus_of(&id, window, cx);
         let focused = focus.is_focused(window);
@@ -1143,12 +1175,15 @@ fn rail_view(
             .bg(palette.rail_ring)
             .hover(|key| key.bg(palette.rail_wash))
             .when(focused, |key| key.focus_ring_style(window, cx))
-            .on_click(move |_, _, cx| {
+            .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 state.update(cx, |state, cx| {
                     state.folded_by_hand = Some(!folded);
                     cx.notify();
                 });
+                if let Some(on_fold) = &on_fold {
+                    on_fold(!folded, window, cx);
+                }
             })
             .child(
                 Icon::new(if folded {
