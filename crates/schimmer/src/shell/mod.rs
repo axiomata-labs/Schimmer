@@ -29,7 +29,7 @@ use gpui_kit::component::{Icon, ThemeStyled as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-pub use paint::{Look, Palette};
+pub use paint::{Colours, Look, OwnColours, Palette, ink_on, light_ground};
 
 use crate::theme::{Appearance, Glass};
 use layout::{Want, arrange};
@@ -383,6 +383,14 @@ pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, 
     cx.set_global(Look(glass));
     // The library's typeface, unless the app chose its own (Q12).
     crate::font::install(cx);
+}
+
+/// Gives the app's own colours to the grounds of the look (Q22): the rail, the slabs, the cards, the wells, the chosen,
+/// the accent — for Graphit and Papier each; what is left `None` stays the library's. The inks follow each ground's
+/// lightness. Set once at the start or whenever the app's colours change; every window is drawn anew.
+pub fn colours(own: OwnColours, cx: &mut App) {
+    cx.set_global(own);
+    cx.refresh_windows();
 }
 
 /// The shell's keys, inside the shell only: ⌘0 folds or opens the rail, Esc closes an open drawer.
@@ -974,7 +982,7 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         .border_color(palette.slab_edge)
         .rounded_full()
         .shadow(palette.float_shadow())
-        .text_color(palette.ink)
+        .text_color(palette.card_ink)
         // A float lying over a grip of the window's edge is the float's: its cursor, not the grip's.
         .cursor_default()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
@@ -1028,7 +1036,7 @@ fn drawer_keys(
                 .child(Icon::new(icon).size_4().text_color(if here {
                     palette.chosen_ink
                 } else {
-                    palette.ink
+                    palette.card_ink
                 }))
                 .into_any_element()
         })

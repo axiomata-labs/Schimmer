@@ -1,7 +1,7 @@
 //! Schimmer's gallery (`docs/plans/library.md` Q7, Q20): the library's own window, showing its parts in every state —
 //! light and dark, glass and solid. Step 1 of the plan: the shell itself, with a float that switches what it shows.
 //!
-//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]`;
+//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own]`;
 //! a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png [--window WxH]`.
 //! Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder holds a file per
 //! weight; `--family NAME` alone takes one the system has.
@@ -16,7 +16,9 @@ use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::Statement;
-use schimmer::shell::{self, Anchor, Float, Page, Palette, Rail, Shell, Side, Slab};
+use schimmer::shell::{
+    self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
+};
 use schimmer::theme::{self, Appearance, Glass};
 
 /// The glass's opacity the gallery shows, percent.
@@ -29,6 +31,8 @@ struct Sight {
     side: Side,
     slabs: usize,
     red: bool,
+    /// The gallery's own colours (Q22) instead of the library's.
+    own: bool,
 }
 
 impl Sight {
@@ -59,9 +63,35 @@ struct Gallery {
     focus: FocusHandle,
 }
 
+/// Colours of its own, to show an app may have them (Q22): a blue rail, sand slabs on Papier, blue-grey ones on Graphit.
+fn own_colours() -> OwnColours {
+    OwnColours {
+        light: Colours {
+            rail: Some(hsla(222. / 360., 0.42, 0.24, 1.)),
+            slab: Some(hsla(40. / 360., 0.32, 0.92, 1.)),
+            card: Some(hsla(40. / 360., 0.4, 0.98, 1.)),
+            ..Colours::default()
+        },
+        dark: Colours {
+            rail: Some(hsla(222. / 360., 0.38, 0.13, 1.)),
+            slab: Some(hsla(222. / 360., 0.18, 0.17, 1.)),
+            card: Some(hsla(222. / 360., 0.16, 0.22, 1.)),
+            ..Colours::default()
+        },
+    }
+}
+
 /// Dresses the theme for `sight`, with GEO's red as the accent where asked.
 fn dress(sight: Sight, window: Option<&mut Window>, cx: &mut App) {
     shell::dress(sight.appearance(), sight.glass(), window, cx);
+    shell::colours(
+        if sight.own {
+            own_colours()
+        } else {
+            OwnColours::default()
+        },
+        cx,
+    );
     if sight.red {
         let red = hsla(6. / 360., 0.62, 0.45, 1.);
         Theme::update(cx, |theme| {
@@ -136,6 +166,15 @@ impl Gallery {
                     ..sight
                 }),
             ))
+            .child(segmented(
+                "colours",
+                ["Schimmer", "Eigene"].map(SharedString::from),
+                usize::from(sight.own),
+                pick(|sight, index| Sight {
+                    own: index == 1,
+                    ..sight
+                }),
+            ))
     }
 
     fn content(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -146,6 +185,7 @@ impl Gallery {
                 .gap(px(10.))
                 .rounded(px(18.))
                 .bg(palette.card)
+                .text_color(palette.card_ink)
                 .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
                 .child(body)
         };
@@ -187,7 +227,7 @@ impl Gallery {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(value),
                     )
-                    .child(div().text_sm().text_color(palette.quiet).child(note))
+                    .child(div().text_sm().text_color(palette.card_quiet).child(note))
                     .into_any_element(),
             )
         };
@@ -316,6 +356,7 @@ fn main() {
             .unwrap_or(3usize)
             .clamp(1, 4),
         red: flag("--red"),
+        own: flag("--own"),
     };
     let shot = value("--shot").map(PathBuf::from);
     let font = value("--font").map(PathBuf::from);

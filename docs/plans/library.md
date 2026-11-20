@@ -41,7 +41,10 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 - **Q13 Parts of version 1:** keys (plain, primary, quiet, grave, icon only); switch, check, radio group, segmented
   choice, picker; slider, range slider; text field, text area, search field; filter chip with ×, badge, tooltip,
   progress bar, spinner, figure tile (GEO's round tiles), list row, table; dialog, drawer, toast, context menu; and a
-  picture (Q16). Charts are a step of their own afterwards.
+  picture (Q16). Charts are a step of their own afterwards. Added (owner, 2026-11-20): tabs (a line or pills, with a
+  count), a disclosure and a stack of them (accordion), a number field with − and +, a popover at a key, an empty
+  state (icon, a sentence, a key on), a divider and a section heading, an avatar (picture or initials). Later, when an
+  app needs them: a date picker and calendar, a tree, a breadcrumb path, pages of a long table, a colour picker.
 - **Q14 Their language:** pills everywhere; what is chosen wears the ink (black on Papier, white on Graphit), not
   glass; the accent only for the primary action and what lives; fields are wells a shade darker than their slab. The
   gliding marker stays as motion, in ink.
@@ -77,7 +80,7 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 
 1. The shell: slabs, the rail (three sides, folding), floats, the glass's mask, the native module — and the gallery.
 2. The grid and `Statement`; the font chosen.
-3. The parts, in groups: keys and choices → values and input → showing → picture → overlays.
+3. The parts, in groups: keys, choices and tabs → values and input → showing → picture → overlays.
 4. Hauch moves over (its shell first, 2026-11-20; its parts after step 3), then its design review (Q24).
 5. Lirvel moves over, then its design review (Q24).
 6. `glass` and the old frames go.
