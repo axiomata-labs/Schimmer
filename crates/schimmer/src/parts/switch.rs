@@ -10,7 +10,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HALFWAY, Inert as _, MARK_EDGE, focus_of};
+use super::{DISABLED, HALFWAY, Inert as _, MARK_EDGE, focus_of, track};
 use crate::shell::Palette;
 
 /// The track, px.
@@ -81,7 +81,7 @@ impl RenderOnce for Switch {
         let track = if lit > HALFWAY {
             palette.chosen
         } else {
-            palette.well
+            track(&palette)
         };
         let thumb = if lit > HALFWAY {
             palette.chosen_ink

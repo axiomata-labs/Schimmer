@@ -59,6 +59,8 @@ use gpui_kit::{
     App, ElementId, FocusHandle, Hsla, InteractiveElement, KeyDownEvent, MouseButton, Window,
 };
 
+use crate::shell::{Palette, light_ground};
+
 /// The height of a control: a key, a choice, a tab of pills, px.
 pub const CONTROL_HEIGHT: f32 = 32.;
 /// The height of the one primary action: the largest thing to press on a page, px.
@@ -72,6 +74,9 @@ const EDGE: f32 = 0.16;
 /// How strongly the edge of an empty mark shows — a check, a radio, a switch that is off: a state that must be seen,
 /// so stronger than a key's edge.
 const MARK_EDGE: f32 = 0.32;
+/// How deep the empty track of a switch or a slider lies on a light ground: the ink, faint. A well a shade darker
+/// than paper hardly shows there under a light thumb.
+const TRACK_DEEP: f32 = 0.14;
 /// Where a part changing state counts as changed: halfway.
 const HALFWAY: f32 = 0.5;
 /// How a chosen option's word takes the ink's opposite: in step with the marker that glides under it, so it never
@@ -91,6 +96,16 @@ trait Inert: InteractiveElement + Sized {
 }
 
 impl<E: InteractiveElement> Inert for E {}
+
+/// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink
+/// faint.
+fn track(palette: &Palette) -> Hsla {
+    if light_ground(palette.card) {
+        palette.ink.opacity(TRACK_DEEP)
+    } else {
+        palette.well
+    }
+}
 
 /// The focus of the part `id`, kept from frame to frame: the part draws its ring from the same handle the primitive
 /// tracks.

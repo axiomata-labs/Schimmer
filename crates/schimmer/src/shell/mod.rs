@@ -32,7 +32,7 @@ use gpui_kit::*;
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::theme::{Appearance, Glass};
-use layout::{Want, arrange};
+use layout::{Want, arrange, fold_wanted};
 
 actions!(schimmer_shell, [FoldRail, CloseDrawer]);
 
@@ -177,6 +177,8 @@ pub struct Rail {
     folded: Option<bool>,
     /// Told whenever the owner folds or opens the rail by hand, so the app can keep it for the next start.
     on_fold: Option<Folded>,
+    /// Below this room the rail folds on every page, whatever its slabs ask.
+    fold_below: Option<f32>,
 }
 
 /// What is told the rail's new fold: `true` folded.
@@ -194,6 +196,7 @@ impl Rail {
             alive: false,
             folded: None,
             on_fold: None,
+            fold_below: None,
         }
     }
 
@@ -241,6 +244,16 @@ impl Rail {
     /// that keeps it for the next start ([`Self::folded`]). A fold the room makes on its own is not told.
     pub fn on_fold(mut self, on_fold: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_fold = Some(Rc::new(on_fold));
+        self
+    }
+
+    /// Below `room` px — the window's width less its margins — the rail folds to its icons on every page. Without
+    /// it the rail folds wherever the page's slabs stop fitting beside it, and a page of one slab keeps it open at a
+    /// width where a page of a list and its detail folds it: it would open and fold as the owner goes from page to
+    /// page. An app gives what its widest page needs (the rail open, its slabs' minima and the gaps between). A fold
+    /// by hand still wins, and a rail opened by hand still folds where nothing fits.
+    pub fn fold_below(mut self, room: f32) -> Self {
+        self.fold_below = Some(room);
         self
     }
 
@@ -544,16 +557,12 @@ impl RenderOnce for Shell {
             })
             .collect();
         let rail_room = standing.then_some((RAIL_OPEN, RAIL_FOLDED));
-        let mut laid = arrange(room, GAP, rail_room, folded_by_hand, &wants);
+        let fold_below = self.rail.as_ref().and_then(|rail| rail.fold_below);
+        let wanted = fold_wanted(folded_by_hand, room, fold_below);
+        let mut laid = arrange(room, GAP, rail_room, wanted, &wants);
         // Drawers need their keys at the window's right: the row gives up that room and is shared again.
         if laid.widths.iter().any(Option::is_none) {
-            laid = arrange(
-                room - DRAWER_KEYS_ROOM,
-                GAP,
-                rail_room,
-                folded_by_hand,
-                &wants,
-            );
+            laid = arrange(room - DRAWER_KEYS_ROOM, GAP, rail_room, wanted, &wants);
         }
         // A rail lying at the top or bottom folds to its icons when its names do not fit, or when the owner asks.
         let folded = if standing {

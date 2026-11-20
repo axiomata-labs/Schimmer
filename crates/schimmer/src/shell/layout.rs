@@ -22,6 +22,17 @@ pub struct Arrangement {
     pub widths: Vec<Option<f32>>,
 }
 
+/// The fold the rail starts from in `room`: the owner's own (`folded_by_hand`), or else folded below `fold_below` —
+/// the room an app gives so the rail folds at one width of the window on every page, not wherever a page's slabs
+/// stop fitting. Above it, and where the owner opened it by hand, the room decides as ever (see [`arrange`]).
+pub fn fold_wanted(
+    folded_by_hand: Option<bool>,
+    room: f32,
+    fold_below: Option<f32>,
+) -> Option<bool> {
+    folded_by_hand.or_else(|| fold_below.filter(|below| room < *below).map(|_| true))
+}
+
 /// Shares `room` (the window's width less its margins) among the rail and `slabs`, `gap` apart. The rail takes
 /// `rail.0` open and `rail.1` folded, or nothing where it lies at the top or bottom (`None`). `folded_by_hand` is the
 /// owner's own choice, which the room never overrides in the other direction: a rail folded by hand stays folded.
@@ -158,6 +169,26 @@ mod tests {
         let laid = arrange(700., 12., RAIL, Some(false), &two);
         assert!(laid.folded);
         assert_eq!(laid.widths[1], None);
+    }
+
+    #[test]
+    fn below_the_app_s_width_the_rail_folds_on_every_page_unless_the_owner_chose() {
+        assert_eq!(fold_wanted(None, 700., Some(944.)), Some(true));
+        assert_eq!(
+            fold_wanted(None, 1000., Some(944.)),
+            None,
+            "above it the room decides"
+        );
+        assert_eq!(fold_wanted(None, 700., None), None);
+        assert_eq!(
+            fold_wanted(Some(false), 700., Some(944.)),
+            Some(false),
+            "opened by hand stays the owner's"
+        );
+        // A wide page fits beside the open rail at 700, yet folds as the list page beside it does.
+        let wide = [want(420., 1., false)];
+        assert!(!arrange(700., 12., RAIL, None, &wide).folded);
+        assert!(arrange(700., 12., RAIL, fold_wanted(None, 700., Some(944.)), &wide).folded);
     }
 
     #[test]

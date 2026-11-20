@@ -13,7 +13,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, Inert as _, focus_of};
+use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, Inert as _, focus_of, track};
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
 /// The well's height and the thumb's side, px.
@@ -295,7 +295,7 @@ impl RenderOnce for Slider {
                             .w_full()
                             .h(px(WELL))
                             .rounded_full()
-                            .bg(palette.well)
+                            .bg(track(&palette))
                             // A measure that rests in the middle shows where that is, also while nothing fills.
                             .when(self.from_middle && !span, |well| {
                                 well.child(
