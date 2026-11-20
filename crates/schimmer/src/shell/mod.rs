@@ -47,9 +47,12 @@ pub const GAP: f32 = 12.;
 pub const SLAB_RADIUS: f32 = 26.;
 /// A pill's corner for the glass's mask: as round as it is high (the mask takes half the shorter side at most).
 const PILL_RADIUS: f32 = f32::MAX;
+/// What a page's name under its icon keeps free of the folded rail's sides, px: room for a name such as
+/// "Einstellungen" or "Pronunciation" in Inter's small size.
+const FOLDED_NAME_INSET: f32 = 10.;
 /// The rail standing open, folded, and lying, px.
 pub const RAIL_OPEN: f32 = 220.;
-pub const RAIL_FOLDED: f32 = 84.;
+pub const RAIL_FOLDED: f32 = 96.;
 pub const RAIL_LYING: f32 = 60.;
 /// What a page with its name takes in a lying rail, about: past it the lying rail folds to its icons, px.
 const LYING_PAGE: f32 = 150.;
@@ -1213,7 +1216,7 @@ fn rail_view(
                     div()
                         .text_size(px(10.))
                         .line_height(px(12.))
-                        .max_w(px(RAIL_FOLDED - 16.))
+                        .max_w(px(RAIL_FOLDED - FOLDED_NAME_INSET))
                         .truncate()
                         .child(page.label),
                 )
