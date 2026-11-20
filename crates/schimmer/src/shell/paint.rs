@@ -126,6 +126,8 @@ pub struct Palette {
     pub chosen_ink: Hsla,
     pub accent: Hsla,
     pub accent_ink: Hsla,
+    /// What takes something away for good: the theme's colour of danger, on the word of a grave key.
+    pub danger: Hsla,
 }
 
 impl Palette {
@@ -178,6 +180,7 @@ impl Palette {
                 chosen_ink: grey(0.1, 1.),
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
+                danger: theme.danger,
             }
         } else {
             Self {
@@ -204,6 +207,7 @@ impl Palette {
                 chosen_ink: grey(1., 1.),
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
+                danger: theme.danger,
             }
         };
         match own {
@@ -337,6 +341,7 @@ mod tests {
             chosen_ink: grey(1., 1.),
             accent: hsla(0.06, 0.6, 0.5, 1.),
             accent_ink: grey(1., 1.),
+            danger: hsla(0., 0.7, 0.5, 1.),
         }
     }
 

@@ -1,7 +1,7 @@
 //! Schimmer's gallery (`docs/plans/library.md` Q7, Q20): the library's own window, showing its parts in every state —
 //! light and dark, glass and solid. Step 1 of the plan: the shell itself, with a float that switches what it shows.
 //!
-//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own]`;
+//! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own] [--page N]`;
 //! a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png [--window WxH]`.
 //! Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder holds a file per
 //! weight; `--family NAME` alone takes one the system has.
@@ -15,7 +15,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
-use schimmer::parts::Statement;
+use schimmer::parts::{
+    Check, Choice, Key, Radio, Radios, Statement, Switch as Toggle, Tabs, TabsLook,
+};
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
@@ -57,10 +59,35 @@ struct Gallery {
     page: usize,
     switch: bool,
     choice: usize,
+    /// The parts' own states on the page "Knöpfe".
+    board: Board,
     /// A painted desktop behind the slabs, for a picture taken without a screen.
     desk: bool,
     /// The gallery's focus, held by the shell's root: its keys (⌘0, Esc) count from the start.
     focus: FocusHandle,
+}
+
+/// What the parts on the page "Knöpfe" stand at.
+struct Board {
+    switch: bool,
+    check: bool,
+    radio: usize,
+    choice: usize,
+    line_tab: usize,
+    pill_tab: usize,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            switch: true,
+            check: true,
+            radio: 1,
+            choice: 1,
+            line_tab: 0,
+            pill_tab: 1,
+        }
+    }
 }
 
 /// Colours of its own, to show an app may have them (Q22): a blue rail, sand slabs on Papier, blue-grey ones on Graphit.
@@ -175,6 +202,144 @@ impl Gallery {
                     ..sight
                 }),
             ))
+    }
+
+    /// The page "Knöpfe": the new parts (step 3, keys, choices and tabs) in their states.
+    fn board(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Palette::of(cx);
+        let board = &self.board;
+        let this = cx.entity().downgrade();
+        let set = move |change: fn(&mut Board, usize)| {
+            let this = this.clone();
+            move |value: usize, _: &mut Window, cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    change(&mut gallery.board, value);
+                    cx.notify();
+                })
+                .ok();
+            }
+        };
+        let section = |title: &'static str, body: AnyElement| {
+            v_flex()
+                .p(px(18.))
+                .gap(px(14.))
+                .rounded(px(18.))
+                .bg(palette.card)
+                .text_color(palette.card_ink)
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
+                .child(body)
+        };
+        let row = || h_flex().gap(px(10.)).flex_wrap().items_center();
+        let flip = set(|board, on| board.switch = on == 1);
+        let tick = set(|board, on| board.check = on == 1);
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Knöpfe, Auswahl, Reiter.").lead("Schritt 3, erste Gruppe."))
+            .child(section(
+                "Reiter",
+                v_flex()
+                    .gap(px(16.))
+                    .child(
+                        Tabs::new("line-tabs", ["Übersicht", "Entwürfe", "Verlauf", "Quellen"])
+                            .count(1, "3")
+                            .chosen(board.line_tab)
+                            .on_pick(set(|board, tab| board.line_tab = tab)),
+                    )
+                    .child(
+                        Tabs::new("pill-tabs", ["Alle", "Stimmen", "Aufnahmen"])
+                            .look(TabsLook::Pills)
+                            .count(2, "12")
+                            .chosen(board.pill_tab)
+                            .on_pick(set(|board, tab| board.pill_tab = tab)),
+                    )
+                    .into_any_element(),
+            ))
+            .child(section(
+                "Knöpfe",
+                v_flex()
+                    .gap(px(12.))
+                    .child(
+                        row()
+                            .child(Key::new("key-plain", "Abbrechen"))
+                            .child(Key::new("key-icon", "Teilen").icon(IconName::ExternalLink))
+                            .child(Key::new("key-quiet", "Mehr").quiet())
+                            .child(Key::new("key-grave", "Löschen").grave())
+                            .child(Key::icon_only(
+                                "key-only",
+                                IconName::Settings,
+                                "Einstellungen",
+                            ))
+                            .child(Key::new("key-primary", "Speichern").primary()),
+                    )
+                    .child(
+                        row()
+                            .child(Key::new("key-chosen", "Gewählt").chosen(true))
+                            .child(Key::new("key-off", "Gesperrt").disabled(true))
+                            .child(
+                                Key::new("key-primary-off", "Gesperrt")
+                                    .primary()
+                                    .disabled(true),
+                            ),
+                    )
+                    .into_any_element(),
+            ))
+            .child(section(
+                "Auswahl",
+                v_flex()
+                    .gap(px(14.))
+                    .child(
+                        Choice::new("board-choice", ["Tag", "Woche", "Monat", "Jahr"])
+                            .chosen(board.choice)
+                            .on_pick(set(|board, option| board.choice = option)),
+                    )
+                    .child(
+                        row()
+                            .gap(px(18.))
+                            .child(
+                                Toggle::new("board-switch", "Mitschnitt")
+                                    .on(board.switch)
+                                    .on_click(move |on, window, cx| {
+                                        flip(usize::from(*on), window, cx)
+                                    }),
+                            )
+                            .child(div().text_sm().child("Mitschnitt"))
+                            .child(
+                                Toggle::new("board-switch-off", "Gesperrt")
+                                    .on(true)
+                                    .disabled(true),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .gap(px(18.))
+                            .child(
+                                Check::new("board-check", "Untertitel")
+                                    .ticked(board.check)
+                                    .on_click(move |on, window, cx| {
+                                        tick(usize::from(*on), window, cx)
+                                    }),
+                            )
+                            .child(Check::new("board-half", "Einige Quellen").half())
+                            .child(Check::new("board-check-off", "Gesperrt").disabled(true)),
+                    )
+                    .child(
+                        Radios::new(
+                            "board-radios",
+                            "Lautstärke",
+                            [
+                                Radio::new("Leise"),
+                                Radio::new("Normal"),
+                                Radio::new("Laut"),
+                                Radio::new("Gesperrt").disabled(true),
+                            ],
+                        )
+                        .across()
+                        .chosen(board.radio)
+                        .on_pick(set(|board, radio| board.radio = radio)),
+                    )
+                    .into_any_element(),
+            ))
+            .into_any_element()
     }
 
     fn content(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -308,7 +473,11 @@ impl Render for Gallery {
         for index in 0..self.sight.slabs {
             let slab = Slab::new(
                 SharedString::from(format!("slab-{index}")),
-                self.content(index, cx),
+                if self.page == 1 && index == 0 {
+                    self.board(cx)
+                } else {
+                    self.content(index, cx)
+                },
             );
             let slab = match index {
                 0 => slab.min(420.).grow(3.),
@@ -359,6 +528,9 @@ fn main() {
         own: flag("--own"),
     };
     let shot = value("--shot").map(PathBuf::from);
+    let first_page = value("--page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(0usize);
     let font = value("--font").map(PathBuf::from);
     let family = value("--family");
     let (width, height) = value("--window")
@@ -423,9 +595,10 @@ fn main() {
                 window.focus(&focus, cx);
                 Gallery {
                     sight,
-                    page: 0,
+                    page: first_page,
                     switch: true,
                     choice: 1,
+                    board: Board::default(),
                     desk,
                     focus,
                 }

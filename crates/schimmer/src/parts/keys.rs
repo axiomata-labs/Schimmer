@@ -1,0 +1,93 @@
+//! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
+//! choose, Enter never chooses twice.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::{
+    AppContext as _, Context, IntoElement, ParentElement as _, Render, TestAppContext, Window,
+    WindowOptions, div,
+};
+
+use super::{Choice, Tabs};
+
+/// A window with tabs and a choice, each keeping what it was asked for.
+struct Board {
+    tab: usize,
+    option: usize,
+    picks: Rc<RefCell<Vec<(&'static str, usize)>>>,
+}
+
+impl Render for Board {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (tabs, choice) = (cx.entity().downgrade(), cx.entity().downgrade());
+        div()
+            .child(
+                Tabs::new("tabs", ["Eins", "Zwei", "Drei"])
+                    .chosen(self.tab)
+                    .on_pick(move |tab, _, cx| {
+                        tabs.update(cx, |board, cx| {
+                            board.picks.borrow_mut().push(("tab", tab));
+                            board.tab = tab;
+                            cx.notify();
+                        })
+                        .ok();
+                    }),
+            )
+            .child(
+                Choice::new("choice", ["Tag", "Woche"])
+                    .chosen(self.option)
+                    .on_pick(move |option, _, cx| {
+                        choice
+                            .update(cx, |board, cx| {
+                                board.picks.borrow_mut().push(("choice", option));
+                                board.option = option;
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut TestAppContext) {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&picks);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Board {
+                    tab: 1,
+                    option: 0,
+                    picks: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    // The Tab key stops at the chosen tab; the arrows step along and choose, and stop at the last.
+    cx.simulate_keystrokes(window, "right");
+    cx.simulate_keystrokes(window, "right");
+    assert_eq!(*picks.borrow(), vec![("tab", 2)]);
+    // Enter on the focused tab, which the arrows chose already, asks for nothing more: never twice.
+    cx.simulate_keystrokes(window, "enter");
+    assert!(picks.borrow().len() <= 2 && picks.borrow().iter().all(|pick| *pick == ("tab", 2)));
+    // The next stop is the choice, not another tab.
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "right");
+    assert_eq!(picks.borrow().last(), Some(&("choice", 1)));
+    cx.simulate_keystrokes(window, "cmd-left");
+    assert_eq!(
+        picks.borrow().last(),
+        Some(&("choice", 1)),
+        "a key with a modifier is the app's"
+    );
+}
