@@ -18,8 +18,9 @@ use gpui_kit::*;
 use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Card, Check, Choice, Key, NumberField, Radio, Radios, SearchField, Slider, Statement,
-    Switch as Toggle, Tabs, TabsLook, TextArea, TextField,
+    Avatar, Badge, BadgeTone, Card, Check, Chip, Choice, Divider, EmptyState, Figure, Key,
+    NumberField, Progress, Radio, Radios, Row, SearchField, SectionHeading, Slider, Spinner,
+    Statement, Switch as Toggle, Tabs, TabsLook, TextArea, TextField, Trend,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -80,6 +81,11 @@ struct Board {
     choice: usize,
     line_tab: usize,
     pill_tab: usize,
+    /// The chips on the page "Anzeige": which are chosen, and whether the added one is still there.
+    chips: [bool; 3],
+    added: bool,
+    /// The row chosen on the page "Anzeige".
+    row: usize,
 }
 
 impl Default for Board {
@@ -91,6 +97,9 @@ impl Default for Board {
             choice: 1,
             line_tab: 0,
             pill_tab: 1,
+            chips: [true, false, false],
+            added: true,
+            row: 0,
         }
     }
 }
@@ -413,6 +422,132 @@ impl Gallery {
             .into_any_element()
     }
 
+    /// The page "Anzeige": what shows (step 3, the third group).
+    fn shows(&self, cx: &mut Context<Self>) -> AnyElement {
+        let board = &self.board;
+        let this = cx.entity().downgrade();
+        let change = move |change: Box<dyn Fn(&mut Board)>| {
+            let this = this.clone();
+            move |cx: &mut App| {
+                this.update(cx, |gallery, cx| {
+                    change(&mut gallery.board);
+                    cx.notify();
+                })
+                .ok();
+            }
+        };
+        let chip = |index: usize, label: &'static str| {
+            let toggle = change(Box::new(move |board: &mut Board| {
+                board.chips[index] = !board.chips[index]
+            }));
+            Chip::new(("chip", index), label)
+                .chosen(board.chips[index])
+                .on_click(move |_, _, cx| toggle(cx))
+        };
+        let remove = change(Box::new(|board: &mut Board| board.added = false));
+        let row = |index: usize, title: &'static str, detail: &'static str| {
+            let pick = change(Box::new(move |board: &mut Board| board.row = index));
+            Row::new(("row", index), title)
+                .detail(detail)
+                .leading(Avatar::new(title))
+                .chosen(board.row == index)
+                .on_click(move |_, _, cx| pick(cx))
+        };
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Was sich zeigt.").lead("Schritt 3, dritte Gruppe."))
+            .child(
+                h_flex()
+                    .gap(px(8.))
+                    .flex_wrap()
+                    .child(chip(0, "Alle Quellen"))
+                    .child(chip(1, "Nur Stimmen"))
+                    .child(chip(2, "Diese Woche"))
+                    .when(board.added, |chips| {
+                        chips.child(
+                            Chip::new("chip-added", "Deutsch")
+                                .chosen(true)
+                                .on_remove("Deutsch entfernen", move |_, cx| remove(cx)),
+                        )
+                    })
+                    .child(
+                        Chip::new("chip-off", "Gesperrt")
+                            .disabled(true)
+                            .on_click(|_, _, _| {}),
+                    ),
+            )
+            .child(
+                Grid::new("show-figures").cells([
+                    Cell::new(
+                        Figure::new("Sichtbarkeit", "48 %")
+                            .icon(IconName::Eye)
+                            .trend(Trend::Up, "+6 seit letzter Woche"),
+                    )
+                    .at(Size::Medium, 6)
+                    .at(Size::Wide, 4),
+                    Cell::new(
+                        Figure::new("Erwähnungen", "1.284")
+                            .icon(IconName::BookOpen)
+                            .trend(Trend::Down, "−3 % in 30 Tagen"),
+                    )
+                    .at(Size::Medium, 6)
+                    .at(Size::Wide, 4),
+                    Cell::new(
+                        Figure::new("Quellen", "37")
+                            .icon(IconName::Inbox)
+                            .note("davon 12 neu"),
+                    )
+                    .at(Size::Wide, 4),
+                ]),
+            )
+            .child(SectionHeading::new("voices-heading", "Stimmen").note("3 von 12"))
+            .child(
+                v_flex()
+                    .gap(px(2.))
+                    .child(row(0, "Aurora", "Deutsch · warm"))
+                    .child(row(1, "Ben Kessler", "Deutsch · klar"))
+                    .child(
+                        Row::new("row-badge", "Clara Ostrow")
+                            .detail("Englisch")
+                            .leading(Avatar::new("Clara Ostrow"))
+                            .trailing(Badge::new("neu").tone(BadgeTone::Live)),
+                    ),
+            )
+            .child(Divider::new())
+            .child(SectionHeading::new("loading-heading", "Laden"))
+            .child(
+                h_flex()
+                    .gap(px(16.))
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Progress::new("loading", "Stimme wird geladen").done(62.)),
+                    )
+                    .child(Badge::new("62 %"))
+                    .child(Badge::new("Fehler").tone(BadgeTone::Grave)),
+            )
+            .child(
+                h_flex()
+                    .gap(px(16.))
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Progress::new("waiting", "Quellen werden gesucht")),
+                    )
+                    .child(Spinner::new("spinner", "Wird gesucht")),
+            )
+            .child(
+                Card::new().child(
+                    EmptyState::new(IconName::Mic, "Noch keine eigene Stimme.")
+                        .lead("Sprich eine Minute vor, dann klingt sie wie du.")
+                        .key(Key::new("record", "Aufnehmen").primary()),
+                ),
+            )
+            .into_any_element()
+    }
+
     /// The page "Werte": sliders and fields (step 3, values and words).
     fn values(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::of(cx);
@@ -611,7 +746,7 @@ impl Render for Gallery {
             .pages([
                 page(0, IconName::LayoutDashboard, "Platten"),
                 page(1, IconName::Frame, "Knöpfe").waiting("2", "2 warten"),
-                page(2, IconName::CircleCheck, "Auswahl"),
+                page(2, IconName::Eye, "Anzeige"),
                 page(3, IconName::ChartPie, "Werte"),
             ])
             .apart(page(4, IconName::Settings, "Einstellungen"))
@@ -622,6 +757,8 @@ impl Render for Gallery {
                 SharedString::from(format!("slab-{index}")),
                 if self.page == 1 && index == 0 {
                     self.board(cx)
+                } else if self.page == 2 && index == 0 {
+                    self.shows(cx)
                 } else if self.page == 3 && index == 0 {
                     self.values(cx)
                 } else {

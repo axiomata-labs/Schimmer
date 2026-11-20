@@ -5,13 +5,17 @@
 //! gpui-base's unstyled primitives'; their motion follows reduced motion.
 //!
 //! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
-//! sliders and fields.
+//! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars.
 
 mod card;
 mod check;
+mod chip;
 mod choice;
 mod field;
+mod figure;
+mod heading;
 mod key;
+mod progress;
 mod slider;
 mod statement;
 mod switch;
@@ -19,9 +23,13 @@ mod tabs;
 
 pub use card::{CARD_CORNER, Card};
 pub use check::{Check, Radio, Radios};
+pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
 pub use field::{NumberField, SearchField, TextArea, TextField};
+pub use figure::{Figure, Row, Trend};
+pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
 pub use key::Key;
+pub use progress::{Progress, Spinner};
 pub use slider::Slider;
 pub use statement::Statement;
 pub use switch::Switch;

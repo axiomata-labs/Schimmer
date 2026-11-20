@@ -1,0 +1,302 @@
+//! What orders a page: a divider between what does not belong together, a section's heading over what does, an
+//! empty state where nothing is yet, and an avatar for a person or a voice.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Icon;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::EDGE;
+use crate::shell::Palette;
+
+/// A section heading's room above and below, px: more above, so it belongs to what follows.
+const HEADING_ABOVE: f32 = 8.;
+const HEADING_BELOW: f32 = 2.;
+/// The room between a heading and its note, px.
+const NOTE_GAP: f32 = 8.;
+/// The circle round an empty state's sign and the sign in it, px.
+const EMPTY_RING: f32 = 56.;
+const EMPTY_SIGN: f32 = 24.;
+/// The room around an empty state, and between its parts, px.
+const EMPTY_PAD: f32 = 32.;
+const EMPTY_GAP: f32 = 12.;
+/// The widest an empty state's sentence runs, px: a sentence, not a column.
+const EMPTY_MEASURE: f32 = 360.;
+/// An avatar's side unless asked for another, px; its initials at this share of its side.
+const AVATAR: f32 = 32.;
+const INITIALS: f32 = 0.4;
+/// How many letters an avatar's initials have at most.
+const INITIALS_COUNT: usize = 2;
+/// A divider's thickness, px.
+const HAIRLINE: f32 = 1.;
+/// The level a section's heading has under the page's statement.
+const HEADING_LEVEL: usize = 2;
+
+/// A line between what does not belong together: the ink, faint, across or down.
+#[derive(IntoElement, Default)]
+pub struct Divider {
+    down: bool,
+}
+
+impl Divider {
+    /// A line across.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A line down, between things side by side.
+    pub fn down(mut self) -> Self {
+        self.down = true;
+        self
+    }
+}
+
+impl RenderOnce for Divider {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        div().flex_none().bg(palette.ink.opacity(EDGE)).map(|line| {
+            if self.down {
+                line.w(px(HAIRLINE)).self_stretch()
+            } else {
+                line.h(px(HAIRLINE)).w_full()
+            }
+        })
+    }
+}
+
+/// A section's heading: small and strong, with a quieter note beside it ("3 Stimmen").
+#[derive(IntoElement)]
+pub struct SectionHeading {
+    id: ElementId,
+    title: SharedString,
+    note: Option<SharedString>,
+}
+
+impl SectionHeading {
+    /// A heading `title`; a screen reader hears it as a heading under the page's statement.
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            note: None,
+        }
+    }
+
+    /// A note beside it in the quiet ink.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+}
+
+impl RenderOnce for SectionHeading {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        div()
+            .id(self.id)
+            .role(Role::Heading)
+            .aria_level(HEADING_LEVEL)
+            .aria_label(self.title.clone())
+            .flex()
+            .items_baseline()
+            .gap(px(NOTE_GAP))
+            .pt(px(HEADING_ABOVE))
+            .pb(px(HEADING_BELOW))
+            .child(
+                div()
+                    .text_base()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.ink)
+                    .child(self.title),
+            )
+            .children(
+                self.note
+                    .map(|note| div().text_sm().text_color(palette.quiet).child(note)),
+            )
+    }
+}
+
+/// Where nothing is yet: a sign in a circle, a sentence that says what will be here and how it comes, and the key that
+/// brings it.
+#[derive(IntoElement)]
+pub struct EmptyState {
+    icon: IconName,
+    says: SharedString,
+    lead: Option<SharedString>,
+    key: Option<AnyElement>,
+}
+
+impl EmptyState {
+    /// An empty state with `icon` and the sentence `says` ("Noch keine Stimmen.").
+    pub fn new(icon: IconName, says: impl Into<SharedString>) -> Self {
+        Self {
+            icon,
+            says: says.into(),
+            lead: None,
+            key: None,
+        }
+    }
+
+    /// A second, quieter sentence: how something comes here.
+    pub fn lead(mut self, lead: impl Into<SharedString>) -> Self {
+        self.lead = Some(lead.into());
+        self
+    }
+
+    /// The key that brings what is missing — usually a [`super::Key`].
+    pub fn key(mut self, key: impl IntoElement) -> Self {
+        self.key = Some(key.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for EmptyState {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(EMPTY_GAP))
+            .p(px(EMPTY_PAD))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(EMPTY_RING))
+                    .rounded_full()
+                    .bg(palette.well)
+                    .child(
+                        Icon::new(self.icon)
+                            .size(px(EMPTY_SIGN))
+                            .text_color(palette.quiet),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .max_w(px(EMPTY_MEASURE))
+                    .text_center()
+                    .child(
+                        div()
+                            .text_base()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(palette.ink)
+                            .child(self.says),
+                    )
+                    .children(
+                        self.lead
+                            .map(|lead| div().text_sm().text_color(palette.quiet).child(lead)),
+                    ),
+            )
+            .children(self.key)
+    }
+}
+
+/// An avatar: a person's or a voice's picture in a circle, or their initials where there is none. Beside the name it
+/// stands for — in a row — a screen reader passes it over; alone, [`Avatar::heard`] makes it a picture it names.
+#[derive(IntoElement)]
+pub struct Avatar {
+    heard: Option<ElementId>,
+    name: SharedString,
+    picture: Option<ImageSource>,
+    side: f32,
+}
+
+impl Avatar {
+    /// The avatar of `name`, whose initials stand in for a picture.
+    pub fn new(name: impl Into<SharedString>) -> Self {
+        Self {
+            heard: None,
+            name: name.into(),
+            picture: None,
+            side: AVATAR,
+        }
+    }
+
+    /// The picture: a file, bytes or an address.
+    pub fn picture(mut self, picture: impl Into<ImageSource>) -> Self {
+        self.picture = Some(picture.into());
+        self
+    }
+
+    /// A screen reader hears it as a picture of its name: where no name stands beside it.
+    pub fn heard(mut self, id: impl Into<ElementId>) -> Self {
+        self.heard = Some(id.into());
+        self
+    }
+
+    /// Its side, px.
+    pub fn side(mut self, side: f32) -> Self {
+        self.side = side;
+        self
+    }
+}
+
+/// The initials of `name`: the first letters of its first words, as capitals.
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(INITIALS_COUNT)
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+impl RenderOnce for Avatar {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        let letters = initials(&self.name);
+        let centred = || div().size_full().flex().items_center().justify_center();
+        div()
+            .when_some(self.heard, |avatar, id| {
+                avatar.child(
+                    div()
+                        .id(id)
+                        .role(Role::Image)
+                        .aria_label(self.name)
+                        .absolute()
+                        .size_full(),
+                )
+            })
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(self.side))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(palette.well)
+            .text_color(palette.ink)
+            .text_size(px(self.side * INITIALS))
+            .font_weight(FontWeight::SEMIBOLD)
+            .map(|avatar| match self.picture {
+                Some(picture) => avatar.child(
+                    img(picture)
+                        .size_full()
+                        .object_fit(ObjectFit::Cover)
+                        // Where the picture does not come, the initials do; while it comes, the well alone.
+                        .with_fallback(move || centred().child(letters.clone()).into_any_element()),
+                ),
+                None => avatar.child(letters),
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::initials;
+
+    #[test]
+    fn initials_are_the_first_two_words_first_letters_in_capitals() {
+        assert_eq!(initials("ada lovelace"), "AL");
+        assert_eq!(initials("Aurora"), "A");
+        assert_eq!(initials("Anna Maria Sommer"), "AM");
+        assert_eq!(initials("  "), "");
+        assert_eq!(initials("ölmühle nord"), "ÖN");
+    }
+}
