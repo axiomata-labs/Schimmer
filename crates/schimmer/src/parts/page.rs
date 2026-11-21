@@ -1,13 +1,14 @@
-//! What a page is built of, put together from the parts: cards of rows with a divider between each two, the head of a
-//! card, a line with its keys, the keys under a thing, what hangs under a row, and a section's heading. Every app's
-//! settings and lists are made of these, so they are Schimmer's, not each app's own. [`head`] and [`nest`] read the
-//! palette where the page is drawn, so they wear the slab's roles; on a card whose roles differ from its slab's —
-//! light on a dark slab — build them inside [`Card::child_with`].
+//! What a page is built of, put together from the parts: cards of rows with a divider between each two, cards side
+//! by side where the slab is wide, the head of a card, a line with its keys, the keys under a thing, what hangs under
+//! a row, and a section's heading. Every app's settings and lists are made of these, so they are Schimmer's, not each
+//! app's own. [`head`] and [`nest`] read the palette where the page is drawn, so they wear the slab's roles; on a card
+//! whose roles differ from its slab's — light on a dark slab — build them inside [`Card::child_with`].
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use super::{Card, Divider, SectionHeading};
+use crate::grid::{COLUMNS, Cell, Grid, Size};
 use crate::shell::Palette;
 
 /// The room above and below the head of a card and an entry of a card, px.
@@ -41,6 +42,16 @@ pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyE
         .gap_2()
         .child(heading(title))
         .child(card(stack().children(rows)))
+}
+
+/// Cards two side by side where the slab is wide, so a wide window is not half empty; one under the other where it
+/// is not. `id` is the grid's, unique in the app: the grid keeps its width under it.
+pub fn side_by_side(id: impl Into<ElementId>, cards: impl IntoIterator<Item = AnyElement>) -> Grid {
+    Grid::new(id).cells(
+        cards
+            .into_iter()
+            .map(|card| Cell::new(card).span(COLUMNS).at(Size::Wide, COLUMNS / 2)),
+    )
 }
 
 /// Rows of one card stacked with a divider between each two. Built like a column — `child`, `children`, `when` — so a
