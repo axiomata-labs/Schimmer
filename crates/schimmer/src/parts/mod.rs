@@ -6,7 +6,8 @@
 //!
 //! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
 //! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
-//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures.
+//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures. [`page`]
+//! puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
 mod check;
@@ -19,6 +20,7 @@ mod heading;
 mod key;
 mod menu;
 mod overlay;
+pub mod page;
 mod picture;
 mod popover;
 mod progress;
@@ -96,6 +98,12 @@ trait Inert: InteractiveElement + Sized {
 }
 
 impl<E: InteractiveElement> Inert for E {}
+
+/// A line drawn in content — a rule under a head, the edge of a chip or a frame on a card: the ink, faint, as a
+/// control's edge is. A slab's lit rim (`Palette::slab_edge`) is no such line: on a light card it vanishes.
+pub fn line(palette: &Palette) -> Hsla {
+    palette.ink.opacity(EDGE)
+}
 
 /// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink
 /// faint.
