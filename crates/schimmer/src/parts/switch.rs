@@ -6,11 +6,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::{Spring, Switch as BaseSwitch, SwitchTrack, spring};
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, HALFWAY, Inert as _, MARK_EDGE, focus_of, track};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The track, px.
@@ -120,7 +120,7 @@ impl RenderOnce for Switch {
                             .border_1()
                             .border_color(palette.ink.opacity(MARK_EDGE))
                     })
-                    .when(focused, |track| track.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(
                         div()
                             .absolute()

@@ -20,5 +20,6 @@ pub mod grid;
 pub mod lang;
 pub mod look;
 pub mod parts;
+mod ring;
 pub mod shell;
 pub mod theme;

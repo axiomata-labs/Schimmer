@@ -5,13 +5,13 @@
 use std::rc::Rc;
 
 use gpui_kit::base::{Button as BaseButton, spring};
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, mix, roving, stepped};
 use crate::glass::marker::{Spots, Way};
 use crate::glass::surface::Surface;
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The room between the well's edge and its options, px.
@@ -153,7 +153,7 @@ impl RenderOnce for Choice {
                             .cursor_pointer()
                             .hover(|style| style.text_color(palette.ink))
                     })
-                    .when(focused, |option| option.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(spots.note(index))
                     .child(label)
                     .into_any_element()

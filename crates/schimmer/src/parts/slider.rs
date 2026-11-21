@@ -9,11 +9,11 @@
 
 use gpui_kit::base::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::base::{SliderIndicator, SliderThumb, SliderTrack};
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, Inert as _, focus_of, track};
+use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
 /// The well's height and the thumb's side, px.
@@ -254,7 +254,7 @@ impl RenderOnce for Slider {
                     .border_color(ink_on(thumb).opacity(EDGE))
                     .shadow(palette.float_shadow())
                     .when(usable, |thumb| thumb.cursor_grab())
-                    .when(focused, |thumb| thumb.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .into_any_element()
             })
             .collect();

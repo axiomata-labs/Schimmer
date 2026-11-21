@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -18,6 +18,7 @@ use super::overlay::{
 };
 use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _};
 use crate::glass::marker::Spots;
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The picker's width, unless asked for another, and the room beside its words, px.
@@ -385,7 +386,7 @@ impl RenderOnce for Picker {
             })
             .text_sm()
             .text_color(palette.ink)
-            .when(focused, |pill| pill.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .child(
                 canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
                     .absolute()

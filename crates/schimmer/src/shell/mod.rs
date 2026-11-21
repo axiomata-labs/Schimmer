@@ -25,13 +25,14 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::parts::{DISABLED, HOVER_VEIL, PRESS_VEIL, veiled};
+use crate::ring::KeyedRing as _;
 use crate::theme::{Appearance, Glass};
 use layout::{Want, arrange, fold_wanted};
 
@@ -1154,7 +1155,7 @@ fn drawer_keys(
                 .cursor_pointer()
                 .when(here, |key| key.bg(palette.chosen))
                 .when(!here, |key| key.hover(|key| key.bg(palette.well)))
-                .when(focused, |key| key.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
@@ -1275,7 +1276,7 @@ fn rail_view(
             .cursor_pointer()
             .bg(palette.rail_ring)
             .hover(|key| key.bg(palette.rail_wash))
-            .when(focused, |key| key.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 state.update(cx, |state, cx| {
@@ -1350,7 +1351,7 @@ fn rail_view(
             .accessibility_label(named)
             .cursor_pointer()
             .text_color(colour)
-            .when(focused, |row| row.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             // A page's click is its own: nothing under the rail gets it too.
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
@@ -1563,7 +1564,7 @@ fn rail_keys(
                             press(window, cx);
                         })
                 })
-                .when(focused, |key| key.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .child(Icon::new(key.icon).size_4().text_color(ink))
                 .map(|key| {
                     if worded {

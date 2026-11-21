@@ -5,12 +5,12 @@
 use std::rc::Rc;
 
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
 use super::surface::{CONTROL_HEIGHT, Tone};
+use crate::ring::KeyedRing as _;
 
 /// The room between the well's edge and its options, the well's border included.
 const INSET: f32 = 3.;
@@ -101,7 +101,7 @@ impl RenderOnce for Choice {
                             .hover(|style| style.text_color(tone.ink).bg(tone.wash()))
                             .active(|style| style.bg(tone.wash().opacity(tone.wash().a * 2.2)))
                     })
-                    .when(focused, |option| option.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(spots.note(index))
                     .child(label)
                     .into_any_element()

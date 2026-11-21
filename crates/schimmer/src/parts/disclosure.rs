@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as BaseButton, Spring, spring};
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, Divider, Inert as _, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// A heading's height, and the room before what it opens, px.
@@ -118,7 +119,7 @@ impl RenderOnce for Disclosure {
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(palette.ink)
-                    .when(focused, |heading| heading.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(
                         Icon::new(IconName::ChevronRight)
                             .small()

@@ -8,11 +8,12 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{HOVER_VEIL, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette, ink_on};
 
 /// How long a toast stays: longer with a key, which wants time to be reached.
@@ -236,7 +237,7 @@ impl RenderOnce for ToastHost {
                                 .rounded_full()
                                 .cursor_pointer()
                                 .hover(move |style| style.bg(palette.card_ink.opacity(HOVER_VEIL)))
-                                .when(focused, |key| key.focus_ring_style(window, cx))
+                                .keyed_ring(focused, window, cx)
                                 .child(
                                     Icon::new(IconName::Close)
                                         .xsmall()

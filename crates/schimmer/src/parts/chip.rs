@@ -8,11 +8,12 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, HOVER_VEIL, Inert as _, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on};
 
 /// A chip's height, the room beside its word and the side of its ×, px.
@@ -121,7 +122,7 @@ impl RenderOnce for Chip {
                 .size(px(REMOVE))
                 .rounded_full()
                 .text_color(ink)
-                .when(focused, |key| key.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .child(Icon::new(IconName::Close).xsmall())
         });
         let removable = remove.is_some();
@@ -150,7 +151,7 @@ impl RenderOnce for Chip {
                 .pl(px(CHIP_PAD))
                 .pr(px(pad_right))
                 .rounded_full()
-                .when(focused, |chip| chip.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .child(self.label)
                 .into_any_element(),
             // One that cannot — only taken away by its × — is its word alone.

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -16,6 +16,7 @@ use super::{
     CONTROL_HEIGHT, DIP, DISABLED, EDGE, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT,
     focus_of,
 };
+use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on, light_ground};
 
 /// The room beside a key's word, px.
@@ -251,7 +252,7 @@ impl RenderOnce for Key {
             .when(!usable, |key| {
                 key.inert().cursor_not_allowed().opacity(DISABLED)
             })
-            .when(focused, |key| key.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
             .when(!wordless, |key| key.child(self.label))
     }

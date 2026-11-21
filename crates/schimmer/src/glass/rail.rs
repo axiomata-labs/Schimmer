@@ -7,12 +7,13 @@ use std::rc::Rc;
 use crate::theme::ICON;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
 use super::surface::{PANE_RADIUS, Tone, fade_line};
+use crate::ring::KeyedRing as _;
 
 /// The rail's width, px.
 pub const RAIL_WIDTH: Pixels = px(204.);
@@ -171,7 +172,7 @@ impl RenderOnce for Rail {
                 .when(!here, |row| {
                     row.hover(|style| style.bg(tone.wash()).text_color(tone.ink))
                 })
-                .when(focused, |row| row.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .child(spots.note(index))
                 .child(Icon::new(item.icon).with_size(ICON).text_color(colour))
                 .child(div().flex_1().min_w_0().truncate().child(item.label))

@@ -7,11 +7,12 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Checkbox, CheckboxState, Radio as BaseRadio, RadioGroup};
-use gpui_kit::component::{Icon, ThemeStyled as _};
+use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, Inert as _, MARK_EDGE, focus_of, roving, stepped};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The check's box and the radio's circle, px.
@@ -121,7 +122,7 @@ impl RenderOnce for Check {
                     .when(!filled, |mark| {
                         mark.border_1().border_color(palette.ink.opacity(MARK_EDGE))
                     })
-                    .when(focused, |mark| mark.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .children(
                         mark.map(|mark| Icon::new(mark).size_3().text_color(palette.chosen_ink)),
                     ),
@@ -270,7 +271,7 @@ impl RenderOnce for Radios {
                             .when(!chosen, |mark| {
                                 mark.border_1().border_color(palette.ink.opacity(MARK_EDGE))
                             })
-                            .when(focused, |mark| mark.focus_ring_style(window, cx))
+                            .keyed_ring(focused, window, cx)
                             .when(chosen, |mark| {
                                 mark.child(
                                     div().size(px(DOT)).rounded_full().bg(palette.chosen_ink),

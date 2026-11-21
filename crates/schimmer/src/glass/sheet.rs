@@ -6,11 +6,12 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::surface::{CARD_RADIUS, Tone, fade_line};
+use crate::ring::KeyedRing as _;
 
 /// The room at a page's sides and under it, px.
 const PAGE_SIDE: f32 = 28.;
@@ -409,7 +410,7 @@ impl RenderOnce for PickRow {
                 row.bg(wash.opacity(wash.a * 1.6))
             })
             .when(!self.picked, |row| row.hover(|style| style.bg(wash)))
-            .when(focused, |row| row.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .when(self.opens, |row| {
                 row.child(
                     // As tall as the first line of the words beside it, so it sits level with that line.

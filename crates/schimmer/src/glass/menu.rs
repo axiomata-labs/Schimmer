@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
 use super::surface::{CONTROL_HEIGHT, Tone};
+use crate::ring::KeyedRing as _;
 
 /// How long the sheet takes to come, and to go: it comes at ease and leaves quickly.
 const COMES: Duration = Duration::from_millis(170);
@@ -242,9 +243,7 @@ impl RenderOnce for Picker {
                         .hover(|style| style.border_color(tone.ink.opacity(0.22)))
                 })
                 .when(!usable, |pill| pill.cursor_not_allowed().opacity(0.55)))
-            .when(pill_focus.is_focused(window), |pill| {
-                pill.focus_ring_style(window, cx)
-            })
+            .keyed_ring(pill_focus.is_focused(window), window, cx)
             .child(
                 canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
                     .absolute()

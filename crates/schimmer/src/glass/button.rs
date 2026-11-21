@@ -7,11 +7,12 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::surface::{CONTROL_HEIGHT, Tone};
+use crate::ring::KeyedRing as _;
 
 /// The height of the one primary action: larger than every other control.
 const PRIMARY_HEIGHT: f32 = 34.;
@@ -210,7 +211,7 @@ impl RenderOnce for Button {
             }
         };
         button
-            .when(focused, |button| button.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
             .when(!wordless, |button| button.child(self.label))
     }

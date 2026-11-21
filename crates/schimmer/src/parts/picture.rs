@@ -7,12 +7,13 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as BaseButton, FocusTrapElement as _};
-use gpui_kit::component::{Icon, ThemeStyled as _};
+use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::overlay::Turning;
 use super::{DISABLED, HOVER_VEIL, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::{MARGIN, Palette, SLAB_RADIUS};
 
 /// A picture's frame unless asked for another: as wide to tall as a photograph.
@@ -165,7 +166,7 @@ fn tile(
                 .w_full()
                 .rounded(px(corner))
                 .cursor_pointer()
-                .when(focused, |key| key.focus_ring_style(window, cx))
+                .keyed_ring(focused, window, cx)
                 .child(frame)
                 .into_any_element()
         }
@@ -280,7 +281,7 @@ fn room(
         true,
         &close.0,
     )
-    .when(close.1, |key| key.focus_ring_style(window, cx));
+    .keyed_ring(close.1, window, cx);
     let back_key = key(
         "back",
         IconName::ChevronLeft,
@@ -289,7 +290,7 @@ fn room(
         at > 0,
         &back.0,
     )
-    .when(back.1, |key| key.focus_ring_style(window, cx));
+    .keyed_ring(back.1, window, cx);
     let on_key = key(
         "on",
         IconName::ChevronRight,
@@ -298,7 +299,7 @@ fn room(
         at + 1 < count,
         &on.0,
     )
-    .when(on.1, |key| key.focus_ring_style(window, cx));
+    .keyed_ring(on.1, window, cx);
     let keys_state = state.clone();
     let dark_state = state.clone();
     deferred(

@@ -7,13 +7,13 @@
 use std::rc::Rc;
 
 use gpui_kit::base::{Tab, Tabs as BaseTabs, spring};
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::choice::ink_surface;
 use super::{CONTROL_HEIGHT, DISABLED, EDGE, LIGHT_UP, focus_of, mix, roving, stepped};
 use crate::glass::marker::{Spots, Way};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The line under the chosen tab, px.
@@ -223,7 +223,7 @@ impl RenderOnce for Tabs {
                         tab.cursor_pointer()
                             .hover(move |style| style.text_color(palette.ink))
                     })
-                    .when(focused, |tab| tab.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(note)
                     .child(name)
                     .children(badge)

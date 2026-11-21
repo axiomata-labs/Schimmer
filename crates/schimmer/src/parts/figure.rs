@@ -7,11 +7,12 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{Card, DISABLED, Inert as _, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The circle round a tile's sign, px.
@@ -341,7 +342,7 @@ impl RenderOnce for Row {
             .map(|row| widened(row, flush))
             .rounded(px(ROW_CORNER))
             .bg(ground)
-            .when(focused, |row| row.focus_ring_style(window, cx))
+            .keyed_ring(focused, window, cx)
             .child(body)
             .into_any_element()
     }

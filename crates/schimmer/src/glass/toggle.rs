@@ -6,11 +6,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::{Spring, Switch as BaseSwitch, SwitchTrack, spring};
-use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::surface::{Tone, mix};
+use crate::ring::KeyedRing as _;
 
 /// The track's width and height, px.
 const WIDTH: f32 = 46.;
@@ -159,7 +159,7 @@ impl RenderOnce for Switch {
                     .when(usable, |track| {
                         track.hover(|style| style.border_color(tone.ink.opacity(0.28)))
                     })
-                    .when(focused, |this| this.focus_ring_style(window, cx))
+                    .keyed_ring(focused, window, cx)
                     .child(
                         thumb.on(div()
                             .id((self.id.clone(), "thumb"))

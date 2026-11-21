@@ -13,11 +13,12 @@ use gpui_kit::base::{
     Button as BaseButton, Table as BaseTable, TableBody, TableCell, TableHead, TableHeader,
     TableRow,
 };
-use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, EDGE, focus_of};
+use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// A row's height, the room beside a cell's content, the head's height, px.
@@ -314,7 +315,7 @@ impl RenderOnce for Table {
                             .rounded(px(ROW_CORNER))
                             .cursor_pointer()
                             .hover(move |style| style.text_color(palette.ink))
-                            .when(focused, |head| head.focus_ring_style(window, cx))
+                            .keyed_ring(focused, window, cx)
                             .children(before)
                             .child(words)
                             .children(after)
@@ -437,7 +438,7 @@ impl RenderOnce for Table {
                         }
                     })
                 })
-                .when(pickable && focused, |row| row.focus_ring_style(window, cx))
+                .keyed_ring(pickable && focused, window, cx)
                 .when(chosen, |row| {
                     row.child(
                         div()
