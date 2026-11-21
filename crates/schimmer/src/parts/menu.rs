@@ -238,6 +238,7 @@ pub struct Picker {
     placeholder: SharedString,
     width: f32,
     disabled: bool,
+    posed_open: bool,
     pick: Option<Taken>,
 }
 
@@ -256,6 +257,7 @@ impl Picker {
             placeholder: SharedString::default(),
             width: PICKER_WIDTH,
             disabled: false,
+            posed_open: false,
             pick: None,
         }
     }
@@ -289,13 +291,30 @@ impl Picker {
         self.pick = Some(Rc::new(pick));
         self
     }
+
+    /// Whether the sheet stands open from the first frame on, and stays: for a picture of it, where nothing clicks
+    /// and the focus is elsewhere. It is read when the picker first draws.
+    pub fn posed_open(mut self, open: bool) -> Self {
+        self.posed_open = open;
+        self
+    }
 }
 
 impl RenderOnce for Picker {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let state =
-            window.use_keyed_state((self.id.clone(), "menu"), cx, |_, cx| MenuState::new(cx));
+        let posed = self.posed_open;
+        let lit = self
+            .chosen
+            .filter(|chosen| *chosen < self.options.len())
+            .unwrap_or(0);
+        let state = window.use_keyed_state((self.id.clone(), "menu"), cx, |_, cx| {
+            let mut menu = MenuState::new(cx);
+            // Posed open, it is open at rest — no way in to be seen —, the light on what is chosen.
+            menu.turning.open = posed;
+            menu.lit = lit;
+            menu
+        });
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
         let (open, shown, moving, at) = {
             let menu = state.read(cx);
@@ -305,7 +324,9 @@ impl RenderOnce for Picker {
         if moving {
             window.request_animation_frame();
         }
-        close_when_left(&state, window, cx);
+        if !posed {
+            close_when_left(&state, window, cx);
+        }
         let count = self.options.len();
         let chosen = self.chosen.filter(|chosen| *chosen < count);
         let usable = !self.disabled && count > 0 && self.pick.is_some();

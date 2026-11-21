@@ -66,10 +66,11 @@ impl Turning {
 }
 
 /// The ground of what floats over the page — a menu, a popover, a toast, or what an app lets follow the pointer (a
-/// thing being dragged): a card's colour, the slabs' edge, a float's shadow.
+/// thing being dragged): a card's colour, the slabs' edge, a float's shadow. Its colour is solid even on glass: what
+/// lies over words and switches must not let them show through it.
 pub fn sheet(palette: &Palette) -> Div {
     div()
-        .bg(palette.card)
+        .bg(palette.card.alpha(1.))
         .border_1()
         .border_color(palette.slab_edge)
         .rounded(px(SHEET_CORNER))
