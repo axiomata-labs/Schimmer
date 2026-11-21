@@ -6,8 +6,9 @@
 //!
 //! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
 //! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
-//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures. [`page`]
-//! puts them together into what a page is built of: cards of rows, their heads and entries.
+//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints
+//! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves.
+//! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
 mod check;
@@ -17,20 +18,25 @@ mod disclosure;
 mod field;
 mod figure;
 mod heading;
+mod kbd;
 mod key;
 mod marker;
 mod menu;
+mod notice;
 mod overlay;
 pub mod page;
 mod picture;
 mod popover;
 mod progress;
 mod setting;
+mod skeleton;
 mod slider;
+mod split;
 mod statement;
 mod switch;
 mod table;
 mod tabs;
+mod tip;
 mod toast;
 
 pub use card::{CARD_CORNER, Card};
@@ -41,19 +47,24 @@ pub use disclosure::{Accordion, Disclosure};
 pub use field::{NumberField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
+pub use kbd::Kbd;
 pub use key::Key;
 pub(crate) use key::veiled;
 pub use menu::{ContextMenu, Picker};
+pub use notice::{Notice, NoticeTone};
 pub use overlay::{MenuItem, sheet};
 pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
 pub use setting::SettingRow;
+pub use skeleton::Skeleton;
 pub use slider::Slider;
+pub use split::{Split, SplitWay};
 pub use statement::Statement;
 pub use switch::Switch;
 pub use table::{Column, Order, Table};
 pub use tabs::{Tabs, TabsLook};
+pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
 
 use std::time::Duration;

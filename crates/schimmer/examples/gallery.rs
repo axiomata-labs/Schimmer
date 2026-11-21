@@ -18,10 +18,10 @@ use gpui_kit::*;
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
     Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, ContextMenu,
-    Dialog, Disclosure, Divider, EmptyState, Figure, Fit, Key, MenuItem, NumberField, Order,
-    Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row, SearchField, SectionHeading,
-    SettingRow, Slider, Spinner, Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea,
-    TextField, Toast, Trend, show_toast,
+    Dialog, Disclosure, Divider, EmptyState, Figure, Fit, Kbd, Key, MenuItem, Notice, NoticeTone,
+    NumberField, Order, Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row,
+    SearchField, SectionHeading, SettingRow, Skeleton, Slider, Spinner, Split, Statement,
+    Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Tip, Toast, Trend, show_toast,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -203,6 +203,91 @@ fn sample(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("examples/pictures")
         .join(format!("{name}.png"))
+}
+
+/// The page "Hinweise": the tooltip, notices, placeholders, keys shown and a split (card #209).
+fn hints() -> AnyElement {
+    let notices = v_flex()
+        .gap(px(10.))
+        .child(
+            Notice::new(
+                "info",
+                NoticeTone::Info,
+                "Drei Einträge warten auf Prüfung.",
+            )
+            .text("Sie erscheinen, sobald jemand sie freigibt."),
+        )
+        .child(
+            Notice::new("success", NoticeTone::Success, "Gespeichert.")
+                .closable("Hinweis schließen", |_, _, _| {}),
+        )
+        .child(
+            Notice::new(
+                "warning",
+                NoticeTone::Warning,
+                "Der Speicher ist fast voll.",
+            )
+            .text("Noch 2 GB frei.")
+            .action("Aufräumen", |_, _, _| {}),
+        )
+        .child(
+            Notice::new("danger", NoticeTone::Danger, "Keine Verbindung.")
+                .text("Der Server antwortet nicht.")
+                .action("Erneut versuchen", |_, _, _| {})
+                .closable("Hinweis schließen", |_, _, _| {}),
+        );
+    let keys = h_flex()
+        .gap(px(16.))
+        .flex_wrap()
+        .child(Kbd::new("cmd-k"))
+        .child(Kbd::new("cmd-shift-p"))
+        .child(Kbd::new("ctrl-enter"))
+        .child(Kbd::new("escape"))
+        .child(Key::icon_only("tip-search", IconName::Search, "Suchen"))
+        .child(
+            div()
+                .id("tip-keys")
+                .text_sm()
+                .child("Mit Tasten im Tooltip")
+                .tooltip(|window, cx| Tip::new("Befehle").keys("cmd-shift-p").build(window, cx)),
+        );
+    let waiting = h_flex()
+        .gap(px(14.))
+        .items_start()
+        .child(Skeleton::circle("wait-avatar", 40.))
+        .child(
+            v_flex()
+                .flex_1()
+                .gap(px(14.))
+                .child(Skeleton::line("wait-title").width(180.))
+                .child(Skeleton::lines("wait-text", 3))
+                .child(Skeleton::block("wait-picture", 90.)),
+        );
+    let split = div().h(px(220.)).child(
+        Split::new(
+            "split",
+            "Breite der Liste",
+            v_flex()
+                .p(px(12.))
+                .gap(px(6.))
+                .text_sm()
+                .children(["Anna", "Bruno", "Clara", "David"].map(|name| div().child(name))),
+            div()
+                .p(px(12.))
+                .text_sm()
+                .child("Die Naht lässt sich ziehen, mit ← → bewegen, mit Enter zurücksetzen."),
+        )
+        .min(120., 200.)
+        .share(0.35),
+    );
+    v_flex()
+        .gap(px(16.))
+        .child(Statement::new("Hinweise.").lead("Was eine Seite sagt, ohne zu stören."))
+        .child(Card::new().title("Hinweise im Inhalt").child(notices))
+        .child(Card::new().title("Tasten und Tooltips").child(keys))
+        .child(Card::new().title("Während es lädt").child(waiting))
+        .child(Card::new().title("Eine Naht, die sich zieht").child(split))
+        .into_any_element()
 }
 
 /// The page "Bilder": pictures, alone and as a set (step 3, Q16).
@@ -1060,8 +1145,9 @@ impl Render for Gallery {
                 page(3, IconName::ChartPie, "Werte"),
                 page(4, IconName::Copy, "Ebenen"),
                 page(5, IconName::Maximize, "Bilder"),
+                page(6, IconName::Info, "Hinweise"),
             ])
-            .apart(page(6, IconName::Settings, "Einstellungen"))
+            .apart(page(7, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -1071,6 +1157,8 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 6 && index == 0 {
+                    hints()
                 } else if self.page == 5 && index == 0 {
                     pictures()
                 } else if self.page == 4 && index == 0 {

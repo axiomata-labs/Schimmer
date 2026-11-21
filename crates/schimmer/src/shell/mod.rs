@@ -25,7 +25,6 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -1181,7 +1180,7 @@ fn drawer_keys(
                 .when(here, |key| key.bg(palette.chosen))
                 .when(!here, |key| key.hover(|key| key.bg(palette.well)))
                 .keyed_ring(focused, window, cx)
-                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .tooltip(move |window, cx| crate::parts::Tip::new(tip.clone()).build(window, cx))
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
                     state.update(cx, |state, cx| {
@@ -1602,9 +1601,9 @@ fn rail_keys(
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(div().min_w_0().truncate().child(tip))
                     } else {
-                        key.w(px(ROW))
-                            .justify_center()
-                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        key.w(px(ROW)).justify_center().tooltip(move |window, cx| {
+                            crate::parts::Tip::new(tip.clone()).build(window, cx)
+                        })
                     }
                 })
                 .into_any_element()

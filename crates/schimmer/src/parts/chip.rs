@@ -104,9 +104,7 @@ impl RenderOnce for Chip {
                 .track_focus(&focus)
                 .disabled(self.disabled)
                 .accessibility_label(name.clone())
-                .tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(name.clone()).build(window, cx)
-                })
+                .tooltip(move |window, cx| super::Tip::new(name.clone()).build(window, cx))
                 .when(usable, |key| {
                     key.on_click(move |_, window, cx| {
                         cx.stop_propagation();

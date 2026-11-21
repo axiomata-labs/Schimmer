@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -218,7 +217,7 @@ impl RenderOnce for Key {
                 key.accessibility_label(name)
             })
             .when_some(self.tooltip, |key, tooltip| {
-                key.tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                key.tooltip(move |window, cx| super::Tip::new(tooltip.clone()).build(window, cx))
             })
             .when_some(self.on_click.filter(|_| usable), |key, on_click| {
                 // A key's click is its own: nothing under it gets it too.

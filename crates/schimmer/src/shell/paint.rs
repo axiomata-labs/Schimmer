@@ -33,6 +33,9 @@ const RAIL_FALL: f32 = 0.05;
 /// How much darker a deep slab's ground is than a slab's, in lightness (0–1): enough for a dark figure to stand out
 /// against it, near enough that it still reads as a slab of the same window.
 const DEEP_FALL: f32 = 0.06;
+/// How strongly a tone tints a ground and its edge ([`Palette::tinted`]).
+const TONE_WASH: f32 = 0.12;
+const TONE_EDGE: f32 = 0.28;
 /// The two inks: on a light ground and on a dark one.
 const DARK_INK: f32 = 0.07;
 const LIGHT_INK: f32 = 0.96;
@@ -225,6 +228,9 @@ pub struct Palette {
     pub accent_ink: Hsla,
     /// What takes something away for good: the theme's colour of danger, on the word of a grave key.
     pub danger: Hsla,
+    /// What asks for care, and what went well: the theme's colours, for a notice's sign.
+    pub warning: Hsla,
+    pub success: Hsla,
     /// What lies over the page behind a dialog: it dims the page, so the dialog is what is seen.
     pub scrim: Hsla,
 }
@@ -280,6 +286,8 @@ impl Palette {
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
                 danger: theme.danger,
+                warning: theme.warning,
+                success: theme.success,
                 scrim: grey(0., DARK_SCRIM),
             }
         } else {
@@ -308,6 +316,8 @@ impl Palette {
                 accent: theme.primary,
                 accent_ink: theme.primary_foreground,
                 danger: theme.danger,
+                warning: theme.warning,
+                success: theme.success,
                 scrim: grey(0., LIGHT_SCRIM),
             }
         };
@@ -439,6 +449,12 @@ impl Palette {
         }
     }
 
+    /// The ground and the edge of what wears a tone — a notice of success, of care, of a failure —: the tone as a
+    /// wash, so the words on it stay in the ink.
+    pub fn tinted(&self, tone: Hsla) -> (Hsla, Hsla) {
+        (tone.opacity(TONE_WASH), tone.opacity(TONE_EDGE))
+    }
+
     /// The shadow under a slab: its depth over the desktop. It fades out inside the window's margin — the blur is a
     /// Gaussian that reaches about one and a half times its radius, plus the offset — since cut off at the window's
     /// edge, even faintly, it would draw the window's frame onto the desktop.
@@ -507,6 +523,8 @@ mod tests {
             accent: hsla(0.06, 0.6, 0.5, 1.),
             accent_ink: grey(1., 1.),
             danger: hsla(0., 0.7, 0.5, 1.),
+            warning: hsla(0.1, 0.9, 0.5, 1.),
+            success: hsla(0.38, 0.6, 0.4, 1.),
             scrim: grey(0., LIGHT_SCRIM),
         }
     }
