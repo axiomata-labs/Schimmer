@@ -57,6 +57,9 @@ const SERIES_SATURATION: f32 = 0.62;
 const SERIES_DARK: f32 = 0.66;
 const SERIES_LIGHT: f32 = 0.37;
 
+/// How opaque a grip's ground is: a few steps of 255, below what an eye sees over any desktop.
+const GRIP_ALPHA: f32 = 0.012;
+
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
 }
@@ -462,6 +465,13 @@ impl Palette {
     /// wash, so the words on it stay in the ink.
     pub fn tinted(&self, tone: Hsla) -> (Hsla, Hsla) {
         (tone.opacity(TONE_WASH), tone.opacity(TONE_EDGE))
+    }
+
+    /// The ground of the grips in the window's margin: not seen, yet not fully clear. macOS hands a click on a fully
+    /// clear part of a window to the window under it, so a margin no slab's shadow reaches could not be taken hold of
+    /// to resize the window (`docs/pitfalls.md`).
+    pub fn grip_ground(&self) -> Hsla {
+        grey(0., GRIP_ALPHA)
     }
 
     /// The colour of a chart's `index`th series: the ink first, then hues of one lightness that tell each other apart

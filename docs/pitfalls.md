@@ -76,3 +76,7 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   meant to be reached by Tab says so where it tracks the focus.
 - **Highlights of a `StyledText` must not overlap**: one look per stretch of words, the looks of the stretches around
   it merged in (`parts/markdown.rs`).
+- **macOS hands a click on a fully clear part of a window to the window under it.** The margin round the slabs is
+  clear; where a slab's shadow reaches into it, it takes clicks, elsewhere not — with the drawers' key at the right,
+  the slabs move left and their shadow no longer reaches the right edge, which then could not be taken hold of. The
+  grips have a ground that is not seen but not clear either (`Palette::grip_ground`).

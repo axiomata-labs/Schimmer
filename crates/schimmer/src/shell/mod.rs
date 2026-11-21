@@ -857,7 +857,7 @@ impl RenderOnce for Shell {
         let grips = if cfg!(target_os = "windows") || window.is_fullscreen() {
             Vec::new()
         } else {
-            grips(&state)
+            grips(&state, &palette)
         };
         let release_state = state.clone();
         let follow = resizing.map(|edge| following(edge, &state));
@@ -947,7 +947,8 @@ fn resize_cursor(edge: ResizeEdge) -> CursorStyle {
 
 /// The grips round the window, in the margin: an edge resizes it, a corner both ways, and the cursor says so. On
 /// macOS the shell resizes the window itself — without its shadow it has no edge the system takes hold of.
-fn grips(state: &Entity<State>) -> Vec<AnyElement> {
+fn grips(state: &Entity<State>, palette: &Palette) -> Vec<AnyElement> {
+    let ground = palette.grip_ground();
     let edges = [
         ResizeEdge::Top,
         ResizeEdge::Bottom,
@@ -995,6 +996,8 @@ fn grips(state: &Entity<State>) -> Vec<AnyElement> {
             let state = state.clone();
             place
                 .when(corner, |grip| grip.size(px(CORNER_GRIP)))
+                // Never fully clear: on macOS a click there would go to the window underneath.
+                .bg(ground)
                 .cursor(resize_cursor(edge))
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
