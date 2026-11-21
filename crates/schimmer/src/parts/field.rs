@@ -74,6 +74,20 @@ fn well(palette: Palette, focused: bool, disabled: bool, window: &mut Window, cx
         .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
 }
 
+/// The edge of a well that holds something wrong: laid over it in the colour of danger, so it takes no room — the
+/// words do not move when it comes and goes — and leaves the focus ring as on every well.
+fn fault_edge(palette: &Palette, corner: Option<f32>) -> Div {
+    let edge = div()
+        .absolute()
+        .inset_0()
+        .border_1()
+        .border_color(palette.danger);
+    match corner {
+        Some(corner) => edge.rounded(px(corner)),
+        None => edge.rounded_full(),
+    }
+}
+
 /// A field for one line of text.
 #[derive(IntoElement)]
 pub struct TextField {
@@ -82,6 +96,7 @@ pub struct TextField {
     icon: Option<IconName>,
     clearable: bool,
     disabled: bool,
+    invalid: bool,
 }
 
 impl TextField {
@@ -93,6 +108,7 @@ impl TextField {
             icon: None,
             clearable: false,
             disabled: false,
+            invalid: false,
         }
     }
 
@@ -119,6 +135,13 @@ impl TextField {
         self.disabled = disabled;
         self
     }
+
+    /// Whether what is written in it is wrong: its well wears an edge in the colour of danger. The app says why
+    /// beside it (`FormField::fault`).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
 }
 
 impl RenderOnce for TextField {
@@ -126,6 +149,7 @@ impl RenderOnce for TextField {
         let palette = Palette::of(cx);
         let focused = self.state.focus_handle(cx).is_focused(window);
         well(palette, focused, self.disabled, window, cx)
+            .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
             .w_full()
             .pl(px(LEAD))
             .child(inked(&self.state, palette))
@@ -180,6 +204,7 @@ pub struct TextArea {
     state: Entity<TextareaState>,
     name: Option<SharedString>,
     disabled: bool,
+    invalid: bool,
 }
 
 impl TextArea {
@@ -189,6 +214,7 @@ impl TextArea {
             state: state.clone(),
             name: None,
             disabled: false,
+            invalid: false,
         }
     }
 
@@ -201,6 +227,12 @@ impl TextArea {
     /// Whether it cannot be written in.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Whether what is written in it is wrong: an edge in the colour of danger, as on a text field.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
         self
     }
 }
@@ -216,6 +248,9 @@ impl RenderOnce for TextArea {
             .rounded(px(AREA_CORNER))
             .bg(palette.well)
             .text_color(palette.ink)
+            .when(self.invalid, |area| {
+                area.child(fault_edge(&palette, Some(AREA_CORNER)))
+            })
             .when(self.disabled, |area| {
                 area.inert().cursor_not_allowed().opacity(DISABLED)
             })

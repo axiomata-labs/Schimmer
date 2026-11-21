@@ -1,5 +1,6 @@
 //! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
-//! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys.
+//! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys; a split's seam,
+//! a link and a code field are stops too, and answer their keys.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -335,4 +336,102 @@ fn a_dialog_takes_the_focus_and_closes_on_escape(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_keystrokes(window, "escape");
     assert_eq!(*picks.borrow(), vec![("closed", 0)]);
+}
+
+/// A window with a split, a link and a code field, keeping what they report.
+struct Stops {
+    shares: Rc<RefCell<Vec<f32>>>,
+    clicks: Rc<RefCell<usize>>,
+    code: Entity<gpui_kit::base::OtpState>,
+}
+
+impl Render for Stops {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (shares, clicks) = (Rc::clone(&self.shares), Rc::clone(&self.clicks));
+        div()
+            .w(px(800.))
+            .h(px(600.))
+            .child(
+                div().h(px(300.)).child(
+                    super::Split::new("split", "Breite", div(), div())
+                        .min(100., 100.)
+                        .on_change(move |share, _, _| shares.borrow_mut().push(share)),
+                ),
+            )
+            .child(
+                super::Link::new("link", "Weiter")
+                    .on_click(move |_, _, _| *clicks.borrow_mut() += 1),
+            )
+            .child(super::OtpField::new("code", &self.code, "Code"))
+    }
+}
+
+#[gpui_kit::test]
+fn a_seam_a_link_and_a_code_field_are_stops_and_answer_their_keys(cx: &mut TestAppContext) {
+    let shares = Rc::new(RefCell::new(Vec::new()));
+    let clicks = Rc::new(RefCell::new(0));
+    let (kept_shares, kept_clicks) = (Rc::clone(&shares), Rc::clone(&clicks));
+    let (window, code) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut code = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let state = cx.new(|cx| gpui_kit::base::OtpState::new(4, window, cx));
+            code = Some(state.clone());
+            cx.new(|_| Stops {
+                shares: kept_shares,
+                clicks: kept_clicks,
+                code: state,
+            })
+        })
+        .expect("a test window opens")
+        .0;
+        (window, code.expect("the code's state is made"))
+    });
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    // The seam: → moves it toward the second area, Home to the first area's least.
+    next(cx);
+    cx.simulate_keystrokes(window, "right");
+    cx.simulate_keystrokes(window, "home");
+    {
+        let shares = shares.borrow();
+        assert_eq!(
+            shares.len(),
+            2,
+            "each key that moves the seam reports once: {shares:?}"
+        );
+        assert!(shares[0] > 0.5, "→ widens the first area");
+        assert!(
+            shares[1] < shares[0],
+            "Home takes it to the first area's least"
+        );
+    }
+    // The link: Enter follows it — on its release, as gpui-base activates a link; a real key is pressed and let go.
+    next(cx);
+    cx.update_window(window, |_, window, cx| {
+        let enter = gpui_kit::Keystroke::parse("enter").expect("a key");
+        window.dispatch_event(
+            gpui_kit::PlatformInput::KeyDown(gpui_kit::KeyDownEvent {
+                keystroke: enter.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            gpui_kit::PlatformInput::KeyUp(gpui_kit::KeyUpEvent { keystroke: enter }),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(*clicks.borrow(), 1);
+    // The code field: Tab reaches it, digits fill it, ⌫ empties the last.
+    next(cx);
+    cx.simulate_keystrokes(window, "4 2 7 backspace 9");
+    assert_eq!(cx.read(|cx| code.read(cx).value().to_string()), "429");
 }

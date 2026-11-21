@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::assets::{Assets, IconName};
+use gpui_kit::base::OtpState;
 use gpui_kit::base::slider::SliderState;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::{Theme, h_flex, v_flex};
@@ -18,10 +19,11 @@ use gpui_kit::*;
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
     Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, ContextMenu,
-    Dialog, Disclosure, Divider, EmptyState, Figure, Fit, Kbd, Key, MenuItem, Notice, NoticeTone,
-    NumberField, Order, Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row,
-    SearchField, SectionHeading, SettingRow, Skeleton, Slider, Spinner, Split, Statement,
-    Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Tip, Toast, Trend, show_toast,
+    Dialog, Disclosure, Divider, EmptyState, Facts, Figure, Fit, Form, FormField, Kbd, Key, Link,
+    MenuItem, Notice, NoticeTone, NumberField, Order, OtpField, Picker, Picture, Pictures, Popover,
+    Progress, Radio, Radios, Row, SearchField, SectionHeading, SettingRow, Skeleton, Slider,
+    Spinner, Split, Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Tip,
+    Toast, Trend, show_toast,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -135,6 +137,11 @@ struct Fields {
     held: Entity<SliderState>,
     card_volume: Entity<SliderState>,
     card_search: Entity<InputState>,
+    /// The form on the page "Formulare".
+    form_name: Entity<InputState>,
+    form_mail: Entity<InputState>,
+    form_note: Entity<TextareaState>,
+    code: Entity<OtpState>,
 }
 
 impl Fields {
@@ -180,6 +187,14 @@ impl Fields {
                     .default_value(40.)
             }),
             card_search: cx.new(|cx| InputState::new(window, cx).placeholder("Stimmen suchen")),
+            form_name: cx.new(|cx| InputState::new(window, cx).default_value("Ada Lovelace")),
+            form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@beispiel")),
+            form_note: cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .placeholder("Was wir wissen sollten")
+                    .rows(3)
+            }),
+            code: cx.new(|cx| OtpState::new(6, window, cx).default_value("482")),
             pitch: cx.new(|_| {
                 SliderState::new()
                     .min(-12.)
@@ -944,6 +959,54 @@ impl Gallery {
         table.into_any_element()
     }
 
+    /// The page "Formulare": a form with labels beside, help and a fault, facts, links and a code (card #210).
+    fn forms(&self) -> AnyElement {
+        let fields = &self.fields;
+        let mail_fault = Some("Der Adresse fehlt die Endung, etwa „.de“.");
+        let form = Form::new("form").labels_beside(None).fields([
+            FormField::new("Name", TextField::new(&fields.form_name).name("Name")).required(true),
+            FormField::new(
+                "E-Mail",
+                TextField::new(&fields.form_mail)
+                    .name("E-Mail")
+                    .invalid(true),
+            )
+            .required(true)
+            .help("Nur für Antworten auf Ihre Nachricht.")
+            .when_some(mail_fault, |field, fault| field.fault(fault)),
+            FormField::new(
+                "Nachricht",
+                TextArea::new(&fields.form_note).name("Nachricht"),
+            )
+            .help("Höchstens 500 Zeichen."),
+            FormField::new(
+                "Code",
+                OtpField::new("code", &fields.code, "Bestätigungscode"),
+            )
+            .help("Sechs Ziffern aus der Nachricht, die wir geschickt haben."),
+        ]);
+        let facts = Facts::new("facts")
+            .fact("Größe", "2,4 MB")
+            .fact("Erstellt", "3. Mai 2026")
+            .fact("Zustand", Badge::new("Geprüft"))
+            .fact(
+                "Quelle",
+                Link::new("source", "beispiel.de/datei").href("https://example.com"),
+            );
+        let links = h_flex()
+            .gap(px(16.))
+            .text_sm()
+            .child(Link::new("link-page", "Zu den Einstellungen").on_click(|_, _, _| {}))
+            .child(Link::new("link-off", "Nicht erreichbar").disabled(true));
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Formulare.").lead("Beschriftung, Hilfe, Fehler."))
+            .child(Card::new().title("Ein Formular").child(form))
+            .child(Card::new().title("Fakten").child(facts))
+            .child(Card::new().title("Links").child(links))
+            .into_any_element()
+    }
+
     /// The page "Werte": sliders and fields (step 3, values and words).
     fn values(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::of(cx);
@@ -1146,8 +1209,9 @@ impl Render for Gallery {
                 page(4, IconName::Copy, "Ebenen"),
                 page(5, IconName::Maximize, "Bilder"),
                 page(6, IconName::Info, "Hinweise"),
+                page(7, IconName::BookOpen, "Formulare"),
             ])
-            .apart(page(7, IconName::Settings, "Einstellungen"))
+            .apart(page(8, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -1157,6 +1221,8 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 7 && index == 0 {
+                    self.forms()
                 } else if self.page == 6 && index == 0 {
                     hints()
                 } else if self.page == 5 && index == 0 {

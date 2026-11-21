@@ -7,7 +7,8 @@
 //! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
 //! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
 //! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints
-//! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves.
+//! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves;
+//! then forms — a field with its label, help and fault, a form, a link, a list of facts, a one-time code.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
@@ -15,14 +16,18 @@ mod check;
 mod chip;
 mod choice;
 mod disclosure;
+mod facts;
 mod field;
 mod figure;
+mod form;
 mod heading;
 mod kbd;
 mod key;
+mod link;
 mod marker;
 mod menu;
 mod notice;
+mod otp;
 mod overlay;
 pub mod page;
 mod picture;
@@ -44,14 +49,18 @@ pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
 pub use disclosure::{Accordion, Disclosure};
+pub use facts::Facts;
 pub use field::{NumberField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
+pub use form::{Form, FormField};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
 pub use kbd::Kbd;
 pub use key::Key;
 pub(crate) use key::veiled;
+pub use link::Link;
 pub use menu::{ContextMenu, Picker};
 pub use notice::{Notice, NoticeTone};
+pub use otp::OtpField;
 pub use overlay::{MenuItem, sheet};
 pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use popover::{Dialog, Popover};
