@@ -147,40 +147,41 @@ impl RenderOnce for HoverCard {
             .with_priority(1)
         });
         let (over, escape) = (state.clone(), state);
-        div()
-            .id(self.id)
-            .flex_none()
-            .self_start()
-            .relative()
-            .track_focus(&focus)
-            .on_hover(move |hovered, _, cx| {
-                over.update(cx, |state, _| state.over_named = *hovered);
-                wait(
-                    &over,
-                    *hovered,
-                    if *hovered { COMES_AFTER } else { GOES_AFTER },
-                    cx,
-                );
-            })
-            .on_key_down(move |event, _, cx| {
-                if event.keystroke.key == "escape" && shows {
-                    cx.stop_propagation();
-                    escape.update(cx, |state, cx| {
-                        state.sent_away = true;
-                        state.asked = false;
-                        // A wait still running would bring it back.
-                        state.waits += 1;
-                        state.wait = None;
-                        cx.notify();
-                    });
-                }
-            })
-            .child(
-                canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .child(self.named)
-            .children(card)
+        super::own_width(
+            div()
+                .id(self.id)
+                .flex_none()
+                .relative()
+                .track_focus(&focus)
+                .on_hover(move |hovered, _, cx| {
+                    over.update(cx, |state, _| state.over_named = *hovered);
+                    wait(
+                        &over,
+                        *hovered,
+                        if *hovered { COMES_AFTER } else { GOES_AFTER },
+                        cx,
+                    );
+                })
+                .on_key_down(move |event, _, cx| {
+                    if event.keystroke.key == "escape" && shows {
+                        cx.stop_propagation();
+                        escape.update(cx, |state, cx| {
+                            state.sent_away = true;
+                            state.asked = false;
+                            // A wait still running would bring it back.
+                            state.waits += 1;
+                            state.wait = None;
+                            cx.notify();
+                        });
+                    }
+                })
+                .child(
+                    canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
+                .child(self.named)
+                .children(card),
+        )
     }
 }

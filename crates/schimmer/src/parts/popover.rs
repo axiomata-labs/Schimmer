@@ -205,18 +205,18 @@ impl RenderOnce for Popover {
             )
             .with_priority(1)
         });
-        div()
-            .flex_none()
-            // As wide as what it hangs from, also in a column that stretches: a press beside the key is beside it.
-            .self_start()
-            .relative()
-            .child(
-                canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .child(self.anchor)
-            .children(sheet)
+        super::own_width(
+            div()
+                .flex_none()
+                .relative()
+                .child(
+                    canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
+                .child(self.anchor)
+                .children(sheet),
+        )
     }
 }
 

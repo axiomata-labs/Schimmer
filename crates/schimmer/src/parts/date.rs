@@ -527,16 +527,17 @@ impl RenderOnce for Calendar {
             .flex_col()
             .gap(px(DAY_GAP))
             .children(weeks);
-        div()
-            .id(self.id)
-            .flex()
-            .flex_col()
-            .flex_none()
-            .self_start()
-            .gap(px(CALENDAR_GAP))
-            .child(head)
-            .child(div().flex().children(weekdays))
-            .child(grid)
+        super::own_width(
+            div()
+                .id(self.id)
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(CALENDAR_GAP))
+                .child(head)
+                .child(div().flex().children(weekdays))
+                .child(grid),
+        )
     }
 }
 
@@ -820,54 +821,55 @@ impl RenderOnce for TimeField {
         let typing = self.state.focus_handle(cx);
         let focused = typing.is_focused(window);
         let usable = !self.disabled;
-        div()
-            .id((self.id.clone(), "well"))
-            .role(Role::Group)
-            .aria_label(self.name)
-            .flex_none()
-            .self_start()
-            .h(px(CONTROL_HEIGHT))
-            .px(px(TIME_PAD))
-            .flex()
-            .items_center()
-            .rounded_full()
-            .bg(palette.well)
-            .text_sm()
-            .text_color(palette.ink)
-            // A press on it is its own, and beside the digits still puts the focus in the field.
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                cx.stop_propagation();
-                if usable {
-                    window.focus(&typing, cx);
-                }
-            })
-            .when(!usable, |field| {
-                field.inert().cursor_not_allowed().opacity(DISABLED)
-            })
-            // A field shows where typing goes however it was focused, as a text field does.
-            // The edge is always there, only seen while focused: the digits do not move when it shows.
-            .border_1()
-            .border_color(if focused {
-                line(&palette)
-            } else {
-                gpui_kit::transparent_black()
-            })
-            .keyed_ring(focused, window, cx)
-            .child(
-                BaseTimeField::new(self.id, &self.state)
-                    .disabled(self.disabled)
-                    .flex()
-                    .items_center()
-                    .render_segment(move |segment, state, _, _| {
-                        segment
-                            .px(px(SEGMENT_PAD))
-                            .rounded(px(SEGMENT_CORNER))
-                            .when(state.is_selected(), |segment| {
-                                segment.bg(palette.chosen).text_color(palette.chosen_ink)
-                            })
-                            .into_any_element()
-                    }),
-            )
+        super::own_width(
+            div()
+                .id((self.id.clone(), "well"))
+                .role(Role::Group)
+                .aria_label(self.name)
+                .flex_none()
+                .h(px(CONTROL_HEIGHT))
+                .px(px(TIME_PAD))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(palette.well)
+                .text_sm()
+                .text_color(palette.ink)
+                // A press on it is its own, and beside the digits still puts the focus in the field.
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    if usable {
+                        window.focus(&typing, cx);
+                    }
+                })
+                .when(!usable, |field| {
+                    field.inert().cursor_not_allowed().opacity(DISABLED)
+                })
+                // A field shows where typing goes however it was focused, as a text field does.
+                // The edge is always there, only seen while focused: the digits do not move when it shows.
+                .border_1()
+                .border_color(if focused {
+                    line(&palette)
+                } else {
+                    gpui_kit::transparent_black()
+                })
+                .keyed_ring(focused, window, cx)
+                .child(
+                    BaseTimeField::new(self.id, &self.state)
+                        .disabled(self.disabled)
+                        .flex()
+                        .items_center()
+                        .render_segment(move |segment, state, _, _| {
+                            segment
+                                .px(px(SEGMENT_PAD))
+                                .rounded(px(SEGMENT_CORNER))
+                                .when(state.is_selected(), |segment| {
+                                    segment.bg(palette.chosen).text_color(palette.chosen_ink)
+                                })
+                                .into_any_element()
+                        }),
+                ),
+        )
     }
 }
 

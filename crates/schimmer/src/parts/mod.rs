@@ -123,7 +123,8 @@ use std::time::Duration;
 
 use gpui_kit::base::Spring;
 use gpui_kit::{
-    App, ElementId, FocusHandle, Hsla, InteractiveElement, KeyDownEvent, MouseButton, Window,
+    App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement as _, Styled as _, Window, div,
 };
 
 use crate::shell::{Palette, light_ground};
@@ -178,6 +179,13 @@ fn track(palette: &Palette) -> Hsla {
     } else {
         palette.well
     }
+}
+
+/// `part` as wide as it is wherever it stands: in a column that stretches what it holds it keeps its own width, and in
+/// a row it stays centred with its neighbours. Aligning the part itself to the start (`align-self`) would do the
+/// first and lift it to the top of a row.
+fn own_width(part: impl IntoElement) -> Div {
+    div().flex().flex_none().items_center().child(part)
 }
 
 /// The focus of the part `id`, kept from frame to frame: the part draws its ring from the same handle the primitive

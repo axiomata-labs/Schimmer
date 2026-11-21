@@ -80,3 +80,6 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   clear; where a slab's shadow reaches into it, it takes clicks, elsewhere not — with the drawers' key at the right,
   the slabs move left and their shadow no longer reaches the right edge, which then could not be taken hold of. The
   grips have a ground that is not seen but not clear either (`Palette::grip_ground`).
+- **`self_start()` keeps a part from stretching across a column, and lifts it to the top of a row.** A part that is
+  as wide as itself wraps itself instead (`parts::own_width`): the wrapper stretches, the part does not, and in a row
+  it stays centred with its neighbours.

@@ -233,7 +233,7 @@ impl RenderOnce for Tabs {
             TabsLook::Line => px(LINE / 2.),
             TabsLook::Pills => px(CONTROL_HEIGHT / 2.),
         };
-        BaseTabs::new(self.id.clone())
+        let tabs = BaseTabs::new(self.id.clone())
             .relative()
             .flex()
             .flex_none()
@@ -245,10 +245,13 @@ impl RenderOnce for Tabs {
             .when(look == TabsLook::Line, |tabs| {
                 tabs.border_b_1().border_color(palette.ink.opacity(EDGE))
             })
-            // Pills are as wide as they are; a line runs under the whole width it is given.
-            .when(look == TabsLook::Pills, |tabs| tabs.self_start())
             .when(disabled, |tabs| tabs.opacity(DISABLED))
             .child(spots.marker(chosen, Way::Across, palette.chosen, radius))
-            .children(tabs)
+            .children(tabs);
+        // Pills are as wide as they are; a line runs under the whole width it is given.
+        match look {
+            TabsLook::Pills => super::own_width(tabs).into_any_element(),
+            TabsLook::Line => tabs.into_any_element(),
+        }
     }
 }

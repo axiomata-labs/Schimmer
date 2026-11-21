@@ -148,23 +148,23 @@ impl RenderOnce for Choice {
                     .into_any_element()
             })
             .collect();
-        div()
-            .id(self.id.clone())
-            .role(Role::RadioGroup)
-            .relative()
-            .flex()
-            .flex_none()
-            // As wide as its options, also in a column that stretches what it holds.
-            .self_start()
-            .items_center()
-            .h(px(CONTROL_HEIGHT))
-            .p(px(INSET))
-            .rounded_full()
-            .bg(palette.well)
-            .when(disabled, |choice| {
-                choice.inert().cursor_not_allowed().opacity(DISABLED)
-            })
-            .child(spots.marker(chosen, Way::Across, palette.chosen, px(OPTION_HEIGHT / 2.)))
-            .children(options)
+        super::own_width(
+            div()
+                .id(self.id.clone())
+                .role(Role::RadioGroup)
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(px(CONTROL_HEIGHT))
+                .p(px(INSET))
+                .rounded_full()
+                .bg(palette.well)
+                .when(disabled, |choice| {
+                    choice.inert().cursor_not_allowed().opacity(DISABLED)
+                })
+                .child(spots.marker(chosen, Way::Across, palette.chosen, px(OPTION_HEIGHT / 2.)))
+                .children(options),
+        )
     }
 }

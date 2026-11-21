@@ -194,23 +194,24 @@ impl RenderOnce for ToggleGroup {
                     .into_any_element()
             })
             .collect();
-        div()
-            .id(self.id)
-            .role(Role::Group)
-            .aria_label(self.name)
-            .flex()
-            .flex_none()
-            .self_start()
-            .items_center()
-            .gap(px(TOGGLE_GAP))
-            .h(px(CONTROL_HEIGHT))
-            .p(px(TOGGLE_INSET))
-            .rounded_full()
-            .bg(palette.well)
-            .when(disabled, |group| {
-                group.inert().cursor_not_allowed().opacity(DISABLED)
-            })
-            .children(keys)
+        super::own_width(
+            div()
+                .id(self.id)
+                .role(Role::Group)
+                .aria_label(self.name)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(TOGGLE_GAP))
+                .h(px(CONTROL_HEIGHT))
+                .p(px(TOGGLE_INSET))
+                .rounded_full()
+                .bg(palette.well)
+                .when(disabled, |group| {
+                    group.inert().cursor_not_allowed().opacity(DISABLED)
+                })
+                .children(keys),
+        )
     }
 }
 
@@ -259,23 +260,24 @@ impl RenderOnce for Toolbar {
                 .bg(rule)
                 .into_any_element(),
         });
-        div()
-            .id(self.id)
-            .role(Role::Toolbar)
-            .aria_label(self.name)
-            .flex_none()
-            .self_start()
-            .p(px(TOOLBAR_INSET))
-            .rounded_full()
-            .bg(palette.card)
-            .border_1()
-            .border_color(line(&palette))
-            .child(OnCard::new(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(TOOLBAR_GAP))
-                    .children(items),
-            ))
+        super::own_width(
+            div()
+                .id(self.id)
+                .role(Role::Toolbar)
+                .aria_label(self.name)
+                .flex_none()
+                .p(px(TOOLBAR_INSET))
+                .rounded_full()
+                .bg(palette.card)
+                .border_1()
+                .border_color(line(&palette))
+                .child(OnCard::new(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(TOOLBAR_GAP))
+                        .children(items),
+                )),
+        )
     }
 }
