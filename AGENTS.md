@@ -12,20 +12,22 @@ and chokes on `target/`). Remove the worktree with its folder once its branch is
 family's apps are made of, on GPUI through gpui-kit. Used by path (`../Schimmer/crates/schimmer`) by Hauch and
 Lirvel, later by Glut's window and the Studio. One crate:
 
-- `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `glass` (the glass
-  look: its surfaces in `surface.rs`, gpui-kit's own parts dressed for it in `dress.rs`, and the parts made of it —
-  key, field, switch, slider, choice, menu, navigation, what a page is made of), `lang` (which of an app's two
+- `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `glass` (the old
+  whole-window glass look; no app uses it any more, it goes with step 6 of the plan, board card #200 — until then
+  `shell` still dresses through it and `parts` borrow its gliding marker), `lang` (which of an app's two
   catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass and
   the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over the
   desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
   masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
   `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
-  (the parts of the floating look, drawn by Schimmer itself — so far `Statement`), `font` (Inter in four fixed weights,
+  (the parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs,
+  fields, sliders, chips, figures, the table, overlays, the picture — and `parts::page`), `font` (Inter in four fixed weights,
   the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
-for every app, every visible part drawn by Schimmer itself (`parts`, step 3 of the plan), `glass` kept until Lirvel has
-moved. The spike that showed what the platform allows: [`docs/slabs-spike.md`](docs/slabs-spike.md).
+for every app, every visible part drawn by Schimmer itself (`parts`), `glass` gone once its last internal users have
+moved. Since 2026-11-21 Schimmer is the base of every GUI app of the family, and the parts a full GUI framework needs
+are built now, not only when an app asks for them. The spike that showed what the platform allows: [`docs/slabs-spike.md`](docs/slabs-spike.md).
 
 [`docs/glass.md`](docs/glass.md) says what the glass look is made of, how an app takes it on, and what cost time to
 find out. Measurements and pitfalls go to `docs/`.
