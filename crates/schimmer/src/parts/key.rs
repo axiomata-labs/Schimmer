@@ -135,7 +135,7 @@ impl Key {
 }
 
 /// A veil that lightens or darkens `colour` by `amount`: lighter over a dark colour, darker over a light one.
-fn veiled(colour: Hsla, amount: f32) -> Hsla {
+pub(crate) fn veiled(colour: Hsla, amount: f32) -> Hsla {
     let veil = if light_ground(colour) {
         hsla(0., 0., 0., amount)
     } else {

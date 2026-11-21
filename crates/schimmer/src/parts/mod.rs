@@ -41,6 +41,7 @@ pub use field::{NumberField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
 pub use key::Key;
+pub(crate) use key::veiled;
 pub use menu::{ContextMenu, Picker};
 pub use overlay::{MenuItem, sheet};
 pub use picture::{BoxNames, Fit, Picture, Pictures};
@@ -70,7 +71,7 @@ pub const PRIMARY_HEIGHT: f32 = 36.;
 /// How far a key dips while pressed, px.
 const DIP: f32 = 1.;
 /// How faint a part is that cannot be used.
-const DISABLED: f32 = 0.45;
+pub(crate) const DISABLED: f32 = 0.45;
 /// How strongly a control's edge shows: the ink, faint — it reads on a slab and on a card, light or dark.
 const EDGE: f32 = 0.16;
 /// How strongly the edge of an empty mark shows — a check, a radio, a switch that is off: a state that must be seen,
@@ -85,8 +86,8 @@ const HALFWAY: f32 = 0.5;
 /// stands light on the light well or dark on the dark marker.
 const LIGHT_UP: Spring = Spring::new(Duration::from_millis(300)).with_damping(1.);
 /// How much a key lightens under the pointer and darkens pressed, as a veil over its colour.
-const HOVER_VEIL: f32 = 0.08;
-const PRESS_VEIL: f32 = 0.12;
+pub(crate) const HOVER_VEIL: f32 = 0.08;
+pub(crate) const PRESS_VEIL: f32 = 0.12;
 
 /// A part that cannot be used still keeps its presses: one on a disabled key in a row is not the row's.
 trait Inert: InteractiveElement + Sized {

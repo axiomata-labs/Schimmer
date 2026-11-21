@@ -31,6 +31,7 @@ use gpui_kit::*;
 
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
+use crate::parts::{DISABLED, HOVER_VEIL, PRESS_VEIL, veiled};
 use crate::theme::{Appearance, Glass};
 use layout::{Want, arrange, fold_wanted};
 
@@ -60,6 +61,13 @@ const LYING_PAGE: f32 = 150.;
 const ROW: f32 = 38.;
 /// The circle round a page's icon, px.
 const SIGN: f32 = 28.;
+/// The room between the rail's keys and its pages in a standing rail, px.
+const KEYS_BELOW: f32 = 10.;
+/// The room between two of the rail's keys, and after the last in a lying rail, px.
+const KEYS_GAP: f32 = 6.;
+/// The worded key of an open rail: the room between its icon and its word, and inside at its sides, px.
+const KEY_ICON_GAP: f32 = 8.;
+const KEY_SIDE: f32 = 12.;
 /// The key that folds the rail, px.
 const FOLD_KEY: f32 = 26.;
 /// The height of the rail's head, where the window's three buttons stand, px.
@@ -159,6 +167,67 @@ impl Page {
     }
 }
 
+/// How a key of the rail wears its colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tone {
+    /// Like the rail's pages: quiet until pressed.
+    #[default]
+    Plain,
+    /// The app's one primary action: the accent.
+    Primary,
+    /// It ends what lives — a recording, a conversation —: the colour of danger.
+    Grave,
+}
+
+/// A key of the rail, above its pages: what the app does from every page — start and stop a recording, pause it.
+pub struct RailKey {
+    id: SharedString,
+    icon: IconName,
+    label: SharedString,
+    tone: Tone,
+    pressed: bool,
+    disabled: bool,
+    press: Go,
+}
+
+impl RailKey {
+    /// A key named `label` with `icon`, calling `press` when pressed. `id` keeps its focus from draw to draw.
+    pub fn new(
+        id: impl Into<SharedString>,
+        icon: IconName,
+        label: impl Into<SharedString>,
+        press: Go,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            icon,
+            label: label.into(),
+            tone: Tone::Plain,
+            pressed: false,
+            disabled: false,
+            press,
+        }
+    }
+
+    /// How it wears its colour; [`Tone::Plain`] where nothing is said.
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// Whether it stays pressed, as a pause does while it holds.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self
+    }
+
+    /// Whether it cannot be pressed now: faint, and a press on it is no one's — not even the window's drag.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
 /// The navigation: a dark slab with the app's pages.
 pub struct Rail {
     side: Side,
@@ -179,6 +248,8 @@ pub struct Rail {
     on_fold: Option<Folded>,
     /// Below this room the rail folds on every page, whatever its slabs ask.
     fold_below: Option<f32>,
+    /// Its keys, above the pages.
+    keys: Vec<RailKey>,
 }
 
 /// What is told the rail's new fold: `true` folded.
@@ -197,6 +268,7 @@ impl Rail {
             folded: None,
             on_fold: None,
             fold_below: None,
+            keys: Vec::new(),
         }
     }
 
@@ -254,6 +326,14 @@ impl Rail {
     /// by hand still wins, and a rail opened by hand still folds where nothing fits.
     pub fn fold_below(mut self, room: f32) -> Self {
         self.fold_below = Some(room);
+        self
+    }
+
+    /// The keys above the pages: what the app does from every page, seen first. In an open standing rail the first
+    /// wears its word and takes the row's room, the others stand round beside it; folded or lying, each is round,
+    /// its word in its tooltip and for a screen reader.
+    pub fn keys(mut self, keys: impl IntoIterator<Item = RailKey>) -> Self {
+        self.keys = keys.into_iter().collect();
         self
     }
 
@@ -579,10 +659,15 @@ impl RenderOnce for Shell {
         let folded = if standing {
             laid.folded
         } else {
-            let pages = self.rail.as_ref().map_or(0, |rail| {
-                rail.pages.len() + usize::from(rail.apart.is_some())
+            let (pages, keys) = self.rail.as_ref().map_or((0, 0), |rail| {
+                (
+                    rail.pages.len() + usize::from(rail.apart.is_some()),
+                    rail.keys.len(),
+                )
             });
-            let needed = LIGHTS_ROOM + pages as f32 * LYING_PAGE + FOLD_KEY;
+            // Each key and the gap after it: the last gap is the room before the pages.
+            let keys_room = keys as f32 * (ROW + KEYS_GAP);
+            let needed = LIGHTS_ROOM + keys_room + pages as f32 * LYING_PAGE + FOLD_KEY;
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
@@ -1340,6 +1425,7 @@ fn rail_view(
         pages.push(row(index, page));
     }
     let apart = rail.apart.map(|page| row(count, page));
+    let keys = rail_keys(rail.keys, folded, lying, palette, window, cx);
     // The rail's head: room for the window's three buttons.
     let head = div().flex_none().flex().items_center();
     let surface = div()
@@ -1374,6 +1460,7 @@ fn rail_view(
             .when(rail.side == Side::Top, |rail| {
                 rail.child(head.w(px(LIGHTS_ROOM)).h_full())
             })
+            .children(keys)
             .children(pages)
             .child(div().flex_1())
             .children(apart)
@@ -1384,6 +1471,7 @@ fn rail_view(
             .items_center()
             .child(head.w_full().h(px(HEAD)))
             .child(div().pb(px(8.)).child(fold_key))
+            .when_some(keys, |rail, keys| rail.child(keys.pb(px(KEYS_BELOW))))
             .children(pages)
             .child(div().flex_1())
             .children(apart)
@@ -1397,6 +1485,7 @@ fn rail_view(
                     .pr(px(4.))
                     .child(fold_key),
             )
+            .when_some(keys, |rail, keys| rail.child(keys.pb(px(KEYS_BELOW))))
             .children(pages)
             .child(div().flex_1())
             .children(apart)
@@ -1418,4 +1507,89 @@ fn rail_view(
     )
     .child(surface)
     .into_any_element()
+}
+
+/// The rail's keys in a row — or a column in a folded standing rail —: `None` where it has none. Folded or lying,
+/// each is its icon alone; in an open standing rail the first wears its word and stretches.
+fn rail_keys(
+    keys: Vec<RailKey>,
+    folded: bool,
+    lying: bool,
+    palette: &Palette,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Div> {
+    if keys.is_empty() {
+        return None;
+    }
+    let round = folded || lying;
+    let laid: Vec<AnyElement> = keys
+        .into_iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let worded = !round && index == 0;
+            let id = ElementId::Name(SharedString::from(format!("rail-key:{}", key.id)));
+            let focus = focus_of(&id, window, cx);
+            let focused = focus.is_focused(window);
+            let (ground, ink) = match key.tone {
+                Tone::Primary => (palette.accent, palette.accent_ink),
+                Tone::Grave => (palette.danger, ink_on(palette.danger)),
+                Tone::Plain if key.pressed => (palette.rail_chosen, palette.rail_chosen_ink),
+                Tone::Plain => (palette.rail_ring, palette.rail_quiet),
+            };
+            let (hover, held) = (veiled(ground, HOVER_VEIL), veiled(ground, PRESS_VEIL));
+            let press = key.press;
+            let tip = key.label.clone();
+            BaseButton::new(id)
+                .selected(key.pressed)
+                .disabled(key.disabled)
+                .track_focus(&focus)
+                .accessibility_label(key.label.clone())
+                .h(px(ROW))
+                .flex_none()
+                .rounded_full()
+                .bg(ground)
+                .text_color(ink)
+                .when(key.disabled, |key| {
+                    key.opacity(DISABLED)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                })
+                .when(!key.disabled, |key| {
+                    key.cursor_pointer()
+                        .hover(move |style| style.bg(hover))
+                        .active(move |style| style.bg(held))
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            press(window, cx);
+                        })
+                })
+                .when(focused, |key| key.focus_ring_style(window, cx))
+                .child(Icon::new(key.icon).size_4().text_color(ink))
+                .map(|key| {
+                    if worded {
+                        key.flex_1()
+                            .min_w_0()
+                            .justify_center()
+                            .gap(px(KEY_ICON_GAP))
+                            .px(px(KEY_SIDE))
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(div().min_w_0().truncate().child(tip))
+                    } else {
+                        key.w(px(ROW))
+                            .justify_center()
+                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    }
+                })
+                .into_any_element()
+        })
+        .collect();
+    let row = div().flex().gap(px(KEYS_GAP)).items_center().children(laid);
+    Some(if folded && !lying {
+        row.flex_col()
+    } else if lying {
+        row.flex_row().pr(px(KEYS_GAP))
+    } else {
+        row.flex_row().w_full()
+    })
 }
