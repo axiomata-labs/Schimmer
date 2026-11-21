@@ -712,9 +712,12 @@ impl RenderOnce for Shell {
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
-        // In a folded standing rail the three buttons stand in its middle; elsewhere where the window opened them.
-        if self.rail.is_some() && side != Side::Bottom {
-            let lights = if standing && folded {
+        // In a folded standing rail the three buttons stand in its middle; with the rail at the foot, in the first
+        // slab; elsewhere in the rail. Set each time the side changes, also while the window is open.
+        if self.rail.is_some() {
+            let lights = if side == Side::Bottom {
+                LIGHTS_IN_SLAB
+            } else if standing && folded {
                 let width = native::lights_width(window).unwrap_or(LIGHTS_WIDTH);
                 (MARGIN + (RAIL_FOLDED - width) / 2., LIGHTS_IN_RAIL.1)
             } else {

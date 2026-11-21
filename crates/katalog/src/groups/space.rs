@@ -1,0 +1,126 @@
+//! Room and colour: a scroll area, a dock, a frame of a fixed shape, a colour picker.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::v_flex;
+use gpui_kit::*;
+use schimmer::parts::{
+    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ScrollArea,
+};
+
+use super::{Ctx, Entry, Group};
+use crate::state;
+
+pub fn group() -> Group {
+    Group {
+        title: "Raum und Farbe",
+        icon: IconName::PanelLeft,
+        lead: "Bereiche, die man rollt und zieht, und Farben.",
+        source: include_str!("space.rs"),
+        entries: vec![
+            Entry {
+                title: "Scrollbereich",
+                about: "Rollt mit Schimmers eigener Leiste; ein Halt für die Tab-Taste, ↑ ↓ rollen.",
+                states: vec![state!("Bereich", scroll_area)],
+            },
+            Entry {
+                title: "Dock",
+                about: "Bereiche mit Reitern nebeneinander; ein Reiter wandert durch Ziehen oder ⌥← ⌥→.",
+                states: vec![state!("Dock", dock)],
+            },
+            Entry {
+                title: "Seitenverhältnis",
+                about: "Was es hält, behält seine Form, wie breit es auch steht.",
+                states: vec![state!("16 : 9", aspect)],
+            },
+            Entry {
+                title: "Farbwahl",
+                about: "Fläche, Farbton, Deckkraft, Hex und Vorgaben; ein Farbfeld öffnet den Wähler.",
+                states: vec![
+                    state!("Wähler", color_picker),
+                    state!("Farbfeld", color_field),
+                ],
+            },
+        ],
+    }
+}
+
+fn scroll_area(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let lines = v_flex()
+        .gap(px(6.))
+        .children((1..=30).map(|line| div().child(format!("Zeile {line}"))));
+    div()
+        .w(px(260.))
+        .child(ScrollArea::new("lines", "Zeilen", lines).height(160.))
+        .into_any_element()
+}
+
+fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let pick = ctx.set(|store, (area, tab): (usize, usize)| store.dock[area].1 = tab);
+    let shift = ctx.set(|store, (from, tab, to): (usize, usize, usize)| {
+        if from >= store.dock.len() || to >= store.dock.len() || tab >= store.dock[from].0.len() {
+            return;
+        }
+        let title = store.dock[from].0.remove(tab);
+        let (tabs, chosen) = &mut store.dock[from];
+        if tab < *chosen {
+            *chosen -= 1;
+        }
+        *chosen = (*chosen).min(tabs.len().saturating_sub(1));
+        store.dock[to].0.push(title);
+        store.dock[to].1 = store.dock[to].0.len() - 1;
+    });
+    let mut dock = Dock::new("dock", "Arbeitsbereich", "Breite")
+        .on_pick(move |area, tab, _, cx| pick((area, tab), cx))
+        .on_move(move |from, tab, to, _, cx| shift((from, tab, to), cx));
+    for (place, (tabs, chosen)) in ctx.store.dock.iter().enumerate() {
+        let name = ["Links", "Mitte", "Rechts"][place % 3];
+        let area = DockArea::new(
+            name,
+            tabs.iter()
+                .map(|title| DockTab::new(*title, *title, div().child(*title))),
+        );
+        dock = dock.area(area.chosen(*chosen));
+    }
+    div().w(px(560.)).h(px(180.)).child(dock).into_any_element()
+}
+
+fn aspect(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    div()
+        .w(px(240.))
+        .child(AspectRatio::new(
+            16. / 9.,
+            div().size_full().rounded(px(12.)).border_1(),
+        ))
+        .into_any_element()
+}
+
+/// The names a colour picker's parts have for a screen reader: the app's.
+fn names() -> ColorNames {
+    ColorNames::new(
+        "Sättigung und Helligkeit",
+        "Farbton",
+        "Deckkraft",
+        "Hex",
+        "Vorgaben",
+    )
+}
+
+fn color_picker(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, colour| store.colour = colour);
+    ColorPicker::new("picker", &names(), ctx.store.colour)
+        .alpha(true)
+        .swatches([
+            hsla(0.05, 0.8, 0.54, 1.),
+            hsla(0.36, 0.55, 0.45, 1.),
+            hsla(0.72, 0.5, 0.55, 1.),
+        ])
+        .on_change(move |colour, _, cx| set(colour, cx))
+        .into_any_element()
+}
+
+fn color_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, colour| store.colour = colour);
+    ColorField::new("accent", "Akzent", &names(), ctx.store.colour)
+        .on_change(move |colour, _, cx| set(colour, cx))
+        .into_any_element()
+}

@@ -6251,6 +6251,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "schimmer-katalog"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "schimmer",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

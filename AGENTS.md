@@ -10,7 +10,8 @@ and chokes on `target/`). Remove the worktree with its folder once its branch is
 
 **Schimmer** (since 2026-11-14; until then `hauch-ui` in Hauch and `gui/kit` in Lirvel): the look and the parts the
 family's apps are made of, on GPUI through gpui-kit. Used by path (`../Schimmer/crates/schimmer`) by Hauch and
-Lirvel, later by Glut's window and the Studio. One crate:
+Lirvel, later by Glut's window and the Studio. Beside the library, `crates/katalog` is the catalog (Q23): an app that
+shows every part in its states with its code — each sample's body is the code shown. The library is one crate:
 
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
   app's two catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
@@ -62,6 +63,7 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && ca
 cargo deny check sources licenses
 cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]
 cargo run -p schimmer --example gallery --features shots -- --shot FILE.png [--window WxH]   # without a screen
+cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]     # the catalog
 ```
 
 Pictures of a part are taken in an app that wears it: `lirvel look --page … --desk --shot FILE.png` and
