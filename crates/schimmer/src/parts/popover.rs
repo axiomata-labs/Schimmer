@@ -43,6 +43,7 @@ struct OverlayState {
 fn turned(
     id: &ElementId,
     open: bool,
+    into: Option<FocusHandle>,
     window: &mut Window,
     cx: &mut App,
 ) -> (Entity<OverlayState>, f32) {
@@ -61,7 +62,11 @@ fn turned(
             if open {
                 state.before = focused;
             }
-            (state.focus.clone(), state.before.take().filter(|_| !open))
+            // Opening keeps where the focus was; closing hands it back.
+            (
+                state.focus.clone(),
+                if open { None } else { state.before.take() },
+            )
         });
         let entering = state.clone();
         // The focus moves once this frame is drawn: the sheet's focus is tracked by then. Going, it goes back only if
@@ -70,7 +75,7 @@ fn turned(
             let held = focus.contains_focused(window, cx) || window.focused(cx).is_none();
             match (open, before) {
                 (true, _) => {
-                    window.focus(&focus, cx);
+                    window.focus(into.as_ref().unwrap_or(&focus), cx);
                     entering.update(cx, |state, _| state.entered = true);
                 }
                 (false, Some(before)) if held => window.focus(&before, cx),
@@ -95,6 +100,7 @@ pub struct Popover {
     content: AnyElement,
     open: bool,
     on_close: Option<Closed>,
+    focus_into: Option<FocusHandle>,
 }
 
 impl Popover {
@@ -113,12 +119,19 @@ impl Popover {
             content: content.into_any_element(),
             open: false,
             on_close: None,
+            focus_into: None,
         }
     }
 
     /// Whether it is open.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
+        self
+    }
+
+    /// What in it takes the focus as it opens — a calendar's days, a field —; unless told, the popover itself.
+    pub fn focus_into(mut self, focus: FocusHandle) -> Self {
+        self.focus_into = Some(focus);
         self
     }
 
@@ -132,7 +145,7 @@ impl Popover {
 impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let (state, shown) = turned(&self.id, self.open, window, cx);
+        let (state, shown) = turned(&self.id, self.open, self.focus_into.clone(), window, cx);
         let (focus, at) = {
             let state = state.read(cx);
             (state.focus.clone(), Rc::clone(&state.at))
@@ -144,7 +157,9 @@ impl RenderOnce for Popover {
         // would stand open with no key reaching it.
         // A press on what it hangs from is that one's to answer — its key closes it —, so the focus going there is
         // not a leaving.
-        let on_anchor = at.get().contains(&window.mouse_position());
+        // Only a press counts there: one who left with the Tab key may have left the pointer resting on the key.
+        let on_anchor =
+            !window.last_input_was_keyboard() && at.get().contains(&window.mouse_position());
         let left = open
             && state.read(cx).entered
             && !on_anchor
@@ -258,7 +273,7 @@ impl Dialog {
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let (state, shown) = turned(&self.id, self.open, window, cx);
+        let (state, shown) = turned(&self.id, self.open, None, window, cx);
         let focus = state.read(cx).focus.clone();
         let viewport = window.viewport_size();
         let open = self.open;

@@ -23,9 +23,9 @@ pub(super) const SHEET_CORNER: f32 = 16.;
 pub(super) const SHEET_INSET: f32 = 5.;
 /// A menu item's height, corner and the room beside its words, px.
 pub(super) const ITEM_HEIGHT: f32 = 30.;
-const ITEM_CORNER: f32 = 10.;
-const ITEM_PAD: f32 = 10.;
-const ITEM_GAP: f32 = 8.;
+pub(super) const ITEM_CORNER: f32 = 10.;
+pub(super) const ITEM_PAD: f32 = 10.;
+pub(super) const ITEM_GAP: f32 = 8.;
 /// The room between what a sheet hangs from and the sheet, and between the sheet and the window's edge, px.
 pub(super) const HANG: f32 = 6.;
 pub(super) const WINDOW_ROOM: f32 = 8.;

@@ -44,7 +44,8 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
   picture (Q16). Charts are a step of their own afterwards. Added (owner, 2026-11-20): tabs (a line or pills, with a
   count), a disclosure and a stack of them (accordion), a number field with − and +, a popover at a key, an empty
   state (icon, a sentence, a key on), a divider and a section heading, an avatar (picture or initials). Later, when an
-  app needs them: a date picker and calendar, a tree, a breadcrumb path, pages of a long table, a colour picker.
+  app needs them: a date picker and calendar, a tree, a breadcrumb path, pages of a long table, a colour picker —
+  built now instead (owner, 2026-11-21: Schimmer is the base of every GUI app; see the Order).
 - **Q14 Their language:** pills everywhere; what is chosen wears the ink (black on Papier, white on Graphit), not
   glass; the accent only for the primary action and what lives; fields are wells a shade darker than their slab. The
   gliding marker stays as motion, in ink.
@@ -89,3 +90,15 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 6. `glass` and the old frames go. (Done 2026-11-21: no app used it any more; the marker went to `parts`, the theme's
    dressing to `shell`.)
 7. Charts; the catalog (Q23); the Studio.
+
+Between 6 and 7 (owner, 2026-11-21: Schimmer is the base of every GUI app of the family) the parts a full GUI
+framework needs, in groups on board #6: hints and room (#209), forms (#210), more input (#208), commands and tools
+(#211), days and times (#205), structure and ways (#207), room (#213), colour (#206), text and content (#212).
+
+**Markdown, the first step** (#212): `parts::Markdown` draws GFM from the `markdown` crate's tree in the palette's
+roles. What follows, for the family's one reader of Markdown (board #8, card #84), once it is known what GPUI allows:
+style rules in layers over the roles — a reader's wishes are settings, not a theme —; a model of the document a
+browser can write into (as `dom_smoothie` gives), within limits; lines broken as Knuth and Plass break them, with
+hyphens, and a PDF. Known limits now: no italic face of Inter is loaded, so emphasis stays upright; inline code keeps
+the text's typeface on a well; a code view's long lines scroll across by the pointer only; headings, lists and
+tables carry no roles of their own for a screen reader yet.

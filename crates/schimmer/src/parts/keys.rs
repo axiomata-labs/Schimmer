@@ -309,10 +309,9 @@ fn a_picker_opens_on_an_arrow_and_takes_the_lit_option_on_enter(cx: &mut TestApp
     cx.run_until_parked();
     cx.simulate_keystrokes(window, "enter");
     assert_eq!(
-        picks.borrow().last(),
-        Some(&("picker", 2)),
-        "{:?}",
-        picks.borrow()
+        *picks.borrow(),
+        vec![("picker", 2), ("picker", 2)],
+        "the focus came back to the picker"
     );
 }
 
@@ -413,22 +412,7 @@ fn a_seam_a_link_and_a_code_field_are_stops_and_answer_their_keys(cx: &mut TestA
     }
     // The link: Enter follows it — on its release, as gpui-base activates a link; a real key is pressed and let go.
     next(cx);
-    cx.update_window(window, |_, window, cx| {
-        let enter = gpui_kit::Keystroke::parse("enter").expect("a key");
-        window.dispatch_event(
-            gpui_kit::PlatformInput::KeyDown(gpui_kit::KeyDownEvent {
-                keystroke: enter.clone(),
-                is_held: false,
-                prefer_character_input: false,
-            }),
-            cx,
-        );
-        window.dispatch_event(
-            gpui_kit::PlatformInput::KeyUp(gpui_kit::KeyUpEvent { keystroke: enter }),
-            cx,
-        );
-    })
-    .unwrap();
+    press(cx, window, "enter");
     cx.run_until_parked();
     assert_eq!(*clicks.borrow(), 1);
     // The code field: Tab reaches it, digits fill it, ⌫ empties the last.
@@ -550,4 +534,299 @@ fn suggestions_chips_and_a_shortcut_take_what_is_typed_and_pressed(cx: &mut Test
     next(cx);
     cx.simulate_keystrokes(window, "k cmd-k backspace");
     assert_eq!(*keys.borrow(), vec![Some("cmd-k".to_string()), None]);
+}
+
+/// A window with a toggle group and a command palette, keeping what they report.
+struct Commands {
+    field: Entity<gpui_kit::component::input::InputState>,
+    open: bool,
+    on: Vec<bool>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Commands {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (toggled, ran, closed) = (
+            cx.entity().downgrade(),
+            Rc::clone(&self.log),
+            cx.entity().downgrade(),
+        );
+        div()
+            .w(px(800.))
+            .h(px(600.))
+            .child(
+                super::ToggleGroup::new(
+                    "marks",
+                    "Auszeichnung",
+                    ["F", "K", "U"].map(super::ToggleItem::word),
+                )
+                .on(self.on.clone())
+                .on_toggle(move |index, on, _, cx| {
+                    toggled
+                        .update(cx, |board, cx| {
+                            board.on[index] = on;
+                            board.log.borrow_mut().push(format!("toggle {index} {on}"));
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+            )
+            .child(
+                super::CommandPalette::new(
+                    "palette",
+                    &self.field,
+                    "Befehle",
+                    [
+                        super::Command::new("Neue Stimme").group("Stimmen"),
+                        super::Command::new("Stimme löschen").group("Stimmen"),
+                        super::Command::new("Export als WAV").group("Datei"),
+                    ],
+                    "Nichts",
+                )
+                .open(self.open)
+                .on_run(move |index, _, _| ran.borrow_mut().push(format!("run {index}")))
+                .on_close(move |_, cx| {
+                    closed
+                        .update(cx, |board, cx| {
+                            board.open = false;
+                            board.log.borrow_mut().push("close".into());
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn a_toggle_group_is_one_stop_and_the_palette_does_what_fits(cx: &mut TestAppContext) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let (window, board) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut board = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
+            let made = cx.new(|_| Commands {
+                field,
+                open: false,
+                on: vec![false; 3],
+                log: kept,
+            });
+            board = Some(made.clone());
+            made
+        })
+        .expect("a test window opens")
+        .0;
+        (window, board.expect("the board is made"))
+    });
+    // The toggle group: one stop; → moves the focus without turning anything, Enter turns the key with the focus.
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "right");
+    assert!(log.borrow().is_empty(), "an arrow turns nothing");
+    press(cx, window, "enter");
+    assert_eq!(*log.borrow(), vec!["toggle 1 true".to_string()]);
+    // The palette: opened, its field has the focus; "lösch" leaves one command, Enter does it after asking to close.
+    cx.update(|cx| {
+        board.update(cx, |board, cx| {
+            board.open = true;
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_input(window, "lösch");
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(
+        log.borrow()[1..].to_vec(),
+        vec!["close".to_string(), "run 1".to_string()]
+    );
+    // Opened again, it starts empty; ↓ goes from the first to the second, Escape closes without doing anything.
+    cx.update(|cx| {
+        board.update(cx, |board, cx| {
+            board.open = true;
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "down escape");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("close"));
+    assert_eq!(log.borrow().len(), 4, "Escape did nothing else");
+    // The focus is back on the key it was on: Enter turns it off again.
+    press(cx, window, "enter");
+    assert_eq!(
+        log.borrow().last().map(String::as_str),
+        Some("toggle 1 false")
+    );
+}
+
+/// Presses `key` down and lets it go: a key — a button, a link — answers when the key comes up.
+fn press(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle, key: &'static str) {
+    let keystroke = gpui_kit::Keystroke::parse(key).expect("a key");
+    cx.update_window(window, |_, window, cx| {
+        window.dispatch_event(
+            gpui_kit::PlatformInput::KeyDown(gpui_kit::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            gpui_kit::PlatformInput::KeyUp(gpui_kit::KeyUpEvent { keystroke }),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// A window with a calendar, a tree and a long list, keeping what they report.
+struct Ways {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Ways {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let steps = Rc::clone(&self.log);
+        let (days, folders, rows) = (
+            Rc::clone(&self.log),
+            Rc::clone(&self.log),
+            Rc::clone(&self.log),
+        );
+        let names = super::CalendarNames::new(
+            ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
+            ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+            "Zurück",
+            "Weiter",
+        );
+        let today = super::NaiveDate::from_ymd_opt(2026, 11, 21).expect("a day");
+        div()
+            .w(px(800.))
+            .child(
+                super::Calendar::new("calendar", &names)
+                    .today(today)
+                    .on_pick(move |day, _, _| days.borrow_mut().push(format!("day {day}"))),
+            )
+            .child(
+                super::Tree::new(
+                    "tree",
+                    "Ordner",
+                    [
+                        super::TreeItem::new("A").children([super::TreeItem::new("A1")]),
+                        super::TreeItem::new("B"),
+                    ],
+                )
+                .on_pick(move |path, _, _| folders.borrow_mut().push(format!("path {path:?}"))),
+            )
+            .child(
+                super::Stepper::new("steps", "Schritte", ["Eins", "Zwei", "Drei"])
+                    .at(2)
+                    .on_pick(move |index, _, _| steps.borrow_mut().push(format!("step {index}"))),
+            )
+            .child(
+                super::LongList::new("list", "Zeilen", 1000, |index, _, _| {
+                    div().child(index.to_string()).into_any_element()
+                })
+                .on_pick(move |index, _, _| rows.borrow_mut().push(format!("row {index}"))),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn a_calendar_a_tree_and_a_long_list_answer_their_keys(cx: &mut TestAppContext) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Ways { log: kept })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    // The calendar: its month keys come first, then the days, one stop; the ring starts on today.
+    next(cx);
+    next(cx);
+    next(cx);
+    cx.simulate_keystrokes(window, "right down pagedown enter");
+    assert_eq!(
+        log.borrow().last().map(String::as_str),
+        Some("day 2026-12-29")
+    );
+    // The tree: → opens the first row, ↓ goes into it, Enter chooses.
+    next(cx);
+    cx.simulate_keystrokes(window, "right down enter");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("path [0, 0]"));
+    // The stepper: the two steps done are stops, Enter goes back to one.
+    next(cx);
+    next(cx);
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("step 1"));
+    // The long list, nothing chosen in it: ↓ chooses the first row, End the last.
+    next(cx);
+    cx.simulate_keystrokes(window, "down");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("row 0"));
+    cx.simulate_keystrokes(window, "end");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("row 999"));
+}
+
+/// A window with a colour picker, keeping the colours it reports.
+struct Colours {
+    told: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Colours {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let told = Rc::clone(&self.told);
+        let names = super::ColorNames::new("Fläche", "Farbton", "Deckkraft", "Hex", "Vorgaben");
+        div().w(px(400.)).child(
+            super::ColorPicker::new("picker", &names, gpui_kit::hsla(0., 0., 0.5, 1.))
+                .swatches([gpui_kit::hsla(0., 1., 0.5, 1.)])
+                .on_change(move |colour, _, _| {
+                    told.borrow_mut()
+                        .push(super::color::hex_of(colour).to_string())
+                }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn the_colour_field_the_hue_and_a_swatch_answer_their_keys(cx: &mut TestAppContext) {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&told);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Colours { told: kept })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    // The field: grey at half light; ↑ brightens it a step.
+    next(cx);
+    cx.simulate_keystrokes(window, "up");
+    assert_eq!(told.borrow().last().map(String::as_str), Some("#828282"));
+    // Past the hue track and the hex field, the swatch: Enter takes it.
+    next(cx);
+    next(cx);
+    next(cx);
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(told.borrow().last().map(String::as_str), Some("#FF0000"));
 }

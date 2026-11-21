@@ -9,25 +9,40 @@
 //! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints
 //! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves;
 //! then forms — a field with its label, help and fault, a form, a link, a list of facts, a one-time code; then more
-//! input — a field with suggestions, chips in a field, a password, a place for files, a shortcut.
+//! input — a field with suggestions, chips in a field, a password, a place for files, a shortcut; then commands and
+//! tools — a command palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover card; then
+//! days and times — a calendar, a date field for a day or a span, a time field; then structure and ways — a
+//! breadcrumb, pages, a stepper, a tree, a long list that draws only what is in sight; then room — a scroll area with
+//! Schimmer's scrollbar, a dock of areas with tabs, a frame of a fixed shape; then colour — a picker and a field that
+//! opens it; then text and what shows more — Markdown, code with its words told apart, a key that copies, a gauge,
+//! a carousel; and charts — lines and areas, bars, a pie, a sparkline.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
+mod chart;
 mod check;
 mod chip;
 mod choice;
+mod code;
+mod color;
 mod combo;
+mod command;
+mod content;
+mod date;
 mod disclosure;
 mod drop;
+mod dropdown;
 mod facts;
 mod field;
 mod figure;
 mod form;
 mod heading;
+mod hover;
 mod intercept;
 mod kbd;
 mod key;
 mod link;
+mod markdown;
 mod marker;
 mod menu;
 mod notice;
@@ -41,31 +56,46 @@ mod setting;
 mod shortcut;
 mod skeleton;
 mod slider;
+mod space;
 mod split;
 mod statement;
+mod structure;
 mod switch;
 mod table;
 mod tabs;
 mod tags;
 mod tip;
 mod toast;
+mod toolbar;
 
 pub use card::{CARD_CORNER, Card};
+pub use chart::{BarChart, LineChart, PieChart, Series, Sparkline};
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
+/// The day the calendar and the date field take and give, and what tells its weekday: an app need not name chrono
+/// itself.
+pub use chrono::{Datelike, NaiveDate, Weekday};
+pub use code::{CodeView, CopyKey};
+pub use color::{ColorField, ColorNames, ColorPicker};
 pub use combo::Combobox;
+pub use command::{Command, CommandPalette};
+pub use content::{Carousel, Gauge};
+pub use date::{Calendar, CalendarNames, DateField, TimeField};
 pub use disclosure::{Accordion, Disclosure};
 pub use drop::{DropTakes, DropZone};
+pub use dropdown::{DropdownKey, MenuBar, SplitKey};
 pub use facts::Facts;
 pub use field::{NumberField, PasswordField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use form::{Form, FormField};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
+pub use hover::HoverCard;
 pub use kbd::Kbd;
 pub use key::Key;
 pub(crate) use key::veiled;
 pub use link::Link;
+pub use markdown::Markdown;
 pub use menu::{ContextMenu, Picker};
 pub use notice::{Notice, NoticeTone};
 pub use otp::OtpField;
@@ -77,14 +107,17 @@ pub use setting::SettingRow;
 pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;
+pub use space::{AREA_LEAST, AspectRatio, Dock, DockArea, DockTab, ScrollArea};
 pub use split::{Split, SplitWay};
 pub use statement::Statement;
+pub use structure::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem};
 pub use switch::Switch;
 pub use table::{Column, Order, Table};
 pub use tabs::{Tabs, TabsLook};
 pub use tags::Tags;
 pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
+pub use toolbar::{ToggleGroup, ToggleItem, Toolbar};
 
 use std::time::Duration;
 

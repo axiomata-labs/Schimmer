@@ -57,3 +57,22 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **A marker is painted, not laid out**: options note where they stand in `prepaint` (`Spots::note`), the marker
   paints after that in the same frame, so it never lags a layout that moved. At rest it follows the layout at once;
   only a change of the chosen option sets it gliding (`parts/marker.rs`).
+- **gpui-kit embeds only its default icons** (`gpui-kit-assets/default-icons.txt`, about a hundred). Any other
+  `IconName` — `Bold`, `Italic`, `Command`, `Image` — draws nothing until the app embeds it:
+  `gpui_kit::assets::icon_assets!(ExtraIcons, [Bold, ...])` and an `AssetSource` that asks it before `Assets` (the
+  gallery's `GalleryAssets`). A part of Schimmer uses default icons only, or says which one an app must add.
+- **Bound actions run before key listeners.** gpui-kit's input takes Enter and Escape as actions — and sends them on
+  to a form or a dialog around it — before a part's `on_key_down` sees them. A part that must answer them first takes
+  them in a keystroke interceptor (`parts/intercept.rs`).
+- **A key or a link answers when the key comes up.** In a test window `simulate_keystrokes("enter")` reaches a
+  gpui-base button only half; send the key down and up (`press` in `parts/keys.rs`).
+- **`uniform_list` lays each row out on its own**, as a root. A row's `w_full()` works (the list hands it the width),
+  but a measurement taken by a canvas in the same frame comes after the rows are made: read it when the row is made,
+  not when the list is set up (`parts/structure.rs`).
+- **`on_mouse_move` only reaches an element under the pointer.** A drag on a thin track ends when the pointer slips
+  off it. Follow it window-wide while the button is held: `window.on_mouse_event` in a canvas's paint, in the
+  capture phase (`parts/color.rs`, `shell/mod.rs`).
+- **A `FocusHandle` from `cx.focus_handle()` is no stop for the Tab key** until `.tab_stop(true)`: a part that is
+  meant to be reached by Tab says so where it tracks the focus.
+- **Highlights of a `StyledText` must not overlap**: one look per stretch of words, the looks of the stretches around
+  it merged in (`parts/markdown.rs`).

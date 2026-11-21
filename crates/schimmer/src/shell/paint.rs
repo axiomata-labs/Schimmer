@@ -48,6 +48,15 @@ const LIGHT_WELL: f32 = 0.06;
 const DARK_SCRIM: f32 = 0.45;
 const LIGHT_SCRIM: f32 = 0.28;
 
+/// The hues of a chart's series after the first: blue, teal, violet, amber, rose, green — far apart on the wheel,
+/// and none the accent's orange.
+const SERIES_HUES: [f32; 6] = [0.58, 0.47, 0.75, 0.13, 0.95, 0.33];
+/// How bright and how strong a series' colour is, on a dark ground and on a light one: a thin line of each stands
+/// out from a card at 3 : 1 at least (WCAG's least for graphics).
+const SERIES_SATURATION: f32 = 0.62;
+const SERIES_DARK: f32 = 0.66;
+const SERIES_LIGHT: f32 = 0.37;
+
 fn grey(lightness: f32, alpha: f32) -> Hsla {
     hsla(0., 0., lightness, alpha)
 }
@@ -453,6 +462,17 @@ impl Palette {
     /// wash, so the words on it stay in the ink.
     pub fn tinted(&self, tone: Hsla) -> (Hsla, Hsla) {
         (tone.opacity(TONE_WASH), tone.opacity(TONE_EDGE))
+    }
+
+    /// The colour of a chart's `index`th series: the ink first, then hues of one lightness that tell each other apart
+    /// in both appearances — never the accent, which is kept for what lives. They go round after the last.
+    pub fn series(&self, index: usize) -> Hsla {
+        let Some(at) = index.checked_sub(1) else {
+            return self.ink;
+        };
+        let hue = SERIES_HUES[at % SERIES_HUES.len()];
+        let lightness = if self.dark { SERIES_DARK } else { SERIES_LIGHT };
+        hsla(hue, SERIES_SATURATION, lightness, 1.)
     }
 
     /// The shadow under a slab: its depth over the desktop. It fades out inside the window's margin — the blur is a

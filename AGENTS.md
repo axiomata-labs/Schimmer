@@ -20,7 +20,9 @@ Lirvel, later by Glut's window and the Studio. One crate:
   `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
   draws, `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
   (the parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs,
-  fields, sliders, chips, figures, the table, overlays, the picture — and `parts::page`), `font` (Inter in four fixed
+  fields, sliders, chips, figures, the table, overlays, the picture; since 2026-11-21 the parts of a full GUI
+  framework: hints, forms, more input, commands and tools, days and times, structure, room, colour, Markdown and
+  code — and `parts::page`), `font` (Inter in four fixed
   weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships
   `fonts/inter/OFL.txt`).
 

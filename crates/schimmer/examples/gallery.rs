@@ -2,34 +2,70 @@
 //! light and dark, glass and solid. Step 1 of the plan: the shell itself, with a float that switches what it shows.
 //!
 //! `cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red] [--own]
-//! [--page N]`; a picture without a screen (no glass, a painted desktop): `--features shots` and `--shot FILE.png
-//! [--window WxH]`. Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER --family NAME` — a folder
-//! holds a file per weight; `--family NAME` alone takes one the system has.
+//! [--page N] [--palette]`; a picture without a screen (no glass, a painted desktop): `--features shots` and
+//! `--shot FILE.png [--window WxH]`. Another typeface than the library's Inter (Q12): `--font FILE.ttf|FOLDER
+//! --family NAME` — a folder holds a file per weight; `--family NAME` alone takes one the system has.
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::assets::{Assets, IconName};
-use gpui_kit::base::OtpState;
 use gpui_kit::base::slider::SliderState;
+use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, Combobox,
-    ContextMenu, Dialog, Disclosure, Divider, DropTakes, DropZone, EmptyState, Facts, Figure, Fit,
-    Form, FormField, Kbd, Key, Link, MenuItem, Notice, NoticeTone, NumberField, Order, OtpField,
-    PasswordField, Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row, SearchField,
-    SectionHeading, SettingRow, ShortcutField, Skeleton, Slider, Spinner, Split, Statement,
-    Switch as Toggle, Table, Tabs, TabsLook, Tags, TextArea, TextField, Tip, Toast, Trend,
-    show_toast,
+    Accordion, Avatar, Badge, BadgeTone, BoxNames, Breadcrumb, Calendar, CalendarNames, Card,
+    Check, Chip, Choice, Column, Combobox, Command, CommandPalette, ContextMenu, DateField, Dialog,
+    Disclosure, Divider, DropTakes, DropZone, DropdownKey, EmptyState, Facts, Figure, Fit, Form,
+    FormField, HoverCard, Kbd, Key, Link, LongList, MenuBar, MenuItem, NaiveDate, Notice,
+    NoticeTone, NumberField, Order, OtpField, Pagination, PasswordField, Picker, Picture, Pictures,
+    Popover, Progress, Radio, Radios, Row, SearchField, SectionHeading, SettingRow, ShortcutField,
+    Skeleton, Slider, Spinner, Split, SplitKey, Statement, Stepper, Switch as Toggle, Table, Tabs,
+    TabsLook, Tags, TextArea, TextField, TimeField, Tip, Toast, ToggleGroup, ToggleItem, Toolbar,
+    Tree, TreeItem, Trend, show_toast,
+};
+use schimmer::parts::{
+    AspectRatio, BarChart, Carousel, CodeView, ColorField, ColorNames, ColorPicker, Datelike as _,
+    Dock, DockArea, DockTab, Gauge, LineChart, Markdown, PieChart, ScrollArea, Series, Sparkline,
+    Weekday,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
+
+// The icons the gallery shows beyond the ones gpui-kit embeds by default: an app names those it uses.
+gpui_kit::assets::icon_assets!(
+    ExtraIcons,
+    [Bold, Italic, Underline, Command, Image, Palette]
+);
+
+/// gpui-kit's icons and the gallery's extra ones.
+struct GalleryAssets;
+
+impl AssetSource for GalleryAssets {
+    fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        match ExtraIcons.load(path)? {
+            Some(bytes) => Ok(Some(bytes)),
+            None => Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut paths = Assets.list(path)?;
+        paths.extend(ExtraIcons.list(path)?);
+        paths.sort();
+        paths.dedup();
+        Ok(paths)
+    }
+}
+
+/// Tells the gallery what was done last on the page "Befehle".
+type Did = Rc<dyn Fn(String, &mut App)>;
 
 /// The glass's opacity the gallery shows, percent.
 const GLASS_OPACITY: u8 = 70;
@@ -74,6 +110,25 @@ struct Gallery {
     /// The chips and the shortcut on the page "Eingabe".
     tags: Vec<SharedString>,
     shortcut: Option<SharedString>,
+    /// The page "Befehle": the marks on, whether the palette is open, and what was done last.
+    marks: Vec<bool>,
+    palette: bool,
+    done: SharedString,
+    /// The page "Zeit": the day chosen, and a span of days.
+    day: Option<NaiveDate>,
+    span: (Option<NaiveDate>, Option<NaiveDate>),
+    /// The page "Wege": the page of the list shown, the step at hand, the folder and the row chosen.
+    list_page: usize,
+    step: usize,
+    folder: Option<Vec<usize>>,
+    voice_row: Option<usize>,
+    /// The page "Raum": the dock's areas, each its tabs and the one shown.
+    dock: Vec<(Vec<&'static str>, usize)>,
+    /// The page "Farbe": the colour chosen, and the accent's.
+    colour: Hsla,
+    accent: Hsla,
+    /// The page "Inhalt": the slide shown.
+    slide: usize,
     /// A painted desktop behind the slabs, for a picture taken without a screen.
     desk: bool,
     /// The gallery's focus, held by the shell's root: its keys (⌘0, Esc) count from the start.
@@ -150,6 +205,10 @@ struct Fields {
     city: Entity<InputState>,
     tag: Entity<InputState>,
     password: Entity<InputState>,
+    /// The command palette's field on the page "Befehle".
+    command: Entity<InputState>,
+    /// The time field on the page "Zeit".
+    time: Entity<TimeFieldState>,
 }
 
 impl Fields {
@@ -210,6 +269,8 @@ impl Fields {
                     .masked(true)
                     .default_value("geheim123")
             }),
+            command: cx.new(|cx| InputState::new(window, cx).placeholder("Befehl suchen")),
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
             pitch: cx.new(|_| {
                 SliderState::new()
                     .min(-12.)
@@ -974,6 +1035,693 @@ impl Gallery {
         table.into_any_element()
     }
 
+    /// Tells the gallery what a command, a menu or a tool did.
+    fn did(&self, cx: &mut Context<Self>) -> Did {
+        let this = cx.entity().downgrade();
+        Rc::new(move |done: String, cx: &mut App| {
+            this.update(cx, |gallery, cx| {
+                gallery.done = done.into();
+                cx.notify();
+            })
+            .ok();
+        })
+    }
+
+    /// The page "Befehle": a command palette, a menu bar, dropdown and split keys, a toggle group, a toolbar and a
+    /// hover card (card #211).
+    fn commands(&self, cx: &mut Context<Self>) -> AnyElement {
+        let did = self.did(cx);
+        let (marks, opens, closes) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+        );
+        let menus = ["Datei", "Bearbeiten", "Ansicht"];
+        let names = [
+            "Neue Stimme",
+            "Stimme duplizieren",
+            "Stimme löschen",
+            "Als WAV exportieren",
+            "Als MP3 exportieren",
+            "Projekt schließen",
+            "Helles Erscheinungsbild",
+        ];
+        let commands = [
+            Command::new(names[0])
+                .group("Stimmen")
+                .keys("cmd-n")
+                .icon(IconName::Plus),
+            Command::new(names[1]).group("Stimmen"),
+            Command::new(names[2])
+                .group("Stimmen")
+                .keys("cmd-backspace"),
+            Command::new(names[3]).group("Datei").keys("cmd-e"),
+            Command::new(names[4]).group("Datei"),
+            Command::new(names[5]).group("Datei").disabled(true),
+            Command::new(names[6]).group("Ansicht"),
+        ];
+        let (on_menu, on_split, on_more, on_drop, on_run) = (
+            did.clone(),
+            did.clone(),
+            did.clone(),
+            did.clone(),
+            did.clone(),
+        );
+        let toolbar = Toolbar::new("tools", "Werkzeuge")
+            .child(
+                ToggleGroup::new(
+                    "marks",
+                    "Auszeichnung",
+                    [
+                        ToggleItem::icon(IconName::Bold, "Fett"),
+                        ToggleItem::icon(IconName::Italic, "Kursiv"),
+                        ToggleItem::icon(IconName::Underline, "Unterstrichen"),
+                    ],
+                )
+                .on(self.marks.clone())
+                .on_toggle(move |index, on, _, cx| {
+                    marks
+                        .update(cx, |gallery, cx| {
+                            gallery.marks[index] = on;
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+            )
+            .rule()
+            .child(
+                DropdownKey::new(
+                    "insert",
+                    "Einfügen",
+                    [
+                        MenuItem::new("Bild").icon(IconName::Image),
+                        MenuItem::new("Tabelle"),
+                        MenuItem::new("Trennlinie"),
+                    ],
+                )
+                .quiet()
+                .on_take(move |index, _, cx| on_drop(format!("Einfügen, Eintrag {index}"), cx)),
+            )
+            .rule()
+            .child(Key::icon_only("undo", IconName::Undo2, "Rückgängig").quiet())
+            .child(Key::icon_only("redo", IconName::Redo2, "Wiederholen").quiet());
+        let bar = MenuBar::new("menus", "Menüs")
+            .menu(
+                menus[0],
+                [
+                    MenuItem::new("Neu"),
+                    MenuItem::new("Öffnen …"),
+                    MenuItem::new("Schließen").disabled(true),
+                ],
+            )
+            .menu(
+                menus[1],
+                [
+                    MenuItem::new("Ausschneiden"),
+                    MenuItem::new("Kopieren"),
+                    MenuItem::new("Löschen").grave(),
+                ],
+            )
+            .menu(
+                menus[2],
+                [MenuItem::new("Rail links"), MenuItem::new("Rail oben")],
+            )
+            .on_take(move |menu, item, _, cx| {
+                on_menu(format!("{}, Eintrag {item}", menus[menu]), cx)
+            });
+        let split = SplitKey::new(
+            "export",
+            "Exportieren",
+            "Weitere Formate",
+            [MenuItem::new("Als MP3"), MenuItem::new("Als FLAC")],
+        )
+        .primary()
+        .on_click(move |_, cx| on_split("Exportieren".into(), cx))
+        .on_take(move |index, _, cx| on_more(format!("Exportieren, Format {index}"), cx));
+        let person = HoverCard::new(
+            "ada",
+            "Über Ada Lovelace",
+            Link::new("ada-link", "Ada Lovelace"),
+            v_flex()
+                .gap(px(8.))
+                .child(
+                    h_flex()
+                        .gap(px(10.))
+                        .child(Avatar::new("Ada Lovelace"))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Ada Lovelace"),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .child("Schrieb 1843 das erste Programm für eine Maschine."),
+                ),
+        );
+        let palette = CommandPalette::new(
+            "palette",
+            &self.fields.command,
+            "Befehle",
+            commands,
+            "Kein Befehl passt.",
+        )
+        .open(self.palette)
+        .on_run(move |index, _, cx| on_run(names[index].to_string(), cx))
+        .on_close(move |_, cx| {
+            closes
+                .update(cx, |gallery, cx| {
+                    gallery.palette = false;
+                    cx.notify();
+                })
+                .ok();
+        });
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Befehle.").lead("⌘K öffnet die Palette."))
+            .child(
+                Card::new().title("Werkzeuge").child(
+                    v_flex()
+                        .gap(px(14.))
+                        .child(bar)
+                        .child(toolbar)
+                        .child(
+                            h_flex()
+                                .gap(px(10.))
+                                .child(split)
+                                .child(
+                                    Key::new("open-palette", "Befehlspalette")
+                                        .icon(IconName::Search)
+                                        .on_click(move |_, _, cx| {
+                                            opens
+                                                .update(cx, |gallery, cx| {
+                                                    gallery.palette = true;
+                                                    cx.notify();
+                                                })
+                                                .ok();
+                                        }),
+                                )
+                                .child(Kbd::new("cmd-k")),
+                        )
+                        .child(div().text_sm().child(format!("Zuletzt: {}", self.done))),
+                ),
+            )
+            .child(
+                Card::new().title("Mehr beim Zeigen").child(
+                    h_flex()
+                        .gap(px(6.))
+                        .text_sm()
+                        .child("Zeig auf")
+                        .child(person)
+                        .child("und warte kurz."),
+                ),
+            )
+            .child(palette)
+            .into_any_element()
+    }
+
+    /// The page "Zeit": a calendar, a date field for a day and one for a span, a time field (card #205).
+    fn times(&self, cx: &mut Context<Self>) -> AnyElement {
+        let names = CalendarNames::new(
+            [
+                "Januar",
+                "Februar",
+                "März",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember",
+            ],
+            ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+            "Voriger Monat",
+            "Nächster Monat",
+        );
+        let today = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap_or_default();
+        let german = |day: NaiveDate| SharedString::from(day.format("%d.%m.%Y").to_string());
+        let calendar_spanned = cx.entity().downgrade();
+        let (picked, field_picked, spanned) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+        );
+        let set_day = move |gallery: &gpui_kit::WeakEntity<Self>, day: NaiveDate, cx: &mut App| {
+            gallery
+                .update(cx, |gallery, cx| {
+                    gallery.day = Some(day);
+                    cx.notify();
+                })
+                .ok();
+        };
+        let form = Form::new("times-form").labels_beside(None).fields([
+            FormField::new(
+                "Abreise",
+                DateField::new("departure", "Abreise", &names)
+                    .chosen(self.day)
+                    .today(today)
+                    .format(german)
+                    .placeholder("Datum wählen")
+                    .on_pick(move |day, _, cx| set_day(&field_picked, day, cx)),
+            ),
+            FormField::new(
+                "Reise",
+                DateField::new("trip", "Reise", &names)
+                    .span(self.span.0, self.span.1)
+                    .today(today)
+                    .format(german)
+                    .width(260.)
+                    .placeholder("Zeitraum wählen")
+                    .on_span(move |start, end, _, cx| {
+                        spanned
+                            .update(cx, |gallery, cx| {
+                                gallery.span = (Some(start), end);
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            ),
+            FormField::new(
+                "Beginn",
+                TimeField::new("start", &self.fields.time, "Beginn"),
+            )
+            .help("Ziffern tippen oder ↑ ↓; ← → wechseln zwischen Stunden und Minuten."),
+        ]);
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Zeit.").lead("Tage, Zeiträume und Uhrzeiten."))
+            .child(
+                Card::new().title("Kalender").child(
+                    h_flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(px(32.))
+                        .child(
+                            Calendar::new("calendar", &names)
+                                .chosen(self.day)
+                                .today(today)
+                                .unavailable(|day| day.weekday() == Weekday::Sun)
+                                .on_pick(move |day, _, cx| set_day(&picked, day, cx)),
+                        )
+                        .child(
+                            Calendar::new("calendar-span", &names)
+                                .span(self.span.0, self.span.1)
+                                .today(today)
+                                .on_span(move |start, end, _, cx| {
+                                    calendar_spanned
+                                        .update(cx, |gallery, cx| {
+                                            gallery.span = (Some(start), end);
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                }),
+                        ),
+                ),
+            )
+            .child(Card::new().title("Felder").child(form))
+            .into_any_element()
+    }
+
+    /// Sets a field of the gallery and draws it again.
+    fn setter<T: 'static>(
+        cx: &mut Context<Self>,
+        set: impl Fn(&mut Self, T) + 'static,
+    ) -> impl Fn(T, &mut App) + 'static {
+        let this = cx.entity().downgrade();
+        move |value: T, cx: &mut App| {
+            this.update(cx, |gallery, cx| {
+                set(gallery, value);
+                cx.notify();
+            })
+            .ok();
+        }
+    }
+
+    /// The page "Wege": a breadcrumb, pages, a stepper, a tree and a long list (card #207).
+    fn ways(&self, cx: &mut Context<Self>) -> AnyElement {
+        let page = Self::setter(cx, |gallery, page: usize| gallery.list_page = page);
+        let step = Self::setter(cx, |gallery, step: usize| gallery.step = step);
+        let folder = Self::setter(cx, |gallery, path: Vec<usize>| gallery.folder = Some(path));
+        let row = Self::setter(cx, |gallery, row: usize| gallery.voice_row = Some(row));
+        // The breadcrumb's steps lead to pages of the gallery: Platten, and the page itself.
+        let crumb = Self::setter(cx, |gallery, step: usize| {
+            gallery.page = if step == 0 { 0 } else { 11 }
+        });
+        let tree = Tree::new(
+            "folders",
+            "Ordner",
+            [
+                TreeItem::new("Projekte").icon(IconName::Folder).children([
+                    TreeItem::new("Hauch").icon(IconName::Folder).children([
+                        TreeItem::new("Stimmen.json").icon(IconName::File),
+                        TreeItem::new("Sätze.txt").icon(IconName::File),
+                    ]),
+                    TreeItem::new("Lirvel").icon(IconName::Folder),
+                ]),
+                TreeItem::new("Notizen").icon(IconName::Folder),
+                TreeItem::new("Liesmich.md").icon(IconName::File),
+            ],
+        )
+        .chosen(self.folder.clone())
+        .on_pick(move |path, _, cx| folder(path.to_vec(), cx));
+        let list = LongList::new("voices-long", "Stimmen", 10_000, |index, _, _| {
+            h_flex()
+                .w_full()
+                .justify_between()
+                .child(format!("Stimme {}", index + 1))
+                .child(div().text_xs().child(format!("{} s", (index * 7) % 60)))
+                .into_any_element()
+        })
+        .height(240.)
+        .chosen(self.voice_row)
+        .on_pick(move |index, _, cx| row(index, cx));
+        v_flex()
+            .gap(px(16.))
+            .child(
+                Breadcrumb::new(
+                    "crumbs",
+                    "Pfad",
+                    ["Platten", "Projekte", "Hauch", "Stimmen"],
+                )
+                .on_pick(move |index, _, cx| crumb(index, cx)),
+            )
+            .child(Statement::new("Wege.").lead("Wo man ist, und wie es weitergeht."))
+            .child(
+                Card::new().title("Schritte und Seiten").child(
+                    v_flex()
+                        .gap(px(18.))
+                        .child(
+                            Stepper::new(
+                                "steps",
+                                "Schritte",
+                                ["Stimme", "Sätze", "Aufnahme", "Fertig"],
+                            )
+                            .at(self.step)
+                            .on_pick(move |index, _, cx| step(index, cx)),
+                        )
+                        .child(
+                            Pagination::new("pages", "Seiten", 20, "Vorige Seite", "Nächste Seite")
+                                .page_name(|page| format!("Seite {page}").into())
+                                .shown(self.list_page)
+                                .on_pick(move |index, _, cx| page(index, cx)),
+                        ),
+                ),
+            )
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(div().flex_1().child(Card::new().title("Baum").child(tree)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Card::new().title("10 000 Zeilen").child(list)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The page "Raum": a scroll area with Schimmer's scrollbar, a dock, a frame of a fixed shape (card #213).
+    fn room(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Palette::of(cx);
+        let pick = Self::setter(cx, |gallery, (area, tab): (usize, usize)| {
+            gallery.dock[area].1 = tab
+        });
+        let shift = Self::setter(cx, |gallery, (from, tab, to): (usize, usize, usize)| {
+            let title = gallery.dock[from].0.remove(tab);
+            let (tabs, chosen) = &mut gallery.dock[from];
+            // The tab shown stays shown where one before it left.
+            if tab < *chosen {
+                *chosen -= 1;
+            }
+            *chosen = (*chosen).min(tabs.len().saturating_sub(1));
+            gallery.dock[to].0.push(title);
+            gallery.dock[to].1 = gallery.dock[to].0.len() - 1;
+        });
+        let mut dock = Dock::new("dock", "Arbeitsbereich", "Breite")
+            .on_pick(move |area, tab, _, cx| pick((area, tab), cx))
+            .on_move(move |from, tab, to, _, cx| shift((from, tab, to), cx));
+        let sides = ["Links", "Mitte", "Rechts"];
+        for (place, (tabs, chosen)) in self.dock.iter().enumerate() {
+            dock = dock.area(
+                DockArea::new(
+                    sides[place % sides.len()],
+                    tabs.iter().map(|title| {
+                        DockTab::new(
+                            *title,
+                            *title,
+                            div()
+                                .text_sm()
+                                .text_color(palette.quiet)
+                                .child(format!("Was „{title}“ zeigt.")),
+                        )
+                    }),
+                )
+                .chosen(*chosen),
+            );
+        }
+        let lines = v_flex().gap(px(6.)).children((1..=40).map(|line| {
+            div()
+                .text_sm()
+                .child(format!("Zeile {line} einer langen Liste"))
+        }));
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Raum.").lead("Bereiche, die man schiebt, rollt und zieht."))
+            .child(
+                Card::new()
+                    .title("Dock")
+                    .child(div().h(px(240.)).child(dock)),
+            )
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(
+                        div().flex_1().child(
+                            Card::new()
+                                .title("Eigene Rollbalken")
+                                .child(ScrollArea::new("lines", "Zeilen", lines).height(200.)),
+                        ),
+                    )
+                    .child(
+                        div().flex_1().child(
+                            Card::new().title("16 : 9").child(AspectRatio::new(
+                                16. / 9.,
+                                div()
+                                    .size_full()
+                                    .rounded(px(12.))
+                                    .bg(palette.well)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_color(palette.quiet)
+                                    .child("Seitenverhältnis bleibt"),
+                            )),
+                        ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The page "Farbe": a colour picker, and a colour field that opens one (card #206).
+    fn colours(&self, cx: &mut Context<Self>) -> AnyElement {
+        let names = ColorNames::new(
+            "Sättigung und Helligkeit",
+            "Farbton",
+            "Deckkraft",
+            "Hex",
+            "Vorgaben",
+        );
+        let swatches = [
+            hsla(0.05, 0.8, 0.54, 1.),
+            hsla(0.13, 0.9, 0.55, 1.),
+            hsla(0.36, 0.55, 0.45, 1.),
+            hsla(0.56, 0.62, 0.5, 1.),
+            hsla(0.72, 0.5, 0.55, 1.),
+            hsla(0., 0., 0.2, 1.),
+        ];
+        let set = Self::setter(cx, |gallery, colour: Hsla| gallery.colour = colour);
+        let set_accent = Self::setter(cx, |gallery, colour: Hsla| gallery.accent = colour);
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Farbe.").lead("Fläche, Farbton, Deckkraft und Hex."))
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(
+                        Card::new().title("Farbwähler").child(
+                            ColorPicker::new("picker", &names, self.colour)
+                                .alpha(true)
+                                .swatches(swatches)
+                                .on_change(move |colour, _, cx| set(colour, cx)),
+                        ),
+                    )
+                    .child(
+                        div().flex_1().child(
+                            Card::new().title("Farbfeld").child(
+                                Form::new("colour-form").labels_beside(None).fields([
+                                    FormField::new(
+                                        "Akzent",
+                                        ColorField::new("accent", "Akzent", &names, self.accent)
+                                            .swatches(swatches)
+                                            .on_change(move |colour, _, cx| set_accent(colour, cx)),
+                                    ),
+                                ]),
+                            ),
+                        ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The page "Inhalt": Markdown, code, gauges and a carousel (card #212).
+    fn contents(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Palette::of(cx);
+        let slide = Self::setter(cx, |gallery, slide: usize| gallery.slide = slide);
+        let text = "## Schimmer\n\nDie Teile der Familie, **von Schimmer selbst** gezeichnet — mit *Betonung*, \
+            `Code` und [einem Link](https://example.org).\n\n\
+            - Platten, die schweben\n- Teile, die ganz sind\n  1. Fokus\n  2. Enter und Leertaste\n\n\
+            > Orange nur, wo etwas lebt.\n\n\
+            | Teil | Gruppe |\n|---|---|\n| Kalender | Zeit |\n| Baum | Wege |\n\n\
+            ```rust\nfn main() {\n    // Ein Gruß\n    println!(\"Hallo, {}!\", 42);\n}\n```\n";
+        let slides = ["Erste", "Zweite", "Dritte"].map(|name| {
+            div()
+                .size_full()
+                .bg(palette.well)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xl()
+                .text_color(palette.quiet)
+                .child(format!("{name} Folie"))
+                .into_any_element()
+        });
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Inhalt.").lead("Text, Code und was mehr zeigt."))
+            .child(Card::new().title("Markdown").child(Markdown::new("readme", text).copy("Kopieren", "Kopiert")))
+            .child(
+                Card::new().title("Code").child(
+                    CodeView::new(
+                        "toml",
+                        "[dependencies]\n# Die Teile\nschimmer = { path = \"../Schimmer\" }\nversion = 3",
+                    )
+                    .language("toml")
+                    .copy("Kopieren", "Kopiert"),
+                ),
+            )
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(
+                        Card::new().title("Messanzeige").child(
+                            h_flex()
+                                .gap(px(16.))
+                                .child(Gauge::new("memory", "Speicher", 0.72, "72 %"))
+                                .child(Gauge::new("load", "Last", 0.18, "18 %")),
+                        ),
+                    )
+                    .child(
+                        div().flex_1().child(
+                            Card::new().title("Karussell").child(
+                                Carousel::new("slides", "Folien", slides, "Vorige Folie", "Nächste Folie")
+                                    .shown(self.slide)
+                                    .height(180.)
+                                    .slide_name(|slide| format!("Folie {slide}").into())
+                                    .on_pick(move |index, _, cx| slide(index, cx)),
+                            ),
+                        ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The page "Diagramme": lines and areas, bars, a pie and sparklines (card #202).
+    fn charts(&self) -> AnyElement {
+        let days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+        let whole = |value: f32| SharedString::from(format!("{value:.0}"));
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Diagramme.").lead("Werte, die man auf einen Blick liest."))
+            .child(
+                Card::new().title("Linien").child(
+                    LineChart::new(
+                        "mentions",
+                        "Erwähnungen je Tag",
+                        days,
+                        [
+                            Series::new("Erwähnungen", [120., 180., 150., 240., 310., 280., 350.]),
+                            Series::new("Quellen", [40., 60., 90., 80., 120., 150., 140.]),
+                        ],
+                    )
+                    .area()
+                    .format(whole),
+                ),
+            )
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(
+                        div().flex_1().child(
+                            Card::new().title("Balken").child(
+                                BarChart::new(
+                                    "takes",
+                                    "Aufnahmen je Monat",
+                                    ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun"],
+                                    [12., 18., 9., 22., 27., 16.],
+                                )
+                                .height(160.)
+                                .format(whole),
+                            ),
+                        ),
+                    )
+                    .child(
+                        Card::new().title("Anteile").child(
+                            PieChart::new(
+                                "storage",
+                                "Speicher nach Art",
+                                [
+                                    ("Stimmen", 42.),
+                                    ("Sätze", 23.),
+                                    ("Bilder", 18.),
+                                    ("Rest", 7.),
+                                ],
+                            )
+                            .format(|value| format!("{value:.0} GB").into()),
+                        ),
+                    ),
+            )
+            .child(
+                Card::new().title("Sparklines").child(
+                    h_flex()
+                        .gap(px(24.))
+                        .child(
+                            h_flex()
+                                .gap(px(10.))
+                                .child(div().text_sm().child("Sichtbarkeit 48 %"))
+                                .child(Sparkline::new([30., 34., 31., 40., 44., 42., 48.])),
+                        )
+                        .child(
+                            h_flex()
+                                .gap(px(10.))
+                                .child(div().text_sm().child("Quellen 37"))
+                                .child(
+                                    Sparkline::new([20., 22., 28., 25., 31., 35., 37.]).series(1),
+                                ),
+                        ),
+                ),
+            )
+            .into_any_element()
+    }
+
     /// The page "Eingabe": suggestions, chips in a field, a password, a place for files, a shortcut (card #208).
     fn input(&self, cx: &mut Context<Self>) -> AnyElement {
         let fields = &self.fields;
@@ -1314,8 +2062,15 @@ impl Render for Gallery {
                 page(6, IconName::Info, "Hinweise"),
                 page(7, IconName::BookOpen, "Formulare"),
                 page(8, IconName::Search, "Eingabe"),
+                page(9, IconName::Command, "Befehle"),
+                page(10, IconName::Calendar, "Zeit"),
+                page(11, IconName::Map, "Wege"),
+                page(12, IconName::PanelLeft, "Raum"),
+                page(13, IconName::Palette, "Farbe"),
+                page(14, IconName::BookOpen, "Inhalt"),
+                page(15, IconName::ChartPie, "Diagramme"),
             ])
-            .apart(page(9, IconName::Settings, "Einstellungen"))
+            .apart(page(16, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -1325,6 +2080,20 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 15 && index == 0 {
+                    self.charts()
+                } else if self.page == 14 && index == 0 {
+                    self.contents(cx)
+                } else if self.page == 13 && index == 0 {
+                    self.colours(cx)
+                } else if self.page == 12 && index == 0 {
+                    self.room(cx)
+                } else if self.page == 11 && index == 0 {
+                    self.ways(cx)
+                } else if self.page == 10 && index == 0 {
+                    self.times(cx)
+                } else if self.page == 9 && index == 0 {
+                    self.commands(cx)
                 } else if self.page == 8 && index == 0 {
                     self.input(cx)
                 } else if self.page == 7 && index == 0 {
@@ -1361,9 +2130,24 @@ impl Render for Gallery {
             shell = shell.slab(slab);
         }
         let shell = shell.float(Float::new("switches", self.switches(cx)).anchor(Anchor::Bottom));
+        let palette = cx.entity().downgrade();
         div()
             .relative()
             .size_full()
+            // ⌘K opens the command palette from anywhere, as an app binds it.
+            .on_key_down(move |event, _, cx| {
+                let keys = &event.keystroke;
+                if keys.key == "k" && keys.modifiers.secondary(cx) && !keys.modifiers.shift {
+                    cx.stop_propagation();
+                    palette
+                        .update(cx, |gallery, cx| {
+                            gallery.page = 9;
+                            gallery.palette = true;
+                            cx.notify();
+                        })
+                        .ok();
+                }
+            })
             .when(self.desk, |root| {
                 root.child(schimmer::look::desk(!self.sight.light))
             })
@@ -1396,6 +2180,8 @@ fn main() {
         own: flag("--own"),
     };
     let shot = value("--shot").map(PathBuf::from);
+    // The command palette open from the start: for a picture of it.
+    let palette_open = flag("--palette");
     let first_page = value("--page")
         .and_then(|page| page.parse().ok())
         .unwrap_or(0usize);
@@ -1407,7 +2193,7 @@ fn main() {
             Some((w.parse().ok()?, h.parse().ok()?))
         })
         .unwrap_or((1400f32, 860f32));
-    application().with_assets(Assets).run(move |cx| {
+    application().with_assets(GalleryAssets).run(move |cx| {
         gpui_kit::init(cx);
         theme::install(cx);
         shell::bind_keys(cx);
@@ -1469,6 +2255,26 @@ fn main() {
                     board: Board::default(),
                     fields: Fields::new(window, cx),
                     tags: vec!["Jazz".into(), "Soul".into()],
+                    marks: vec![true, false, false],
+                    palette: palette_open,
+                    done: "nichts".into(),
+                    day: NaiveDate::from_ymd_opt(2026, 11, 24),
+                    list_page: 4,
+                    step: 2,
+                    folder: Some(vec![0, 1]),
+                    voice_row: Some(3),
+                    slide: 0,
+                    colour: hsla(0.56, 0.62, 0.5, 1.),
+                    accent: hsla(0.05, 0.8, 0.54, 1.),
+                    dock: vec![
+                        (vec!["Stimmen", "Sätze"], 0),
+                        (vec!["Inspektor"], 0),
+                        (vec!["Verlauf", "Quellen"], 1),
+                    ],
+                    span: (
+                        NaiveDate::from_ymd_opt(2026, 12, 3),
+                        NaiveDate::from_ymd_opt(2026, 12, 9),
+                    ),
                     shortcut: Some("cmd-shift-k".into()),
                     desk,
                     focus,

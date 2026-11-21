@@ -35,6 +35,16 @@ enum Kind {
 
 type Clicked = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
+/// Which half of two keys joined into one pill a key is: a split key's action and its menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Half {
+    Start,
+    End,
+}
+
+/// The corner where two joined keys meet, px: a hair of round, so they read as one pill cut in two.
+const SEAM_CORNER: f32 = 4.;
+
 /// A key. See the module.
 #[derive(IntoElement)]
 pub struct Key {
@@ -49,6 +59,13 @@ pub struct Key {
     toggles: bool,
     disabled: bool,
     on_click: Option<Clicked>,
+    /// A sign after its word: the chevron of a key that opens a menu.
+    trail: Option<IconName>,
+    /// Whether what it opens is open, for a key that opens something.
+    expanded: Option<bool>,
+    half: Option<Half>,
+    /// What a screen reader hears in place of its word ("Seite 5" for a key that says "5").
+    spoken: Option<SharedString>,
 }
 
 impl Key {
@@ -65,7 +82,35 @@ impl Key {
             toggles: false,
             disabled: false,
             on_click: None,
+            trail: None,
+            expanded: None,
+            half: None,
+            spoken: None,
         }
+    }
+
+    /// What a screen reader hears in place of its word.
+    pub(crate) fn spoken(mut self, spoken: impl Into<SharedString>) -> Self {
+        self.spoken = Some(spoken.into());
+        self
+    }
+
+    /// A sign after its word.
+    pub(crate) fn trail(mut self, icon: IconName) -> Self {
+        self.trail = Some(icon);
+        self
+    }
+
+    /// It opens something, which is `open` now: a screen reader hears whether it is.
+    pub(crate) fn expanded(mut self, open: bool) -> Self {
+        self.expanded = Some(open);
+        self
+    }
+
+    /// It is one half of two keys joined into one pill.
+    pub(crate) fn half(mut self, half: Half) -> Self {
+        self.half = Some(half);
+        self
     }
 
     /// A key that is only `icon`: round, and `name` is what it does — in its tooltip and for a screen reader.
@@ -213,6 +258,8 @@ impl RenderOnce for Key {
                     Toggled::False
                 })
             })
+            .when_some(self.expanded, |key, open| key.aria_expanded(open))
+            .when_some(self.spoken, |key, spoken| key.accessibility_label(spoken))
             .when_some(self.tooltip.clone().filter(|_| wordless), |key, name| {
                 key.accessibility_label(name)
             })
@@ -233,6 +280,12 @@ impl RenderOnce for Key {
             .when(!wordless, |key| key.px(px(pad)))
             .gap(px(ICON_GAP))
             .rounded_full()
+            .when(self.half == Some(Half::Start), |key| {
+                key.rounded_r(px(SEAM_CORNER)).pr(px(pad - ICON_GAP))
+            })
+            .when(self.half == Some(Half::End), |key| {
+                key.rounded_l(px(SEAM_CORNER))
+            })
             .bg(ground)
             .border_1()
             .border_color(edge)
@@ -254,5 +307,6 @@ impl RenderOnce for Key {
             .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
             .when(!wordless, |key| key.child(self.label))
+            .children(self.trail.map(|icon| Icon::new(icon).small()))
     }
 }

@@ -33,12 +33,12 @@ const FADE_IN: f32 = 0.5;
 const HALF_TURN: f32 = std::f32::consts::PI;
 
 /// What a menu keeps from frame to frame.
-struct MenuState {
-    turning: Turning,
+pub(super) struct MenuState {
+    pub(super) turning: Turning,
     /// The item under the light.
     lit: usize,
     /// Where the picker stood, or where the context menu was asked for, when last laid out.
-    at: Rc<Cell<Bounds<Pixels>>>,
+    pub(super) at: Rc<Cell<Bounds<Pixels>>>,
     /// The sheet's focus: the keys reach it while it is open.
     focus: FocusHandle,
     /// Where the focus was before the menu opened: it goes back there.
@@ -51,7 +51,7 @@ struct MenuState {
 }
 
 impl MenuState {
-    fn new(cx: &mut App) -> Self {
+    pub(super) fn new(cx: &mut App) -> Self {
         Self {
             turning: Turning::default(),
             lit: 0,
@@ -67,7 +67,13 @@ impl MenuState {
 
 /// Opens the menu of `state` with the light on `lit`, or closes it and gives the focus back — only if it is still the
 /// menu's: whatever took it since (a press elsewhere, the Tab key) keeps it.
-fn turn(state: &Entity<MenuState>, opens: bool, lit: usize, window: &mut Window, cx: &mut App) {
+pub(super) fn turn(
+    state: &Entity<MenuState>,
+    opens: bool,
+    lit: usize,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let focused = window.focused(cx);
     let held = state.read(cx).focus.contains_focused(window, cx) || focused.is_none();
     let (focus, before) = state.update(cx, |state, cx| {
@@ -79,7 +85,11 @@ fn turn(state: &Entity<MenuState>, opens: bool, lit: usize, window: &mut Window,
             state.scroll.scroll_to_item(lit + 1);
         }
         cx.notify();
-        (state.focus.clone(), state.before.take().filter(|_| !opens))
+        // Opening keeps where the focus was; closing hands it back.
+        (
+            state.focus.clone(),
+            if opens { None } else { state.before.take() },
+        )
     });
     match (opens, before) {
         (true, _) => window.focus(&focus, cx),
@@ -92,7 +102,7 @@ fn turn(state: &Entity<MenuState>, opens: bool, lit: usize, window: &mut Window,
 
 /// Closes the menu of `state` once the focus has left it — the Tab key, a press on something that takes the focus —:
 /// an open menu without the focus would take no more keys.
-fn close_when_left(state: &Entity<MenuState>, window: &mut Window, cx: &mut App) {
+pub(super) fn close_when_left(state: &Entity<MenuState>, window: &mut Window, cx: &mut App) {
     let menu = state.read(cx);
     if menu.turning.open && !menu.focus.contains_focused(window, cx) && window.focused(cx).is_some()
     {
@@ -101,9 +111,13 @@ fn close_when_left(state: &Entity<MenuState>, window: &mut Window, cx: &mut App)
     }
 }
 
-/// The sheet of an open menu at `at` (under it for a picker, at its corner for a context menu), with `entries`.
+/// What ← or → asks of an open menu in a menu bar: the menu beside it, before (`false`) or after (`true`).
+pub(super) type Aside = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+/// The sheet of an open menu at `at` (under it for a picker, at its corner for a context menu), with `entries`;
+/// `aside` answers ← and → in a menu bar.
 #[allow(clippy::too_many_arguments)]
-fn menu_sheet(
+pub(super) fn menu_sheet(
     id: &ElementId,
     state: &Entity<MenuState>,
     entries: &[MenuItem],
@@ -113,6 +127,7 @@ fn menu_sheet(
     spots: &Spots,
     shown: f32,
     take: Taken,
+    aside: Option<Aside>,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let palette = Palette::of(cx).on_card();
@@ -171,6 +186,16 @@ fn menu_sheet(
             };
             // A menu on its way out takes no more keys: they are for what has the focus again.
             if !open {
+                return;
+            }
+            let key = event.keystroke.key.as_str();
+            if let Some(aside) = aside
+                .as_ref()
+                .filter(|_| !event.keystroke.modifiers.modified())
+                && matches!(key, "left" | "right")
+            {
+                cx.stop_propagation();
+                aside(key == "right", window, cx);
                 return;
             }
             match asked(lit, event.keystroke.key.as_str(), &usable) {
@@ -411,6 +436,7 @@ impl RenderOnce for Picker {
                 &spots,
                 shown,
                 self.pick.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),
+                None,
                 cx,
             )
         });
@@ -497,6 +523,7 @@ impl RenderOnce for ContextMenu {
                 &spots,
                 shown,
                 self.take.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),
+                None,
                 cx,
             )
         });
