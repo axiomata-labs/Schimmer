@@ -30,6 +30,9 @@ const ALIVE_GLOW_BLUR: f32 = 6.;
 
 /// How much darker a rail's foot is than its head, where the app gives the rail one colour: the dark rail's gradient.
 const RAIL_FALL: f32 = 0.05;
+/// How much darker a deep slab's ground is than a slab's, in lightness (0–1): enough for a dark figure to stand out
+/// against it, near enough that it still reads as a slab of the same window.
+const DEEP_FALL: f32 = 0.06;
 /// The two inks: on a light ground and on a dark one.
 const DARK_INK: f32 = 0.07;
 const LIGHT_INK: f32 = 0.96;
@@ -419,6 +422,23 @@ impl Palette {
         palette
     }
 
+    /// The ground of a deep slab ([`super::Ground::Deep`]): the slab's own colour, a step darker, at the same
+    /// see-through. It never crosses to the other side of the inks — the slab's ink must still read on it —, so a slab
+    /// that cannot get darker without that stays as it is. The wells keep the strength they have on a slab, so on a
+    /// deep one they stand out a little less; and through thin glass the desktop behind shows as much as on a slab,
+    /// so the step is clearest on solid slabs.
+    pub fn deep_slab(&self) -> Hsla {
+        let deep = Hsla {
+            l: (self.slab.l - DEEP_FALL).max(0.),
+            ..self.slab
+        };
+        if light_ground(deep) == light_ground(self.slab) {
+            deep
+        } else {
+            self.slab
+        }
+    }
+
     /// The shadow under a slab: its depth over the desktop. It fades out inside the window's margin — the blur is a
     /// Gaussian that reaches about one and a half times its radius, plus the offset — since cut off at the window's
     /// edge, even faintly, it would draw the window's frame onto the desktop.
@@ -502,6 +522,36 @@ mod tests {
         );
         assert_eq!(ink_on(grey(0.95, 1.)), grey(DARK_INK, 1.));
         assert_eq!(ink_on(grey(0.12, 1.)), grey(LIGHT_INK, 1.));
+    }
+
+    #[test]
+    fn a_deep_slab_is_darker_than_a_slab_in_both_appearances_and_keeps_its_see_through() {
+        for dark in [true, false] {
+            let palette = library(dark);
+            let deep = palette.deep_slab();
+            assert!(
+                deep.l < palette.slab.l,
+                "deeper on {}",
+                if dark { "Graphit" } else { "Papier" }
+            );
+            assert_eq!(deep.a, palette.slab.a);
+            assert_eq!(light_ground(deep), light_ground(palette.slab));
+        }
+        let mut see_through = library(true);
+        see_through.slab = see_through.slab.opacity(0.6);
+        assert_eq!(see_through.deep_slab().a, 0.6);
+    }
+
+    #[test]
+    fn a_deep_slab_never_takes_the_other_ink() {
+        // A grey just on the light side of the inks: a step darker would ask for the light ink.
+        let edge = (0..=1000)
+            .map(|step| step as f32 / 1000.)
+            .find(|&l| light_ground(grey(l, 1.)))
+            .expect("some grey is light");
+        let mut palette = library(false);
+        palette.slab = grey(edge, 1.);
+        assert_eq!(palette.deep_slab(), palette.slab);
     }
 
     #[test]

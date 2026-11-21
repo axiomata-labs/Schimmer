@@ -356,10 +356,23 @@ impl Default for Rail {
     }
 }
 
+/// What a slab's ground is painted with; read from the palette as it is drawn, so it follows the appearance, the
+/// glass and an app's own colours (Q22) at once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ground {
+    /// The slab's ground ([`Palette::slab`]).
+    #[default]
+    Slab,
+    /// A step darker than a slab ([`Palette::deep_slab`]): for a slab that holds one dark figure — a face, a picture
+    /// — which a slab's grey would swallow. Its edge, corners and shadow stay a slab's.
+    Deep,
+}
+
 /// A slab of content.
 pub struct Slab {
     id: SharedString,
     content: AnyElement,
+    ground: Ground,
     min: f32,
     grow: f32,
     /// Where it may become a drawer: its name and sign on the key that opens it.
@@ -375,12 +388,19 @@ impl Slab {
         Self {
             id: id.into(),
             content: content.into_any_element(),
+            ground: Ground::default(),
             min: SLAB_MIN,
             grow: 1.,
             yields: None,
             scroll: None,
             moves: false,
         }
+    }
+
+    /// What its ground is painted with: a slab's, unless asked for otherwise.
+    pub fn ground(mut self, ground: Ground) -> Self {
+        self.ground = ground;
+        self
     }
 
     /// The least it can be laid out in, px.
@@ -1054,6 +1074,7 @@ fn slab_view(
     let Slab {
         id,
         content,
+        ground,
         scroll,
         moves,
         ..
@@ -1067,7 +1088,10 @@ fn slab_view(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
     let surface = div()
         .size_full()
-        .bg(palette.slab)
+        .bg(match ground {
+            Ground::Slab => palette.slab,
+            Ground::Deep => palette.deep_slab(),
+        })
         .border_1()
         .border_color(palette.slab_edge)
         .rounded(px(SLAB_RADIUS))

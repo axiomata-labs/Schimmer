@@ -68,6 +68,9 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
   chosen, the accent — and leave the rest to the library. Where it gives a ground (rail, slab, card) and no ink, the
   ink and the quiet ink are taken from that ground's lightness, so words stay readable on any colour. Every part
   reads its colours from the palette's roles only, never a grey of its own, so one change reaches all of them.
+- **A slab's ground (owner, 2026-11-21, for Lirvel's V19):** a slab may ask for a deeper ground,
+  `Slab::ground(Ground::Deep)` — a step darker than a slab, in both appearances, read from the palette as it is
+  drawn — where one dark figure would be lost on a slab's grey. Edge, corners and shadow stay a slab's.
 - **Q23 The catalog (owner, 2026-11-20):** once the parts are done, the gallery grows into an app of its own that shows
   everything there is: every part in every state, its code beside it, light and dark, glass and solid — and a corner
   to try an app's own colours (Q22) on all of it at once.

@@ -24,7 +24,7 @@ use schimmer::parts::{
     TextField, Toast, Trend, show_toast,
 };
 use schimmer::shell::{
-    self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
+    self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
 
@@ -1087,6 +1087,12 @@ impl Render for Gallery {
                     .min(320.)
                     .grow(1.)
                     .yields("Inspektor", IconName::PanelRight),
+                // The third slab shows a deep ground: where a dark figure must stand out from a slab's grey.
+                2 => slab
+                    .min(300.)
+                    .grow(1.)
+                    .ground(Ground::Deep)
+                    .yields("Mehr", IconName::PanelRightOpen),
                 _ => slab
                     .min(300.)
                     .grow(1.)
