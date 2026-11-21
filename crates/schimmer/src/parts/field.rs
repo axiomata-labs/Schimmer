@@ -198,6 +198,102 @@ impl RenderOnce for SearchField {
     }
 }
 
+/// A field for a password: a text field whose words show as dots, with a key at its end that shows them and hides
+/// them again. Its state is made masked (`InputState::masked(true)`); the key turns the mask over.
+#[derive(IntoElement)]
+pub struct PasswordField {
+    id: ElementId,
+    state: Entity<InputState>,
+    name: SharedString,
+    show: SharedString,
+    hide: SharedString,
+    disabled: bool,
+    invalid: bool,
+}
+
+impl PasswordField {
+    /// A field over `state`, named `name` for a screen reader ("Passwort"); its key is named `show` while the words
+    /// are hidden ("Passwort zeigen") and `hide` while they show ("Passwort verbergen").
+    pub fn new(
+        id: impl Into<ElementId>,
+        state: &Entity<InputState>,
+        name: impl Into<SharedString>,
+        show: impl Into<SharedString>,
+        hide: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            name: name.into(),
+            show: show.into(),
+            hide: hide.into(),
+            disabled: false,
+            invalid: false,
+        }
+    }
+
+    /// Whether it cannot be written in.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Whether what is written in it is wrong, as on a text field.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+}
+
+impl RenderOnce for PasswordField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        let focused = self.state.focus_handle(cx).is_focused(window);
+        // gpui-base keeps the mask without telling it: the field keeps whether its words show, beginning hidden.
+        // Made anew — the first time, or after the page was away — it hides again, whatever the state was left at.
+        let masked = self.state.clone();
+        let shows = window.use_keyed_state((self.id.clone(), "shows"), cx, move |window, cx| {
+            masked.update(cx, |state, cx| state.set_masked(true, window, cx));
+            false
+        });
+        let hidden = !*shows.read(cx);
+        let state = self.state.clone();
+        well(palette, focused, self.disabled, window, cx)
+            .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
+            .w_full()
+            .pl(px(LEAD))
+            .child(inked(&self.state, palette))
+            .child(
+                Input::new(&self.state)
+                    .small()
+                    .appearance(false)
+                    .disabled(self.disabled)
+                    .aria_label(self.name),
+            )
+            .child(
+                super::Key::icon_only(
+                    (self.id, "reveal"),
+                    if hidden {
+                        IconName::Eye
+                    } else {
+                        IconName::EyeOff
+                    },
+                    if hidden { self.show } else { self.hide },
+                )
+                .quiet()
+                .disabled(self.disabled)
+                .on_click(move |_, window, cx| {
+                    let show = !*shows.read(cx);
+                    shows.update(cx, |shows, cx| {
+                        *shows = show;
+                        cx.notify();
+                    });
+                    state.update(cx, |state, cx| state.set_masked(!show, window, cx));
+                }),
+            )
+    }
+}
+
 /// A field for several lines of text: the same well, with corners instead of a pill.
 #[derive(IntoElement)]
 pub struct TextArea {

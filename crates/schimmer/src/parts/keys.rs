@@ -1,6 +1,7 @@
 //! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
 //! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys; a split's seam,
-//! a link and a code field are stops too, and answer their keys.
+//! a link and a code field are stops too, and answer their keys; a field with suggestions, a field of chips and a
+//! shortcut field take what is typed and pressed.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -434,4 +435,119 @@ fn a_seam_a_link_and_a_code_field_are_stops_and_answer_their_keys(cx: &mut TestA
     next(cx);
     cx.simulate_keystrokes(window, "4 2 7 backspace 9");
     assert_eq!(cx.read(|cx| code.read(cx).value().to_string()), "429");
+}
+
+/// A window with a field with suggestions, a field of chips and a shortcut field, keeping what they report.
+struct Typing {
+    city: Entity<gpui_kit::component::input::InputState>,
+    tag: Entity<gpui_kit::component::input::InputState>,
+    tags: Rc<RefCell<Vec<String>>>,
+    picks: Rc<RefCell<Vec<usize>>>,
+    keys: Rc<RefCell<Vec<Option<String>>>>,
+}
+
+impl Render for Typing {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (picks, keys) = (Rc::clone(&self.picks), Rc::clone(&self.keys));
+        let (added, removed) = (Rc::clone(&self.tags), Rc::clone(&self.tags));
+        let shown: Vec<String> = self.tags.borrow().clone();
+        div()
+            .w(px(600.))
+            .child(
+                super::Combobox::new("city", &self.city, "Stadt", ["Hamburg", "Berlin", "Bern"])
+                    .on_pick(move |index, _, _| picks.borrow_mut().push(index)),
+            )
+            .child(
+                super::Tags::new("tags", &self.tag, "Schlagwörter", "Entfernen", shown)
+                    .on_add(move |word, _, _| added.borrow_mut().push(word.to_string()))
+                    .on_remove(move |index, _, _| {
+                        removed.borrow_mut().remove(index);
+                    }),
+            )
+            .child(
+                super::ShortcutField::new("shortcut", "Kurzbefehl", None, "Keiner", "Drücken")
+                    .on_change(move |pressed, _, _| {
+                        keys.borrow_mut().push(pressed.map(|keys| keys.to_string()))
+                    }),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn suggestions_chips_and_a_shortcut_take_what_is_typed_and_pressed(cx: &mut TestAppContext) {
+    let (tags, picks, keys) = (
+        Rc::new(RefCell::new(Vec::new())),
+        Rc::new(RefCell::new(Vec::new())),
+        Rc::new(RefCell::new(Vec::new())),
+    );
+    let (kept_tags, kept_picks, kept_keys) =
+        (Rc::clone(&tags), Rc::clone(&picks), Rc::clone(&keys));
+    let (window, city) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut city = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
+            let tag = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
+            city = Some(field.clone());
+            cx.new(|_| Typing {
+                city: field,
+                tag,
+                tags: kept_tags,
+                picks: kept_picks,
+                keys: kept_keys,
+            })
+        })
+        .expect("a test window opens")
+        .0;
+        (window, city.expect("the city's state is made"))
+    });
+    // What reaches the field's own Enter: taking an option must not also send it, as to a form around the field.
+    let entered = Rc::new(RefCell::new(0));
+    let counted = Rc::clone(&entered);
+    let _listening = cx.update(|cx| {
+        cx.subscribe(
+            &city,
+            move |_, event: &gpui_kit::component::input::InputEvent, _| {
+                if matches!(
+                    event,
+                    gpui_kit::component::input::InputEvent::PressEnter { .. }
+                ) {
+                    *counted.borrow_mut() += 1;
+                }
+            },
+        )
+    });
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    // The field with suggestions: "ber" suggests Berlin, then Bern; nothing is lit until ↓, twice lights Bern, Enter
+    // takes it.
+    next(cx);
+    cx.simulate_input(window, "ber");
+    cx.simulate_keystrokes(window, "down down enter");
+    assert_eq!(*picks.borrow(), vec![2]);
+    assert_eq!(cx.read(|cx| city.read(cx).value().to_string()), "Bern");
+    assert_eq!(*entered.borrow(), 0, "the list's Enter is not the field's");
+    // With nothing lit, Enter is the field's: what was typed stays, and goes on as the field's Enter.
+    cx.simulate_input(window, "x");
+    cx.simulate_keystrokes(window, "backspace backspace");
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(cx.read(|cx| city.read(cx).value().to_string()), "Ber");
+    assert_eq!(*picks.borrow(), vec![2], "nothing was taken");
+    assert_eq!(*entered.borrow(), 1);
+    // The field of chips: a word and Enter add it, a comma too; ⌫ in the empty field takes the last away.
+    next(cx);
+    cx.simulate_input(window, "Jazz");
+    cx.simulate_keystrokes(window, "enter");
+    cx.simulate_input(window, "Soul,");
+    assert_eq!(*tags.borrow(), vec!["Jazz".to_string(), "Soul".to_string()]);
+    cx.simulate_keystrokes(window, "backspace");
+    assert_eq!(*tags.borrow(), vec!["Jazz".to_string()]);
+    // The shortcut field: a letter alone is no shortcut, ⌘K is, ⌫ empties it.
+    next(cx);
+    cx.simulate_keystrokes(window, "k cmd-k backspace");
+    assert_eq!(*keys.borrow(), vec![Some("cmd-k".to_string()), None]);
 }

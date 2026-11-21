@@ -8,19 +8,23 @@
 //! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
 //! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints
 //! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves;
-//! then forms — a field with its label, help and fault, a form, a link, a list of facts, a one-time code.
+//! then forms — a field with its label, help and fault, a form, a link, a list of facts, a one-time code; then more
+//! input — a field with suggestions, chips in a field, a password, a place for files, a shortcut.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
 mod check;
 mod chip;
 mod choice;
+mod combo;
 mod disclosure;
+mod drop;
 mod facts;
 mod field;
 mod figure;
 mod form;
 mod heading;
+mod intercept;
 mod kbd;
 mod key;
 mod link;
@@ -34,6 +38,7 @@ mod picture;
 mod popover;
 mod progress;
 mod setting;
+mod shortcut;
 mod skeleton;
 mod slider;
 mod split;
@@ -41,6 +46,7 @@ mod statement;
 mod switch;
 mod table;
 mod tabs;
+mod tags;
 mod tip;
 mod toast;
 
@@ -48,9 +54,11 @@ pub use card::{CARD_CORNER, Card};
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
+pub use combo::Combobox;
 pub use disclosure::{Accordion, Disclosure};
+pub use drop::{DropTakes, DropZone};
 pub use facts::Facts;
-pub use field::{NumberField, SearchField, TextArea, TextField};
+pub use field::{NumberField, PasswordField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use form::{Form, FormField};
 pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
@@ -66,6 +74,7 @@ pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
 pub use setting::SettingRow;
+pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;
 pub use split::{Split, SplitWay};
@@ -73,6 +82,7 @@ pub use statement::Statement;
 pub use switch::Switch;
 pub use table::{Column, Order, Table};
 pub use tabs::{Tabs, TabsLook};
+pub use tags::Tags;
 pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
 

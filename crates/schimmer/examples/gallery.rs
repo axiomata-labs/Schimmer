@@ -18,12 +18,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
-    Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, ContextMenu,
-    Dialog, Disclosure, Divider, EmptyState, Facts, Figure, Fit, Form, FormField, Kbd, Key, Link,
-    MenuItem, Notice, NoticeTone, NumberField, Order, OtpField, Picker, Picture, Pictures, Popover,
-    Progress, Radio, Radios, Row, SearchField, SectionHeading, SettingRow, Skeleton, Slider,
-    Spinner, Split, Statement, Switch as Toggle, Table, Tabs, TabsLook, TextArea, TextField, Tip,
-    Toast, Trend, show_toast,
+    Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, Combobox,
+    ContextMenu, Dialog, Disclosure, Divider, DropTakes, DropZone, EmptyState, Facts, Figure, Fit,
+    Form, FormField, Kbd, Key, Link, MenuItem, Notice, NoticeTone, NumberField, Order, OtpField,
+    PasswordField, Picker, Picture, Pictures, Popover, Progress, Radio, Radios, Row, SearchField,
+    SectionHeading, SettingRow, ShortcutField, Skeleton, Slider, Spinner, Split, Statement,
+    Switch as Toggle, Table, Tabs, TabsLook, Tags, TextArea, TextField, Tip, Toast, Trend,
+    show_toast,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -70,6 +71,9 @@ struct Gallery {
     board: Board,
     /// The fields and sliders on the page "Werte".
     fields: Fields,
+    /// The chips and the shortcut on the page "Eingabe".
+    tags: Vec<SharedString>,
+    shortcut: Option<SharedString>,
     /// A painted desktop behind the slabs, for a picture taken without a screen.
     desk: bool,
     /// The gallery's focus, held by the shell's root: its keys (⌘0, Esc) count from the start.
@@ -142,6 +146,10 @@ struct Fields {
     form_mail: Entity<InputState>,
     form_note: Entity<TextareaState>,
     code: Entity<OtpState>,
+    /// The fields on the page "Eingabe".
+    city: Entity<InputState>,
+    tag: Entity<InputState>,
+    password: Entity<InputState>,
 }
 
 impl Fields {
@@ -195,6 +203,13 @@ impl Fields {
                     .rows(3)
             }),
             code: cx.new(|cx| OtpState::new(6, window, cx).default_value("482")),
+            city: cx.new(|cx| InputState::new(window, cx).placeholder("Stadt")),
+            tag: cx.new(|cx| InputState::new(window, cx).placeholder("Schlagwort und Enter")),
+            password: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .masked(true)
+                    .default_value("geheim123")
+            }),
             pitch: cx.new(|_| {
                 SliderState::new()
                     .min(-12.)
@@ -959,6 +974,94 @@ impl Gallery {
         table.into_any_element()
     }
 
+    /// The page "Eingabe": suggestions, chips in a field, a password, a place for files, a shortcut (card #208).
+    fn input(&self, cx: &mut Context<Self>) -> AnyElement {
+        let fields = &self.fields;
+        let (added, removed, set) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+        );
+        let cities = [
+            "Hamburg", "Berlin", "Bern", "Bamberg", "Augsburg", "Bremen", "Bonn",
+        ];
+        let form = Form::new("input-form").labels_beside(None).fields([
+            FormField::new(
+                "Stadt",
+                Combobox::new("city", &fields.city, "Stadt", cities),
+            )
+            .help("Tippen schlägt vor; ↓ ↑ und Enter wählen."),
+            FormField::new(
+                "Schlagwörter",
+                Tags::new(
+                    "tags",
+                    &fields.tag,
+                    "Schlagwörter",
+                    "Entfernen",
+                    self.tags.clone(),
+                )
+                .on_add(move |word, _, cx| {
+                    added
+                        .update(cx, |gallery, cx| {
+                            if !gallery.tags.contains(&word) {
+                                gallery.tags.push(word);
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .on_remove(move |index, _, cx| {
+                    removed
+                        .update(cx, |gallery, cx| {
+                            gallery.tags.remove(index);
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+            )
+            .help("Enter oder Komma macht ein Wort zum Chip."),
+            FormField::new(
+                "Passwort",
+                PasswordField::new(
+                    "password",
+                    &fields.password,
+                    "Passwort",
+                    "Passwort zeigen",
+                    "Passwort verbergen",
+                ),
+            ),
+            FormField::new(
+                "Kurzbefehl",
+                ShortcutField::new(
+                    "shortcut",
+                    "Kurzbefehl",
+                    self.shortcut.clone(),
+                    "Kein Kurzbefehl",
+                    "Tasten drücken …",
+                )
+                .on_change(move |keys, _, cx| {
+                    set.update(cx, |gallery, cx| {
+                        gallery.shortcut = keys;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+            ),
+        ]);
+        v_flex()
+            .gap(px(16.))
+            .child(Statement::new("Eingabe.").lead("Mehr als ein Textfeld."))
+            .child(Card::new().title("Felder").child(form))
+            .child(
+                Card::new().title("Dateien").child(
+                    DropZone::new("drop", "Dateien hierher ziehen", "Dateien wählen")
+                        .takes(DropTakes::Files)
+                        .on_files(|_, _, _| {}),
+                ),
+            )
+            .into_any_element()
+    }
+
     /// The page "Formulare": a form with labels beside, help and a fault, facts, links and a code (card #210).
     fn forms(&self) -> AnyElement {
         let fields = &self.fields;
@@ -1210,8 +1313,9 @@ impl Render for Gallery {
                 page(5, IconName::Maximize, "Bilder"),
                 page(6, IconName::Info, "Hinweise"),
                 page(7, IconName::BookOpen, "Formulare"),
+                page(8, IconName::Search, "Eingabe"),
             ])
-            .apart(page(8, IconName::Settings, "Einstellungen"))
+            .apart(page(9, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
         let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
         for index in 0..self.sight.slabs {
@@ -1221,6 +1325,8 @@ impl Render for Gallery {
                     self.board(cx)
                 } else if self.page == 2 && index == 0 {
                     self.shows(cx)
+                } else if self.page == 8 && index == 0 {
+                    self.input(cx)
                 } else if self.page == 7 && index == 0 {
                     self.forms()
                 } else if self.page == 6 && index == 0 {
@@ -1362,6 +1468,8 @@ fn main() {
                     choice: 1,
                     board: Board::default(),
                     fields: Fields::new(window, cx),
+                    tags: vec!["Jazz".into(), "Soul".into()],
+                    shortcut: Some("cmd-shift-k".into()),
                     desk,
                     focus,
                 }
