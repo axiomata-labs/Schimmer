@@ -2053,7 +2053,7 @@ impl Render for Gallery {
         let rail = Rail::new()
             .side(self.sight.side)
             .pages([
-                page(0, IconName::LayoutDashboard, "Platten"),
+                page(0, IconName::LayoutDashboard, "Platten").tip("Die Platten und das Raster"),
                 page(1, IconName::Frame, "Knöpfe").waiting("2", "2 warten"),
                 page(2, IconName::Eye, "Anzeige"),
                 page(3, IconName::ChartPie, "Werte"),
@@ -2062,13 +2062,13 @@ impl Render for Gallery {
                 page(6, IconName::Info, "Hinweise"),
                 page(7, IconName::BookOpen, "Formulare"),
                 page(8, IconName::Search, "Eingabe"),
-                page(9, IconName::Command, "Befehle"),
-                page(10, IconName::Calendar, "Zeit"),
+                page(9, IconName::Command, "Befehle").tip_keys("Befehle und Werkzeuge", "cmd-k"),
+                page(10, IconName::Calendar, "Zeit").tip("Kalender, Datum und Uhrzeit"),
                 page(11, IconName::Map, "Wege"),
                 page(12, IconName::PanelLeft, "Raum"),
                 page(13, IconName::Palette, "Farbe"),
                 page(14, IconName::BookOpen, "Inhalt"),
-                page(15, IconName::ChartPie, "Diagramme"),
+                page(15, IconName::ChartPie, "Diagramme").tip("Linien, Balken und Anteile"),
             ])
             .apart(page(16, IconName::Settings, "Einstellungen"))
             .chosen(self.page);

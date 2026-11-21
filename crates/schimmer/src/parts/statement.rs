@@ -5,9 +5,12 @@ use gpui_kit::*;
 
 use crate::shell::Palette;
 
-/// The statement's size and its line, px: large enough to be read across the room, close-set as a headline is.
-const SIZE: f32 = 30.;
-const LINE: f32 = 36.;
+/// The statement's size unless an app asks for another, px: large enough to lead the page, not so large it shouts.
+pub const STATEMENT_SIZE: f32 = 24.;
+/// The second sentence's size, as a share of the first's: it stands under it, quieter.
+const LEAD_SHARE: f32 = 0.75;
+/// The line, as a multiple of the size: close-set, as a headline is.
+const LINE_SHARE: f32 = 1.25;
 /// The room under the statement before what follows it, px.
 const ROOM_BELOW: f32 = 8.;
 
@@ -16,6 +19,7 @@ const ROOM_BELOW: f32 = 8.;
 pub struct Statement {
     says: SharedString,
     lead: Option<SharedString>,
+    size: f32,
 }
 
 impl Statement {
@@ -24,7 +28,14 @@ impl Statement {
         Self {
             says: says.into(),
             lead: None,
+            size: STATEMENT_SIZE,
         }
+    }
+
+    /// Its size, px, where an app wants it larger or smaller than [`STATEMENT_SIZE`]; the second sentence follows.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
     }
 
     /// A second sentence in the quiet ink: what the first is measured against, or where it comes from.
@@ -37,10 +48,10 @@ impl Statement {
 impl RenderOnce for Statement {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let line = |text: SharedString, colour: Hsla| {
+        let line = |text: SharedString, colour: Hsla, size: f32| {
             div()
-                .text_size(px(SIZE))
-                .line_height(px(LINE))
+                .text_size(px(size))
+                .line_height(px(size * LINE_SHARE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colour)
                 .child(text)
@@ -49,7 +60,10 @@ impl RenderOnce for Statement {
             .flex()
             .flex_col()
             .pb(px(ROOM_BELOW))
-            .child(line(self.says, palette.ink))
-            .children(self.lead.map(|lead| line(lead, palette.quiet)))
+            .child(line(self.says, palette.ink, self.size))
+            .children(
+                self.lead
+                    .map(|lead| line(lead, palette.quiet, self.size * LEAD_SHARE)),
+            )
     }
 }

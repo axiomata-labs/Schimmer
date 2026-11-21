@@ -145,6 +145,9 @@ pub struct Page {
     pub pick: Go,
     /// What waits on it: a count at the end of its row (the one accent in the rail), and what a screen reader hears.
     pub waiting: Option<(SharedString, SharedString)>,
+    /// What a tooltip says while the pointer rests on it, and the keys that go there too: the app's choice, shown
+    /// however the rail lies — at the side, on top, folded.
+    pub tip: Option<(SharedString, Option<SharedString>)>,
 }
 
 impl Page {
@@ -154,7 +157,24 @@ impl Page {
             label: label.into(),
             pick,
             waiting: None,
+            tip: None,
         }
+    }
+
+    /// A tooltip on it that says `text` ("Alle Stimmen und ihre Sätze"); without one, a page shows none.
+    pub fn tip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tip = Some((text.into(), None));
+        self
+    }
+
+    /// A tooltip that says `text` and shows the `keys` that go there too, as a key binding is written ("cmd-1").
+    pub fn tip_keys(
+        mut self,
+        text: impl Into<SharedString>,
+        keys: impl Into<SharedString>,
+    ) -> Self {
+        self.tip = Some((text.into(), Some(keys.into())));
+        self
     }
 
     /// `count` waits on the page; a screen reader hears `named` ("2 proposals wait") after its name.
@@ -1369,10 +1389,21 @@ fn rail_view(
                 .text_color(palette.accent_ink)
                 .child(count)
         });
+        let tip = page.tip;
         let base = BaseButton::new(id)
             .selected(here)
             .track_focus(&focus)
             .accessibility_label(named)
+            .when_some(tip, |row, (text, keys)| {
+                row.tooltip(move |window, cx| {
+                    let tip = crate::parts::Tip::new(text.clone());
+                    match &keys {
+                        Some(keys) => tip.keys(keys.clone()),
+                        None => tip,
+                    }
+                    .build(window, cx)
+                })
+            })
             .cursor_pointer()
             .text_color(colour)
             .keyed_ring(focused, window, cx)
