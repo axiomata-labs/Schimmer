@@ -88,7 +88,7 @@ const LIGHTS_HEAD: f32 = 28.;
 const FLOAT_EDGE: f32 = 8.;
 const FLOAT_INSET: f32 = MARGIN + 24.;
 /// What a slab keeps free round its content, px.
-const SLAB_PADDING: f32 = 24.;
+pub const SLAB_PADDING: f32 = 24.;
 /// The least a slab asks for where the app says nothing, px.
 const SLAB_MIN: f32 = 320.;
 /// The height of the count of what waits on a page, px.
@@ -284,6 +284,8 @@ pub struct Slab {
     yields: Option<(SharedString, IconName)>,
     /// Where its content is scrolled to, kept by the app.
     scroll: Option<ScrollHandle>,
+    /// Whether a drag on it moves the window.
+    moves: bool,
 }
 
 impl Slab {
@@ -295,6 +297,7 @@ impl Slab {
             grow: 1.,
             yields: None,
             scroll: None,
+            moves: false,
         }
     }
 
@@ -314,6 +317,14 @@ impl Slab {
     /// is to scroll.
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.scroll = Some(handle.clone());
+        self
+    }
+
+    /// A drag on it moves the window, as one on a float or the rail does; a click stays a click. For a slab that
+    /// fills the window alone, with no rail beside it — a stage —, which would leave only the margin to take the
+    /// window by.
+    pub fn moves_window(mut self) -> Self {
+        self.moves = true;
         self
     }
 
@@ -605,16 +616,8 @@ impl RenderOnce for Shell {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
                     row_width += width + if first { 0. } else { GAP };
                     row_slabs.push(
-                        slab_view(
-                            slab.id,
-                            slab.content,
-                            slab.scroll,
-                            Some(width),
-                            lights,
-                            &palette,
-                            &spots,
-                        )
-                        .into_any_element(),
+                        slab_view(slab, Some(width), lights, &palette, &spots, &state)
+                            .into_any_element(),
                     );
                 }
                 None => {
@@ -624,18 +627,11 @@ impl RenderOnce for Shell {
                         .unwrap_or_else(|| (SharedString::default(), IconName::PanelRight));
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
-                        let view = slab_view(
-                            slab.id,
-                            slab.content,
-                            slab.scroll,
-                            None,
-                            false,
-                            &palette,
-                            &spots,
-                        )
-                        .shadow(palette.float_shadow())
-                        .into_any_element();
-                        open_drawer = Some((slab.min, view));
+                        let min = slab.min;
+                        let view = slab_view(slab, None, false, &palette, &spots, &state)
+                            .shadow(palette.float_shadow())
+                            .into_any_element();
+                        open_drawer = Some((min, view));
                     }
                 }
             }
@@ -961,14 +957,20 @@ fn mask(state: &Entity<State>, height: f32, window: &mut Window, cx: &mut App) {
 
 /// A slab with its content, scrolling by itself; `width` in the row, or as wide as it is given (a drawer).
 fn slab_view(
-    id: SharedString,
-    content: AnyElement,
-    scroll: Option<ScrollHandle>,
+    slab: Slab,
     width: Option<f32>,
     lights: bool,
     palette: &Palette,
     spots: &Spots,
+    state: &Entity<State>,
 ) -> Div {
+    let Slab {
+        id,
+        content,
+        scroll,
+        moves,
+        ..
+    } = slab;
     let wrapper = div()
         .h_full()
         .flex_none()
@@ -994,6 +996,11 @@ fn slab_view(
                 .when(lights, |content| content.pt(px(SLAB_PADDING + LIGHTS_HEAD)))
                 .child(content),
         );
+    let surface = if moves {
+        moves_window(surface, state)
+    } else {
+        surface
+    };
     noted(wrapper, spots, SLAB_RADIUS).child(surface)
 }
 
