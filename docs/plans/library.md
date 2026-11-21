@@ -1,6 +1,6 @@
 # Schimmer as a UI library — slabs floating over the desktop
 
-Grilled with the owner on 2026-11-19, after the spike (`docs/slabs-spike.md`, `examples/slabs.rs`) and GEO
+Grilled with the owner on 2026-11-19, after the spike (`docs/slabs-spike.md`) and GEO
 Monitor's draft. Schimmer becomes a real library: one look the family's apps share, every visible part its own.
 
 ## Decided
@@ -83,5 +83,6 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 3. The parts, in groups: keys, choices and tabs → values and input → showing → picture → overlays.
 4. Hauch moves over (its shell first, 2026-11-20; its parts after step 3), then its design review (Q24).
 5. Lirvel moves over, then its design review (Q24).
-6. `glass` and the old frames go.
+6. `glass` and the old frames go. (Done 2026-11-21: no app used it any more; the marker went to `parts`, the theme's
+   dressing to `shell`.)
 7. Charts; the catalog (Q23); the Studio.

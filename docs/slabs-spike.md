@@ -3,7 +3,8 @@
 The owner's wish after GEO Monitor's draft: a window that is nothing but slabs floating over the desktop — a dark
 rail apart from the content, as many slabs as an app needs, a menu as an object of its own that may float above them,
 and the window's width used. Schimmer is to become a real UI library; this spike asks what the platform allows before
-the design is grilled. `crates/schimmer/examples/slabs.rs`:
+the design is grilled. `crates/schimmer/examples/slabs.rs` (removed 2026-11-21 with the old `glass`; in git history up
+to `7cc57b6`):
 
 ```sh
 cargo run -p schimmer --example slabs -- [--light] [--blur] [--slabs N] [--menu] [--no-shadow]

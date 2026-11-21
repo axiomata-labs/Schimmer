@@ -1,5 +1,5 @@
 //! Looking at a window without a screen: a painted desktop to lie behind the glass, and the window drawn into a
-//! picture. An app's sample mode uses both to check its pages one by one (`docs/glass.md` §4, step 6).
+//! picture. An app's sample mode uses both to check its pages one by one (`docs/pitfalls.md` §2).
 //!
 //! A picture needs the feature `shots` (GPUI's `test-support`, which draws a window off-screen); without it
 //! [`shoot`] says so and ends the app.

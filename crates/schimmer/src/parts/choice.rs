@@ -1,5 +1,5 @@
 //! The choice: a few options side by side in a well, one chosen; the ink marks it and glides to the next one like a
-//! drop ([`crate::glass::marker`]), at once where motion is to be spared. For a setting of two to five values — a
+//! drop ([`super::marker`]), at once where motion is to be spared. For a setting of two to five values — a
 //! period, a view. More options, or longer words, want a picker.
 
 use std::rc::Rc;
@@ -8,9 +8,8 @@ use gpui_kit::base::{Button as BaseButton, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::marker::{Spots, Way};
 use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, mix, roving, stepped};
-use crate::glass::marker::{Spots, Way};
-use crate::glass::surface::Surface;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -63,16 +62,6 @@ impl Choice {
     pub fn on_pick(mut self, pick: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.pick = Some(Rc::new(pick));
         self
-    }
-}
-
-/// The ink as a surface, for the marker: flat, without an edge or a shadow.
-pub(super) fn ink_surface(ink: Hsla) -> Surface {
-    Surface {
-        top: ink,
-        bottom: ink,
-        edge: gpui_kit::transparent_black(),
-        shadows: Vec::new(),
     }
 }
 
@@ -175,12 +164,7 @@ impl RenderOnce for Choice {
             .when(disabled, |choice| {
                 choice.inert().cursor_not_allowed().opacity(DISABLED)
             })
-            .child(spots.marker(
-                chosen,
-                Way::Across,
-                ink_surface(palette.chosen),
-                px(OPTION_HEIGHT / 2.),
-            ))
+            .child(spots.marker(chosen, Way::Across, palette.chosen, px(OPTION_HEIGHT / 2.)))
             .children(options)
     }
 }

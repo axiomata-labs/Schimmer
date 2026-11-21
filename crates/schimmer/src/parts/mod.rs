@@ -18,6 +18,7 @@ mod field;
 mod figure;
 mod heading;
 mod key;
+mod marker;
 mod menu;
 mod overlay;
 pub mod page;

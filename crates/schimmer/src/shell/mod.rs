@@ -15,6 +15,7 @@
 //! once ([`bind_keys`]): ⌘0 folds the rail, Esc closes an open drawer — both only inside the shell, and Esc goes on
 //! to the app where no drawer is open.
 
+mod dress;
 pub mod layout;
 mod native;
 mod paint;
@@ -503,10 +504,10 @@ pub fn background(glass: Glass) -> WindowBackgroundAppearance {
 pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, cx: &mut App) {
     match window {
         Some(window) => {
-            crate::glass::dress(appearance, glass, Some(&mut *window), cx);
+            dress::theme(appearance, glass, Some(&mut *window), cx);
             window.set_background_appearance(background(glass));
         }
-        None => crate::glass::dress(appearance, glass, None, cx),
+        None => dress::theme(appearance, glass, None, cx),
     }
     cx.set_global(Look(glass));
     // The library's typeface, unless the app chose its own (Q12).

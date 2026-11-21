@@ -12,25 +12,26 @@ and chokes on `target/`). Remove the worktree with its folder once its branch is
 family's apps are made of, on GPUI through gpui-kit. Used by path (`../Schimmer/crates/schimmer`) by Hauch and
 Lirvel, later by Glut's window and the Studio. One crate:
 
-- `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `glass` (the old
-  whole-window glass look; no app uses it any more, it goes with step 6 of the plan, board card #200 — until then
-  `shell` still dresses through it and `parts` borrow its gliding marker), `lang` (which of an app's two
-  catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass and
-  the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over the
-  desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
+- `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
+  app's two catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
+  and the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over
+  the desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
   masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
-  `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
+  `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
+  draws, `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
   (the parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs,
-  fields, sliders, chips, figures, the table, overlays, the picture — and `parts::page`), `font` (Inter in four fixed weights,
-  the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`).
+  fields, sliders, chips, figures, the table, overlays, the picture — and `parts::page`), `font` (Inter in four fixed
+  weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships
+  `fonts/inter/OFL.txt`).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
-for every app, every visible part drawn by Schimmer itself (`parts`), `glass` gone once its last internal users have
-moved. Since 2026-11-21 Schimmer is the base of every GUI app of the family, and the parts a full GUI framework needs
-are built now, not only when an app asks for them. The spike that showed what the platform allows: [`docs/slabs-spike.md`](docs/slabs-spike.md).
+for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).
+Since 2026-11-21 Schimmer is the base of every GUI app of the family, and the parts a full GUI framework needs are built
+now, not only when an app asks for them. The spike that showed what the platform allows:
+[`docs/slabs-spike.md`](docs/slabs-spike.md).
 
-[`docs/glass.md`](docs/glass.md) says what the glass look is made of, how an app takes it on, and what cost time to
-find out. Measurements and pitfalls go to `docs/`.
+[`docs/pitfalls.md`](docs/pitfalls.md) says what GPUI gives, how a page is looked at without a screen, and what cost
+time to find out. Measurements and pitfalls go to `docs/`.
 
 ## Rules
 
@@ -43,7 +44,7 @@ find out. Measurements and pitfalls go to `docs/`.
 - **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the
   apps' gates too, and say in the commit what they must change.
 - **Orange only where something lives or for the one primary action.** A selection is neutral glass, never orange.
-- **One recipe per surface** (`glass/surface.rs`): no part mixes its own fills, edges or shadows.
+- **One recipe per surface** (`shell/paint.rs`): no part mixes its own fills, edges or shadows.
 - **Every part is whole**: it takes focus, answers Enter and Space, has a name a screen reader can say, is there at
   once under reduced motion (`cx.reduce_motion()`), and **keeps its click** — it calls `cx.stop_propagation()`, so
   nothing under it is clicked too.

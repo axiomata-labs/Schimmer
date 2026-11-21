@@ -15,7 +15,6 @@ use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use schimmer::glass::{Button, Switch, segmented};
 use schimmer::grid::{Cell, Grid, Size};
 use schimmer::parts::{
     Accordion, Avatar, Badge, BadgeTone, BoxNames, Card, Check, Chip, Choice, Column, ContextMenu,
@@ -948,9 +947,8 @@ impl Gallery {
                 .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
                 .child(body)
         };
-        let switch = Switch::new(("switch", index))
-            .checked(self.switch)
-            .named("Ein Schalter")
+        let switch = Toggle::new(("switch", index), "Ein Schalter")
+            .on(self.switch)
             .on_click(cx.listener(|this, on: &bool, _, cx| {
                 this.switch = *on;
                 cx.notify();
@@ -1020,8 +1018,8 @@ impl Gallery {
                     .child(
                         h_flex()
                             .gap(px(8.))
-                            .child(Button::new(("plain", index)).label("Knopf"))
-                            .child(Button::new(("primary", index)).primary().label("Los")),
+                            .child(Key::new(("plain", index), "Knopf"))
+                            .child(Key::new(("primary", index), "Los").primary()),
                     )
                     .into_any_element(),
             ))
@@ -1223,4 +1221,14 @@ fn main() {
         }
         cx.activate(true);
     });
+}
+
+/// A choice of a few `options` with `chosen` chosen, telling `pick` what a click, Enter or Space asks for.
+fn segmented(
+    id: impl Into<ElementId>,
+    options: impl IntoIterator<Item = SharedString>,
+    chosen: usize,
+    pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> Choice {
+    Choice::new(id, options).chosen(chosen).on_pick(pick)
 }

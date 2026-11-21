@@ -10,9 +10,8 @@ use gpui_kit::base::{Tab, Tabs as BaseTabs, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::choice::ink_surface;
+use super::marker::{Spots, Way};
 use super::{CONTROL_HEIGHT, DISABLED, EDGE, LIGHT_UP, focus_of, mix, roving, stepped};
-use crate::glass::marker::{Spots, Way};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -249,7 +248,7 @@ impl RenderOnce for Tabs {
             // Pills are as wide as they are; a line runs under the whole width it is given.
             .when(look == TabsLook::Pills, |tabs| tabs.self_start())
             .when(disabled, |tabs| tabs.opacity(DISABLED))
-            .child(spots.marker(chosen, Way::Across, ink_surface(palette.chosen), radius))
+            .child(spots.marker(chosen, Way::Across, palette.chosen, radius))
             .children(tabs)
     }
 }

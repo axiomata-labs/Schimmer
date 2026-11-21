@@ -1,12 +1,10 @@
-//! The family's themes (Graphit, Papier — [`crate::theme`]) dressed for glass: what gpui-kit's own parts draw with —
-//! buttons, fields, menus, the scrollbar — gets see-through fills, edges that catch light and softer corners, so
-//! they sit on a pane as the kit's own parts do.
+//! The family's themes (Graphit, Papier — [`crate::theme`]) dressed for the slabs: what gpui-kit still draws with
+//! beneath Schimmer's own parts — its text input, tooltips, the scrollbar, the focus ring — gets see-through fills,
+//! edges that catch light and softer corners, so it sits on a slab as Schimmer's parts do.
 
 use crate::theme::{self, Appearance, Glass};
 use gpui_kit::component::Theme;
 use gpui_kit::*;
-
-use super::surface::Pane;
 
 /// The corner of a button and of a field: a small button becomes a pill.
 const RADIUS: Pixels = px(13.);
@@ -15,11 +13,15 @@ const THIN_GLASS: u8 = 55;
 /// The corner of a menu and of a dialog.
 const RADIUS_LARGE: Pixels = px(18.);
 
-/// Shows `appearance` through `glass`, as [`crate::theme::apply`] does, and dresses the theme for glass. The theme
-/// is loaded anew each time, so nothing is thinned twice.
-pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, cx: &mut App) {
+/// Shows `appearance` through `glass`, as [`crate::theme::apply`] does, and dresses the theme for the slabs. The
+/// theme is loaded anew each time, so nothing is thinned twice.
+pub(super) fn theme(
+    appearance: Appearance,
+    glass: Glass,
+    window: Option<&mut Window>,
+    cx: &mut App,
+) {
     theme::apply(appearance, glass, window, cx);
-    cx.set_global(Pane(glass));
     Theme::update(cx, |theme| {
         let dark = theme.is_dark();
         let ink = theme.foreground;

@@ -1,0 +1,59 @@
+# What GPUI gives, how a page is looked at, and what cost time
+
+What was found out while building the family's look on GPUI through `gpui-kit` (pinned in this repository's
+`Cargo.toml`) — first for the whole-window glass of 2026-11-13, then for the slabs (`docs/slabs-spike.md`). The look
+itself and its order of work: [`docs/plans/library.md`](plans/library.md). Everything is Rust; no web view, no CSS.
+
+## 1. What GPUI gives, and what it does not
+
+- **Blur only behind the whole window.** `WindowBackgroundAppearance::Blurred` puts macOS's `NSVisualEffectView`
+  (material "under window background") behind the window; GPUI blurs nothing behind one element. The shell masks
+  that view to the slabs itself (`shell/native.rs`, spike finding 3). macOS also greys and desaturates what shines
+  through; a colourful desktop arrives as a calm grey with a hint of colour.
+- **Depth is drawn, not computed.** A surface is a two-stop gradient of light, a one-pixel edge, an inset line of
+  light and a soft shadow under it.
+- There are linear gradients with two stops, drop and inset box shadows, springs, and a canvas to paint on. There are
+  no radial gradients and no noise; a "pool of light" is an element that is nothing but a very blurred box shadow.
+
+## 2. Looking at a page without a screen
+
+`lirvel look --page … [--light] [--solid | --glass 40]` and `hauch look --page …` show the window with samples and
+read nothing of the owner's; with `--features shots` and `--desk --shot FILE.png` they draw a page into a picture
+without a screen. Every app wants the same three things: a sample mode behind one `sample::on()` switch; its home
+named as a fresh folder of its own before anything reads it (Hauch: `cli::keep_samples_apart`, which sets
+`HAUCH_HOME` and `VOICE_HOME`); and a feature `shots = ["schimmer/shots"]` for `schimmer::look::shoot(window, path,
+cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root. Set the sight before the first frame
+(inside the window's `cx.new`), or a gliding marker is caught on its way in the picture.
+
+## 3. What cost time
+
+- **`Hsla::blend` keeps the alpha of the colour it is called on.** Blending a living colour onto a transparent one
+  gives a transparent one. To go from one translucent colour to another, mix all four channels (`mix` in
+  `parts/mod.rs`).
+- **A window out of sight gets no frames.** macOS stops GPUI's display link for a covered or locked window, so an
+  animation started there stays at its first frame. Never start from invisible (opacity 0) in a way that only a later
+  frame repairs: draw the rest state plainly, and take pictures of a page as it stands.
+- **Real screenshots need an unlocked screen** (`screencapture -l <window id>` fails with "could not create image
+  from window" while it is locked); the headless picture (`Window::render_to_image`, gpui's `test-support`) does not,
+  but shows neither the system's blur nor the three buttons. Check those two on a real capture.
+- **A control must keep its click.** A part built on gpui-base's button does not stop a click from going on, so every
+  part calls `cx.stop_propagation()` in its click — without it a key on Lirvel's stage also clicked her face under it
+  and began a conversation (Lirvel: `a_click_on_a_key_of_her_stage_is_no_click_on_her`). A new part needs that line.
+- **A click reaches every element under the pointer**, not only the topmost: an overlay that closes on a click
+  beside its content must `cx.stop_propagation()` in each of its own keys, or the key closes it too.
+  `on_mouse_down_out` of a menu fires for a click on its own trigger as well — leave that one to the trigger.
+- **`overflow_hidden` does not clip to rounded corners.** Round the image itself (`img(..).rounded(..)`).
+- **An `img` needs both sides given** to keep a picture's shape in a box of one's own choosing; with only maxima it
+  takes the picture's own size. For a JPEG the size is read from its frame header (Lirvel's `photo::jpeg_size`).
+- **`use super::*` in a test module of a file that has `use gpui_kit::*`** pulls gpui-kit's `test` macro over
+  `#[test]` ("recursion limit reached while expanding `#[test]`"). Import by name in tests.
+- **No fade where a page scrolls under a bar.** A gradient of the ground's colour laid over the page tints that area
+  a second time; on real blur it showed as a box. Content simply leaves at the edge.
+- **Text in gpui-kit's own parts follows the theme**: making `muted_foreground` the thinned ink also brightens the
+  placeholders of fields (`shell/dress.rs`). There is no separate colour for them yet.
+- **A scroller scrolls only what is taller than itself.** A wrapper of the window's height round a page left nothing
+  to scroll, and pictures taken in tall windows did not show it. Keep a test that asks the page's `ScrollHandle` for
+  its `max_offset()` (Lirvel: `a_page_longer_than_its_window_scrolls`).
+- **A marker is painted, not laid out**: options note where they stand in `prepaint` (`Spots::note`), the marker
+  paints after that in the same frame, so it never lags a layout that moved. At rest it follows the layout at once;
+  only a change of the chosen option sets it gliding (`parts/marker.rs`).

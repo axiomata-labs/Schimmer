@@ -12,12 +12,12 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::marker::Spots;
 use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
     sheet,
 };
 use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _};
-use crate::glass::marker::Spots;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 

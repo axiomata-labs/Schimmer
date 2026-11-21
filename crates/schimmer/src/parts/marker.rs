@@ -1,4 +1,4 @@
-//! The marker of a chosen option — in the navigation, in a choice — that glides to the next one like a drop: the edge
+//! The marker of a chosen option — in a choice, tabs, a menu — that glides to the next one like a drop: the edge
 //! ahead sets off quickly, the edge behind follows, so it stretches on its way and gathers itself again at rest.
 //!
 //! The options note where they stand while they are laid out ([`Spots::note`]); the marker is painted after that, in
@@ -9,8 +9,6 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
-
-use super::surface::Surface;
 
 /// The spring of the edge ahead: quick, a little past its place and back.
 const LEAD: SpringConfig = SpringConfig::new(420., 32., 1.);
@@ -29,7 +27,7 @@ const MAX_STEP: Duration = Duration::from_millis(34);
 pub enum Way {
     /// Left and right: a choice of a few options side by side.
     Across,
-    /// Up and down: the navigation.
+    /// Up and down: the items of a menu.
     Down,
 }
 
@@ -159,13 +157,13 @@ impl Spots {
         .inset_0()
     }
 
-    /// The marker at option `chosen`, as `surface` with corners of `radius`. It fills the control (which must be
+    /// The marker at option `chosen`, a flat `colour` with corners of `radius`. It fills the control (which must be
     /// `relative`) and comes before the options, so it is painted under them.
     pub fn marker(
         &self,
         chosen: usize,
         way: Way,
-        surface: Surface,
+        colour: Hsla,
         radius: Pixels,
     ) -> impl IntoElement {
         let state = Rc::clone(&self.0);
@@ -202,7 +200,7 @@ impl Spots {
                         point(spot.right(), origin.y + px(far)),
                     ),
                 };
-                surface.paint(drawn, radius, window);
+                window.paint_quad(fill(drawn, colour).corner_radii(radius));
             },
         )
         .absolute()

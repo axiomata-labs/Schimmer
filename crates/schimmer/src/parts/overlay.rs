@@ -12,8 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::DISABLED;
-use super::choice::ink_surface;
-use crate::glass::marker::{Spots, Way};
+use super::marker::{Spots, Way};
 use crate::shell::Palette;
 
 /// How long a sheet takes to come, and to go: it comes at ease and leaves quickly.
@@ -177,7 +176,7 @@ pub(super) fn items(
             .marker(
                 lit.min(items.len().saturating_sub(1)),
                 Way::Down,
-                ink_surface(palette.well),
+                palette.well,
                 px(ITEM_CORNER),
             )
             .into_any_element(),
