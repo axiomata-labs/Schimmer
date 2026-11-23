@@ -56,6 +56,9 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
   box over the window; several as a row or a grid. GIFs and video later.
 - **Q17 Gaps:** belong to the window — a click there does nothing, a drag moves the window. Whether macOS hands such a
   click to the window by itself is still to be tried (spike finding 8); if not, the shell makes it so.
+  Since 2026-11-23 one gap may be a seam instead (owner, for Lohe's list): a slab an app makes `resizable` takes the gap
+  after it (the last slab, the one before it), whose drag and keys set its width; every other gap still moves the
+  window.
 - **Q18 Names:** the unused `shell` goes and its name passes to the new shell; parts in `schimmer::parts`, the grid in
   `schimmer::grid`; `glass` stays until Lirvel has moved.
 - **Q19 Keys and access:** every part is whole as before (focus, Enter and Space, a name for a screen reader, reduced

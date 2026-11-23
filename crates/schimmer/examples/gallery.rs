@@ -2111,7 +2111,11 @@ impl Render for Gallery {
                 },
             );
             let slab = match index {
-                0 => slab.min(420.).grow(3.),
+                // The first slab's width is the owner's: the gap after it is a seam to draw.
+                0 => slab
+                    .min(420.)
+                    .grow(3.)
+                    .resizable("Breite der ersten Platte"),
                 1 => slab
                     .min(320.)
                     .grow(1.)

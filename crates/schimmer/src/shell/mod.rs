@@ -14,6 +14,10 @@
 //! An app opens its window with [`titlebar`] and [`background`], dresses it with [`dress`] and binds the shell's keys
 //! once ([`bind_keys`]): ⌘0 folds the rail, Esc closes an open drawer — both only inside the shell, and Esc goes on
 //! to the app where no drawer is open.
+//!
+//! A slab may be made [`Slab::resizable`]: the gap beside it becomes a seam the owner draws to set its width — and,
+//! being a Tab stop, moves with ← → (⇧ a long step), Home and End, Enter back to sharing the room. Only that gap
+//! stops moving the window.
 
 mod dress;
 pub mod layout;
@@ -21,6 +25,7 @@ mod native;
 mod paint;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -113,6 +118,11 @@ const DRAWER_KEYS_ROOM: f32 = DRAWER_KEY + 2. * DRAWER_KEYS_PADDING + GAP;
 const DRAG_THRESHOLD: f32 = 4.;
 /// How many frames the glass's mask waits for the system's blur before it gives up (a window without one).
 const MASK_TRIES: u32 = 120;
+/// How far a key moves a seam between slabs, and with ⇧, px.
+const SEAM_STEP: f32 = 16.;
+const SEAM_LONG_STEP: f32 = 64.;
+/// The grip a seam between slabs shows where the pointer or the keyboard is on it: its thickness and length, px.
+const SEAM_GRIP: (f32, f32) = (4., 36.);
 
 /// Where the rail lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -275,6 +285,8 @@ pub struct Rail {
 
 /// What is told the rail's new fold: `true` folded.
 type Folded = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+/// Told a slab's width as its owner set it by its seam, or `None` where it went back to sharing the room.
+type Resized = Rc<dyn Fn(Option<f32>, &mut Window, &mut App)>;
 
 impl Rail {
     pub fn new() -> Self {
@@ -400,6 +412,11 @@ pub struct Slab {
     scroll: Option<ScrollHandle>,
     /// Whether a drag on it moves the window.
     moves: bool,
+    /// Where its owner may set its width: the name of its seam for a screen reader.
+    seam: Option<SharedString>,
+    /// Its width as the app kept it, px.
+    width: Option<f32>,
+    resized: Option<Resized>,
 }
 
 impl Slab {
@@ -413,6 +430,9 @@ impl Slab {
             yields: None,
             scroll: None,
             moves: false,
+            seam: None,
+            width: None,
+            resized: None,
         }
     }
 
@@ -452,6 +472,33 @@ impl Slab {
     /// It may leave the row when the window gets narrow: a key named `name` with `icon` then opens it as a drawer.
     pub fn yields(mut self, name: impl Into<SharedString>, icon: IconName) -> Self {
         self.yields = Some((name.into(), icon));
+        self
+    }
+
+    /// Its owner may set its width: the gap toward its neighbour in the row becomes a seam named `name` for a screen
+    /// reader ("Breite der Liste") — the gap after it, or before it where it is the last. The width holds as the
+    /// window changes, as far as the other slabs keep their least, and never goes below its own [`Slab::min`]. The
+    /// shell keeps it from frame to frame; an app that keeps it beyond the window's life listens with
+    /// [`Slab::on_resize`] and gives it back with [`Slab::width`].
+    pub fn resizable(mut self, name: impl Into<SharedString>) -> Self {
+        self.seam = Some(name.into());
+        self
+    }
+
+    /// Its width as the app kept it ([`Slab::on_resize`]), px: taken whenever it differs from what the app gave last,
+    /// so a width restored after the first frame still arrives.
+    pub fn width(mut self, width: Option<f32>) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Called with its width whenever its owner moves its seam, or with `None` where Enter or a double click on the
+    /// seam gave it back to sharing the room.
+    pub fn on_resize(
+        mut self,
+        resized: impl Fn(Option<f32>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.resized = Some(Rc::new(resized));
         self
     }
 }
@@ -508,6 +555,10 @@ struct State {
     resizing: Option<(ResizeEdge, native::Grip)>,
     /// Where the window's three buttons were put last.
     lights_at: Option<(f32, f32)>,
+    /// The widths the owner set by a seam, by the slab's id; a slab without one shares the room.
+    widths: HashMap<SharedString, f32>,
+    /// The width each resizable slab's app gave last ([`Slab::width`]).
+    given: HashMap<SharedString, Option<f32>>,
 }
 
 /// The window's three buttons for a rail on `side`: in the rail's head, or in the first slab's head where the rail
@@ -679,15 +730,30 @@ impl RenderOnce for Shell {
         let side = self.rail.as_ref().map_or(Side::Left, |rail| rail.side);
         let standing = self.rail.is_some() && side == Side::Left;
         let room = f32::from(viewport.width) - 2. * MARGIN;
-        let wants: Vec<Want> = self
-            .slabs
-            .iter()
-            .map(|slab| Want {
-                min: slab.min,
-                grow: slab.grow,
-                yields: slab.yields.is_some(),
-            })
-            .collect();
+        // A width the app gives anew wins over the one kept.
+        state.update(cx, |state, _| {
+            for slab in self.slabs.iter().filter(|slab| slab.seam.is_some()) {
+                if state.given.get(&slab.id) != Some(&slab.width) {
+                    state.given.insert(slab.id.clone(), slab.width);
+                    match slab.width {
+                        Some(width) => state.widths.insert(slab.id.clone(), width),
+                        None => state.widths.remove(&slab.id),
+                    };
+                }
+            }
+        });
+        let wants: Vec<Want> = {
+            let kept = &state.read(cx).widths;
+            self.slabs
+                .iter()
+                .map(|slab| Want {
+                    min: slab.min,
+                    grow: slab.grow,
+                    yields: slab.yields.is_some(),
+                    width: slab.seam.as_ref().and(kept.get(&slab.id).copied()),
+                })
+                .collect()
+        };
         let rail_room = standing.then_some((RAIL_OPEN, RAIL_FOLDED));
         let fold_below = self.rail.as_ref().and_then(|rail| rail.fold_below);
         let wanted = fold_wanted(folded_by_hand, room, fold_below);
@@ -732,18 +798,43 @@ impl RenderOnce for Shell {
             });
         }
 
+        let spare = laid.spare;
+        // What the slabs holding an owner's width take beyond their least: a slab can grow only into the rest.
+        let owners: Vec<f32> = {
+            let kept = &state.read(cx).widths;
+            self.slabs
+                .iter()
+                .zip(&laid.widths)
+                .map(|(slab, width)| match width {
+                    Some(width) if slab.seam.is_some() && kept.contains_key(&slab.id) => {
+                        width - slab.min
+                    }
+                    _ => 0.,
+                })
+                .collect()
+        };
+        let held: f32 = owners.iter().sum();
         let mut row_slabs: Vec<AnyElement> = Vec::new();
+        let mut in_row: Vec<InRow> = Vec::new();
         let mut row_width = 0.;
         let mut drawers: Vec<(SharedString, SharedString, IconName)> = Vec::new();
         let mut open_drawer: Option<(f32, AnyElement)> = None;
         let mut drawer_in_row = false;
-        for (slab, width) in self.slabs.into_iter().zip(laid.widths) {
+        for ((slab, width), own) in self.slabs.into_iter().zip(laid.widths).zip(owners) {
             let first = row_slabs.is_empty();
             let lights = first && side == Side::Bottom && self.rail.is_some();
             match width {
                 Some(width) => {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
                     row_width += width + if first { 0. } else { GAP };
+                    in_row.push(InRow {
+                        id: slab.id.clone(),
+                        name: slab.seam.clone(),
+                        width,
+                        least: slab.min,
+                        most: slab.min + spare - (held - own),
+                        resized: slab.resized.clone(),
+                    });
                     row_slabs.push(
                         slab_view(slab, Some(width), lights, &palette, &spots, &state)
                             .into_any_element(),
@@ -784,6 +875,18 @@ impl RenderOnce for Shell {
         };
         // Only a row wider than its room scrolls: a scroller clips, and would cut the slabs' shadows.
         let scrolls = rail_width + row_width + keys_room > room + 0.5;
+        let seams = Rc::new(seams_of(&in_row));
+        let mut row_children: Vec<AnyElement> = Vec::new();
+        for (index, slab) in row_slabs.into_iter().enumerate() {
+            if index > 0 {
+                row_children.push(match seams.iter().find(|seam| seam.after == index - 1) {
+                    Some(seam) => seam_view(seam, &palette, &state, window, cx),
+                    None => div().flex_none().w(px(GAP)).into_any_element(),
+                });
+            }
+            row_children.push(slab);
+        }
+        let drag_state = state.clone();
         let row = h_flex()
             .id((self.id.clone(), "row"))
             .flex_1()
@@ -791,10 +894,18 @@ impl RenderOnce for Shell {
             .min_h_0()
             .h_full()
             .items_stretch()
-            .gap(px(GAP))
             .when(scrolls, |row| row.overflow_x_scroll())
             .mr(px(keys_room))
-            .children(row_slabs);
+            .children(row_children)
+            .on_drag_move::<SeamDragged>(move |event, window, cx| {
+                let Some(seam) = seams.iter().find(|seam| seam.slab.id == event.drag(cx).0) else {
+                    return;
+                };
+                // Where the pointer stands from the seam's middle: the seam follows it, the slab grows or yields.
+                let moved = f32::from(event.event.position.x - event.bounds.origin.x) - seam.middle;
+                let width = seam.slab.width + seam.toward * moved;
+                set_width(&drag_state, &seam.slab, Some(width), window, cx);
+            });
         let rail = self
             .rail
             .map(|rail| rail_view(rail, folded, &palette, &spots, &state, window, cx));
@@ -936,6 +1047,213 @@ impl RenderOnce for Shell {
                 )
             })
     }
+}
+
+/// A slab as it stands in the row, for the seams beside it.
+#[derive(Clone)]
+struct InRow {
+    id: SharedString,
+    /// The name of its seam, where its owner may set its width.
+    name: Option<SharedString>,
+    width: f32,
+    /// The least and the most it can be given in the row, px.
+    least: f32,
+    most: f32,
+    resized: Option<Resized>,
+}
+
+/// A gap in the row that sets a slab's width.
+#[derive(Clone)]
+struct Seam {
+    /// The gap after the row's slab with this index.
+    after: usize,
+    /// Where the gap's middle stands from the row's start, px.
+    middle: f32,
+    /// Which way the slab grows as the seam moves right: 1 for the slab before it, −1 for the one after it.
+    toward: f32,
+    slab: InRow,
+}
+
+/// What a drag of a seam carries: the id of the slab it sets.
+#[derive(Clone)]
+struct SeamDragged(SharedString);
+
+impl Render for SeamDragged {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
+}
+
+/// The seams of a row: a resizable slab's gap after it, or before it where it is the last and the gap is not taken.
+fn seams_of(row: &[InRow]) -> Vec<Seam> {
+    let mut seams: Vec<Seam> = Vec::new();
+    let mut start = 0.;
+    for (index, slab) in row.iter().enumerate() {
+        let end = start + slab.width;
+        let last = index + 1 == row.len();
+        if slab.name.is_some() && !last {
+            seams.push(Seam {
+                after: index,
+                middle: end + GAP / 2.,
+                toward: 1.,
+                slab: slab.clone(),
+            });
+        } else if slab.name.is_some()
+            && index > 0
+            && seams.iter().all(|seam| seam.after != index - 1)
+        {
+            seams.push(Seam {
+                after: index - 1,
+                middle: start - GAP / 2.,
+                toward: -1.,
+                slab: slab.clone(),
+            });
+        }
+        start = end + GAP;
+    }
+    seams
+}
+
+/// Sets the width the owner gave `slab`, held between its least and its most, and tells the app; `None` gives it back
+/// to sharing the room.
+fn set_width(
+    state: &Entity<State>,
+    slab: &InRow,
+    width: Option<f32>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let width = width.map(|width| width.clamp(slab.least, slab.most.max(slab.least)));
+    let kept = state.read(cx).widths.get(&slab.id).copied();
+    // A kept width wider than the window allows stays where a key or a drag asks for no more than is shown.
+    if kept == width || (kept.is_some() && width == Some(slab.width)) {
+        return;
+    }
+    state.update(cx, |state, cx| {
+        match width {
+            Some(width) => state.widths.insert(slab.id.clone(), width),
+            None => state.widths.remove(&slab.id),
+        };
+        cx.notify();
+    });
+    if let Some(resized) = &slab.resized {
+        resized(width, window, cx);
+    }
+}
+
+/// The width a key asks of a seam's slab, `Some(None)` for sharing the room again, or `None` for a key that does
+/// not move the seam. ← → move the seam a step, Home and End to the left and right end.
+fn seam_keyed(key: &str, long: bool, seam: &Seam) -> Option<Option<f32>> {
+    let step = if long { SEAM_LONG_STEP } else { SEAM_STEP };
+    let slab = &seam.slab;
+    let (left, right) = if seam.toward > 0. {
+        (slab.least, slab.most)
+    } else {
+        (slab.most, slab.least)
+    };
+    Some(Some(match key {
+        "left" => slab.width - seam.toward * step,
+        "right" => slab.width + seam.toward * step,
+        "home" => left,
+        "end" => right,
+        "enter" => return Some(None),
+        _ => return None,
+    }))
+}
+
+/// A seam between two slabs: a gap that shows a grip where the pointer or the keyboard is on it.
+fn seam_view(
+    seam: &Seam,
+    palette: &Palette,
+    state: &Entity<State>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let id = ElementId::Name(SharedString::from(format!("seam:{}", seam.slab.id)));
+    let focus = focus_of(&id, window, cx).tab_stop(true);
+    let focused = focus.is_focused(window);
+    let slab = &seam.slab;
+    let (keys, keyed_state) = (seam.clone(), state.clone());
+    let (twice, twice_state) = (seam.slab.clone(), state.clone());
+    let (more, more_state) = (seam.clone(), state.clone());
+    let (less, less_state) = (seam.clone(), state.clone());
+    div()
+        .id(id)
+        .group("shell-seam")
+        .flex_none()
+        .w(px(GAP))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        // Never fully clear: on macOS a press there would go to the window underneath.
+        .bg(palette.grip_ground())
+        .cursor_col_resize()
+        .role(Role::Splitter)
+        .aria_orientation(Orientation::Vertical)
+        .aria_label(slab.name.clone().unwrap_or_default())
+        .aria_numeric_value(f64::from(slab.width))
+        .aria_min_numeric_value(f64::from(slab.least))
+        .aria_max_numeric_value(f64::from(slab.most.max(slab.least)))
+        .track_focus(&focus)
+        .keyed_ring(focused, window, cx)
+        .child(
+            div()
+                .rounded_full()
+                .bg(palette.quiet)
+                .w(px(SEAM_GRIP.0))
+                .h(px(SEAM_GRIP.1))
+                .invisible()
+                .group_hover("shell-seam", |grip| grip.visible())
+                .when(focused, |grip| grip.visible()),
+        )
+        // A press on the seam is the seam's: it moves no window. Stopping it also stops GPUI's own focusing. It is
+        // still a gap: it closes an open drawer, as every gap does.
+        .on_mouse_down(MouseButton::Left, {
+            let (focus, closing) = (focus.clone(), state.clone());
+            move |_, window, cx| {
+                window.focus(&focus, cx);
+                cx.stop_propagation();
+                closing.update(cx, |state, cx| {
+                    if state.drawer.take().is_some() {
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .on_click(move |event, window, cx| {
+            cx.stop_propagation();
+            if event.click_count() == 2 {
+                set_width(&twice_state, &twice, None, window, cx);
+            }
+        })
+        .on_drag(SeamDragged(slab.id.clone()), |dragged, _, _, cx| {
+            cx.new(|_| dragged.clone())
+        })
+        .on_key_down(move |event, window, cx| {
+            let modifiers = event.keystroke.modifiers;
+            if modifiers.control || modifiers.alt || modifiers.platform {
+                return;
+            }
+            if let Some(width) = seam_keyed(event.keystroke.key.as_str(), modifiers.shift, &keys) {
+                cx.stop_propagation();
+                set_width(&keyed_state, &keys.slab, width, window, cx);
+            }
+        })
+        .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
+            // A screen reader's more is a wider slab, whichever side of it the seam stands.
+            let way = if more.toward > 0. { "right" } else { "left" };
+            if let Some(width) = seam_keyed(way, false, &more) {
+                set_width(&more_state, &more.slab, width, window, cx);
+            }
+        })
+        .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
+            let way = if less.toward > 0. { "left" } else { "right" };
+            if let Some(width) = seam_keyed(way, false, &less) {
+                set_width(&less_state, &less.slab, width, window, cx);
+            }
+        })
+        .into_any_element()
 }
 
 /// The cursor that shows a window can be resized at `edge`.
@@ -1654,4 +1972,50 @@ fn rail_keys(
     } else {
         row.flex_row().w_full()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GAP, InRow, seam_keyed, seams_of};
+
+    fn slab(id: &'static str, width: f32, resizable: bool) -> InRow {
+        InRow {
+            id: id.into(),
+            name: resizable.then(|| "Breite".into()),
+            width,
+            least: 200.,
+            most: 600.,
+            resized: None,
+        }
+    }
+
+    #[test]
+    fn a_resizable_slab_takes_the_gap_after_it_and_the_last_the_gap_before_it() {
+        let list = seams_of(&[slab("list", 300., true), slab("detail", 500., false)]);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].after, list[0].toward), (0, 1.));
+        assert_eq!(list[0].middle, 300. + GAP / 2.);
+        let inspector = seams_of(&[slab("detail", 500., false), slab("inspector", 300., true)]);
+        assert_eq!((inspector[0].after, inspector[0].toward), (0, -1.));
+        assert_eq!(inspector[0].middle, 500. + GAP / 2.);
+        let both = seams_of(&[slab("a", 300., true), slab("b", 300., true)]);
+        assert_eq!(both.len(), 1, "one gap, one seam: the first slab's");
+        assert!(seams_of(&[slab("a", 300., false), slab("b", 300., false)]).is_empty());
+        assert!(seams_of(&[slab("alone", 300., true)]).is_empty());
+    }
+
+    #[test]
+    fn keys_move_the_seam_the_way_they_point_and_enter_shares_the_room_again() {
+        let seams = seams_of(&[slab("detail", 500., false), slab("inspector", 300., true)]);
+        let inspector = &seams[0];
+        assert_eq!(
+            seam_keyed("right", false, inspector),
+            Some(Some(284.)),
+            "the seam right: narrower"
+        );
+        assert_eq!(seam_keyed("left", true, inspector), Some(Some(364.)));
+        assert_eq!(seam_keyed("home", false, inspector), Some(Some(600.)));
+        assert_eq!(seam_keyed("enter", false, inspector), Some(None));
+        assert_eq!(seam_keyed("up", false, inspector), None);
+    }
 }

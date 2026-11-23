@@ -11,6 +11,8 @@ pub struct Want {
     pub grow: f32,
     /// Whether it may leave the row and become a drawer.
     pub yields: bool,
+    /// The width the owner gave it by its seam, px: kept as far as the others keep their least.
+    pub width: Option<f32>,
 }
 
 /// How the room is shared.
@@ -20,6 +22,8 @@ pub struct Arrangement {
     pub folded: bool,
     /// For each slab in order: its width in the row, or `None` where it became a drawer.
     pub widths: Vec<Option<f32>>,
+    /// The room the row has beyond the least of the slabs in it, px: the most a slab can be given over its least.
+    pub spare: f32,
 }
 
 /// The fold the rail starts from in `room`: the owner's own (`folded_by_hand`), or else folded below `fold_below` —
@@ -79,24 +83,43 @@ pub fn arrange(
             in_row[index] = false;
         }
     }
-    // 3. What is left over goes by each slab's share; below the minima the row is wider than the room and scrolls.
+    // 3. A slab the owner gave a width takes it first, as far as the spare room goes; what is left over goes by each
+    // other slab's share — or by every slab's, where each has its owner's width. Below the minima the row is wider
+    // than the room and scrolls.
     let shown: Vec<usize> = (0..slabs.len()).filter(|index| in_row[*index]).collect();
     let spare = (room - needed(&in_row, rail_width)).max(0.);
-    let shares: f32 = shown.iter().map(|index| slabs[*index].grow.max(0.)).sum();
-    let widths = (0..slabs.len())
-        .map(|index| {
-            in_row[index].then(|| {
-                let want = slabs[index];
-                let share = if shares > 0. {
-                    want.grow.max(0.) / shares
-                } else {
-                    1. / shown.len() as f32
-                };
-                want.min + spare * share
-            })
-        })
+    let mut widths: Vec<Option<f32>> = vec![None; slabs.len()];
+    let mut left = spare;
+    for &index in &shown {
+        let want = slabs[index];
+        let extra = want
+            .width
+            .map_or(0., |width| (width - want.min).clamp(0., left));
+        left -= extra;
+        widths[index] = Some(want.min + extra);
+    }
+    let free: Vec<usize> = shown
+        .iter()
+        .copied()
+        .filter(|index| slabs[*index].width.is_none())
         .collect();
-    Arrangement { folded, widths }
+    let takers = if free.is_empty() { &shown } else { &free };
+    let shares: f32 = takers.iter().map(|index| slabs[*index].grow.max(0.)).sum();
+    for &index in takers {
+        let share = if shares > 0. {
+            slabs[index].grow.max(0.) / shares
+        } else {
+            1. / takers.len() as f32
+        };
+        if let Some(width) = &mut widths[index] {
+            *width += left * share;
+        }
+    }
+    Arrangement {
+        folded,
+        widths,
+        spare,
+    }
 }
 
 #[cfg(test)]
@@ -106,7 +129,19 @@ mod tests {
     const RAIL: Option<(f32, f32)> = Some((220., 80.));
 
     fn want(min: f32, grow: f32, yields: bool) -> Want {
-        Want { min, grow, yields }
+        Want {
+            min,
+            grow,
+            yields,
+            width: None,
+        }
+    }
+
+    fn sized(min: f32, width: f32) -> Want {
+        Want {
+            width: Some(width),
+            ..want(min, 1., false)
+        }
     }
 
     #[test]
@@ -197,5 +232,35 @@ mod tests {
         let laid = arrange(612., 12., None, None, &slabs);
         assert!(!laid.folded);
         assert_eq!(laid.widths, vec![Some(300.), Some(300.)]);
+    }
+
+    #[test]
+    fn a_slab_keeps_the_width_its_owner_gave_and_the_others_share_the_rest() {
+        let slabs = [sized(280., 500.), want(420., 3., false)];
+        // 1232 − 220 − 2 gaps − 700 = 288 spare: the list takes 220 of it, the detail the rest.
+        let laid = arrange(1232., 12., RAIL, None, &slabs);
+        assert_eq!(laid.spare, 288.);
+        assert_eq!(laid.widths, vec![Some(500.), Some(420. + 68.)]);
+    }
+
+    #[test]
+    fn an_owner_s_width_yields_to_the_others_least_and_never_goes_below_its_own() {
+        let wide = [sized(280., 2000.), want(420., 1., false)];
+        let laid = arrange(1232., 12., RAIL, None, &wide);
+        assert_eq!(laid.widths, vec![Some(280. + 288.), Some(420.)]);
+        let narrow = [sized(280., 100.), want(420., 1., false)];
+        let laid = arrange(1232., 12., RAIL, None, &narrow);
+        assert_eq!(laid.widths, vec![Some(280.), Some(420. + 288.)]);
+    }
+
+    #[test]
+    fn where_every_slab_has_its_owner_s_width_the_rest_is_still_shared() {
+        let slabs = [sized(300., 300.), sized(300., 300.)];
+        let laid = arrange(812., 12., None, None, &slabs);
+        assert_eq!(
+            laid.widths,
+            vec![Some(400.), Some(400.)],
+            "the row stays full"
+        );
     }
 }
