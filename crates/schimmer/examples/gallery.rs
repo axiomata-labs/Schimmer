@@ -2072,7 +2072,10 @@ impl Render for Gallery {
             ])
             .apart(page(16, IconName::Settings, "Einstellungen"))
             .chosen(self.page);
-        let mut shell = Shell::new("gallery").rail(rail).track_focus(&self.focus);
+        let mut shell = Shell::new("gallery")
+            .rail(rail)
+            .seam_name("Breite der Platten")
+            .track_focus(&self.focus);
         for index in 0..self.sight.slabs {
             let slab = Slab::new(
                 SharedString::from(format!("slab-{index}")),
@@ -2111,11 +2114,7 @@ impl Render for Gallery {
                 },
             );
             let slab = match index {
-                // The first slab's width is the owner's: the gap after it is a seam to draw.
-                0 => slab
-                    .min(420.)
-                    .grow(3.)
-                    .resizable("Breite der ersten Platte"),
+                0 => slab.min(420.).grow(3.),
                 1 => slab
                     .min(320.)
                     .grow(1.)

@@ -789,7 +789,7 @@ pub struct LongList {
 
 impl LongList {
     /// A list named `name` for a screen reader ("Stimmen") of `count` rows, each drawn by `row` when it comes into
-    /// sight — its words, laid out in a row [`ROW_HEIGHT`] high.
+    /// sight — its words, laid out in a row `ROW_HEIGHT` high.
     pub fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
