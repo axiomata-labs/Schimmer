@@ -459,6 +459,7 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         shell::bind_keys(cx);
+        schimmer::undo::init(cx);
         shell::dress(sight.appearance(), sight.glass(), None, cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

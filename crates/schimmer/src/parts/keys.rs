@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use gpui_kit::base::slider::{SliderState, SliderValue};
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, Window, WindowOptions, div, px,
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Styled as _, TestAppContext, Window, WindowOptions, div, px,
 };
 
 use super::{Choice, Column, Dialog, Picker, Slider, Table, Tabs};
@@ -1089,4 +1089,79 @@ fn option_and_the_arrows_move_a_row_of_a_tree(cx: &mut TestAppContext) {
     let moves = log.borrow().len();
     cx.simulate_keystrokes(window, "up down");
     assert_eq!(log.borrow().len(), moves);
+}
+
+/// A window with a text field and a key, to see where ⌘Z goes.
+struct Typed {
+    field: Entity<gpui_kit::component::input::InputState>,
+}
+
+impl Render for Typed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The shell's context, as round an app: the app's ⌘Z is bound there.
+        div()
+            .key_context(crate::shell::CONTEXT)
+            .w(px(300.))
+            .child(super::TextField::new(&self.field))
+            .child(super::Key::new("key", "Taste"))
+    }
+}
+
+#[gpui_kit::test]
+fn command_z_takes_back_the_app_s_step_unless_a_field_with_the_focus_takes_it(
+    cx: &mut TestAppContext,
+) {
+    let value = Rc::new(RefCell::new(1));
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            crate::undo::init(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
+                *kept.borrow_mut() = Some(field.clone());
+                cx.new(|_| Typed { field })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    let (back, again) = (Rc::clone(&value), Rc::clone(&value));
+    cx.update(|cx| {
+        crate::undo::record(
+            crate::undo::Step::new(
+                "Eins",
+                move |_| *back.borrow_mut() = 0,
+                move |_| *again.borrow_mut() = 1,
+            ),
+            cx,
+        );
+    });
+    // The field has the focus and something typed: ⌘Z is the field's, the app's step stays.
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_input(window, "ab");
+    let field = made.borrow().clone().expect("the field");
+    let (back_key, again_key) = if cfg!(target_os = "macos") {
+        ("cmd-z", "cmd-shift-z")
+    } else {
+        ("ctrl-z", "ctrl-y")
+    };
+    cx.simulate_keystrokes(window, back_key);
+    assert_eq!(*value.borrow(), 1, "the field took ⌘Z");
+    assert_eq!(
+        cx.update(|cx| field.read(cx).value()).as_ref(),
+        "",
+        "and took back its typing"
+    );
+    // The key has the focus: ⌘Z takes back the app's step, ⇧⌘Z makes it again.
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, back_key);
+    assert_eq!(*value.borrow(), 0);
+    cx.simulate_keystrokes(window, again_key);
+    assert_eq!(*value.borrow(), 1);
 }

@@ -20,3 +20,4 @@ pub mod parts;
 mod ring;
 pub mod shell;
 pub mod theme;
+pub mod undo;

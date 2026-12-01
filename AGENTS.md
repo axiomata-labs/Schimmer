@@ -25,7 +25,8 @@ shows every part in its states with its code — each sample's body is the code 
   framework: hints, forms, more input, commands and tools, days and times, structure, room, colour, Markdown and
   code, a data grid for many rows, lanes and boards whose items are dragged into order — and `parts::page`), `font`
   (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
-  ships `fonts/inter/OFL.txt`).
+  ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
+  shell's context so a focused field's own history comes first; an app calls `undo::init` once).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).

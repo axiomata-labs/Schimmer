@@ -128,6 +128,8 @@ pub struct Store {
     pub board: Vec<(&'static str, Vec<&'static str>)>,
     /// The tree's files and folders.
     pub files: Vec<Node>,
+    /// The figure the undo sample changes and takes back.
+    pub count: i32,
 }
 
 /// A file or a folder of the tree sample.
@@ -153,6 +155,23 @@ impl Node {
             children: Vec::new(),
         }
     }
+}
+
+/// The undo sample's figure as it stands now: read when clicked, not when drawn, so quick clicks each count.
+pub fn count(catalog: &WeakEntity<Catalog>, cx: &App) -> Option<i32> {
+    catalog
+        .upgrade()
+        .map(|catalog| catalog.read(cx).store.count)
+}
+
+/// Sets the undo sample's figure, and draws the catalog again: what a step and its taking back both do.
+pub fn set_count(catalog: &WeakEntity<Catalog>, count: i32, cx: &mut App) {
+    catalog
+        .update(cx, |catalog, cx| {
+            catalog.store.count = count;
+            cx.notify();
+        })
+        .ok();
 }
 
 /// The node at `path` among `nodes`, taken out.
@@ -238,6 +257,7 @@ impl Store {
                 "todo",
                 vec!["Skript lesen", "Stimme wählen", "Aufnehmen", "Schneiden"],
             )],
+            count: 3,
             files: vec![
                 Node::folder(
                     "Projekte",

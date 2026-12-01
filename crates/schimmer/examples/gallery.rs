@@ -2200,6 +2200,7 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         shell::bind_keys(cx);
+        schimmer::undo::init(cx);
         if font.is_some() && family.is_none() {
             eprintln!("--font needs --family: the name the typeface is known by");
         }

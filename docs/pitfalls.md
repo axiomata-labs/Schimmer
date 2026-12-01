@@ -86,3 +86,7 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **A key goes on to the parents of what has the focus.** A button answers Enter when the key comes up, but its
   key-down still bubbles; a field's typed keys too. A part with a key listener round focusable children — a grid
   round its heads and its cell's field — answers only while it has the focus itself (`parts/datagrid.rs`).
+- **A key binding without a context counts as the deepest.** GPUI ranks bindings by the depth of their context and,
+  at the same depth, the later one first — and one without a context stands with the deepest. The app's ⌘Z bound so
+  would win over a text field's own. It is bound in the shell's context instead — on the way only where the focus
+  is inside the shell, so an app gives the shell its focus (`Shell::track_focus`) (`undo.rs`).

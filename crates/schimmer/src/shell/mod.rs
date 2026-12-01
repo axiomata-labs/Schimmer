@@ -45,7 +45,7 @@ use seam::{InRow, SeamDragged, middle, seam_view, set_widths};
 actions!(schimmer_shell, [FoldRail, CloseDrawer]);
 
 /// The key context the shell's keys are bound in.
-const CONTEXT: &str = "SchimmerShell";
+pub(crate) const CONTEXT: &str = "SchimmerShell";
 
 /// The room round the slabs inside the window: their shadows fall into it, px.
 pub const MARGIN: f32 = 16.;
