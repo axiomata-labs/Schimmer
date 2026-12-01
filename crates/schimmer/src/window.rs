@@ -1,0 +1,214 @@
+//! An app's windows in the floating look: the first one, more of the same kind, and the settings window. Each opens
+//! with the shell's frame — its three buttons where the rail or the first slab has room for them, the system's blur
+//! or nothing behind the slabs, no ground of gpui-kit's under the view —, so a second window looks like the first
+//! without the app repeating what Schimmer knows. A window an app wants once — its settings — is opened with
+//! [`open_once`]: asked again, the one standing comes to the front instead of a twin.
+
+use std::collections::HashMap;
+
+use gpui_kit::*;
+
+use crate::shell::{self, Look, Side};
+use crate::theme::{self, Glass};
+
+/// The settings window's size unless the app asks for another, px: room for a column of settings and their labels.
+const SETTINGS_SIZE: (f32, f32) = (640., 520.);
+/// The least a settings window may shrink to, px: one setting with its label still fits a row.
+const SETTINGS_LEAST: (f32, f32) = (480., 360.);
+/// The least a main window may shrink to unless the app asks for another, px: the rail and one slab still fit.
+const MAIN_LEAST: (f32, f32) = (480., 360.);
+
+/// How a window of the app opens: its size, the least it shrinks to, and where its rail lies — the window's three
+/// buttons go where that leaves room for them.
+#[derive(Clone, Debug)]
+pub struct Opening {
+    size: Size<Pixels>,
+    least: Size<Pixels>,
+    side: Side,
+    title: Option<SharedString>,
+}
+
+impl Opening {
+    /// A main window of `width` × `height` px with its rail on the left.
+    pub fn main(width: f32, height: f32) -> Self {
+        Self {
+            size: size(px(width), px(height)),
+            least: size(px(MAIN_LEAST.0), px(MAIN_LEAST.1)),
+            side: Side::Left,
+            title: None,
+        }
+    }
+
+    /// The settings window: smaller, without a rail — its three buttons sit in the first slab's head, which the shell
+    /// keeps free for them.
+    pub fn settings() -> Self {
+        Self {
+            size: size(px(SETTINGS_SIZE.0), px(SETTINGS_SIZE.1)),
+            least: size(px(SETTINGS_LEAST.0), px(SETTINGS_LEAST.1)),
+            side: Side::Bottom,
+            title: None,
+        }
+    }
+
+    /// Another size, px.
+    pub fn size(mut self, width: f32, height: f32) -> Self {
+        self.size = size(px(width), px(height));
+        self
+    }
+
+    /// The least it shrinks to, px.
+    pub fn least(mut self, width: f32, height: f32) -> Self {
+        self.least = size(px(width), px(height));
+        self
+    }
+
+    /// Where its rail lies: the window's three buttons follow ([`shell::titlebar`]). A window without a rail takes
+    /// [`Side::Bottom`]: they sit in the first slab's head, where the shell keeps room for them.
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// The window's title, which the system shows in its window menu and switcher — the window draws none itself.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// The options GPUI opens the window with, centred on the main display, with the glass the app chose
+    /// ([`shell::dress`]).
+    pub fn options(&self, cx: &App) -> WindowOptions {
+        let glass = cx
+            .try_global::<Look>()
+            .map_or_else(Glass::default, |look| look.0);
+        let mut titlebar = shell::titlebar(self.side);
+        titlebar.title = self.title.clone();
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None, self.size, cx,
+            ))),
+            window_min_size: Some(self.least),
+            titlebar: Some(titlebar),
+            window_background: shell::background(glass),
+            ..Default::default()
+        }
+    }
+}
+
+/// Opens a window as `opening` says, its view built by `build`, and clears gpui-kit's ground under it: the view
+/// paints its own slabs and the desktop shows between them.
+///
+/// # Errors
+/// When the system gives no window — no display, or the platform refused it.
+pub fn open<V: Render>(
+    opening: &Opening,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+    let (window, view) = gpui_kit::open_window(opening.options(cx), cx, build)?;
+    // The window was opened a line above and nothing has closed it since: the update cannot miss it.
+    window.update(cx, |_, window, cx| theme::clear_ground(window, cx))?;
+    Ok((window, view))
+}
+
+/// The windows the app opens only once, by the name it gave them.
+#[derive(Default)]
+struct Once(HashMap<SharedString, AnyWindowHandle>);
+
+impl Global for Once {}
+
+/// Opens the window the app knows as `name` — its settings, say — unless it stands already: then that one comes to
+/// the front and `build` is not called. Closed by the user, it is opened anew the next time.
+///
+/// # Errors
+/// When the system gives no window ([`open`]).
+pub fn open_once<V: Render>(
+    name: impl Into<SharedString>,
+    opening: &Opening,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> gpui_kit::Result<AnyWindowHandle> {
+    let name = name.into();
+    let standing = cx
+        .try_global::<Once>()
+        .and_then(|once| once.0.get(&name).copied());
+    // A handle outlives its window: whether the window still stands is asked of the app's list, not learned by
+    // reaching it — the window handling the event that asks (its own key, ⌘,) is out of reach while it does, and
+    // would be taken for closed.
+    if let Some(window) = standing.filter(|window| cx.windows().contains(window)) {
+        // Out of reach only while it handles the event that asked, and then it is in front already.
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .ok();
+        return Ok(window);
+    }
+    let (window, _) = open(opening, cx, build)?;
+    cx.default_global::<Once>().0.insert(name, window);
+    Ok(window)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext as _, Context, IntoElement, Render, TestAppContext, Window, div};
+
+    use super::{Opening, Side, open_once};
+
+    struct Empty;
+
+    impl Render for Empty {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[test]
+    fn the_settings_window_opens_no_smaller_than_it_may_shrink_to_and_without_a_rail() {
+        let settings = Opening::settings();
+        assert!(settings.least.width <= settings.size.width);
+        assert!(settings.least.height <= settings.size.height);
+        assert_eq!(settings.side, Side::Bottom);
+    }
+
+    #[gpui_kit::test]
+    fn a_window_opened_once_comes_to_the_front_instead_of_a_twin(cx: &mut TestAppContext) {
+        let opening = Opening::settings().title("Einstellungen");
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let open = |cx: &mut TestAppContext| {
+            let built = built.clone();
+            cx.update(|cx| {
+                open_once("settings", &opening, cx, move |_, cx| {
+                    built.set(built.get() + 1);
+                    cx.new(|_| Empty)
+                })
+                .expect("the test platform gives windows")
+            })
+        };
+        let first = open(cx);
+        let again = open(cx);
+        assert_eq!(first, again);
+        assert_eq!(built.get(), 1);
+
+        // Asked from inside itself — its own key, ⌘, while it is in front —, it is out of reach but stands.
+        let built_inside = built.clone();
+        let inside = cx
+            .update(|cx| {
+                first.update(cx, |_, _, cx| {
+                    open_once("settings", &opening, cx, move |_, cx| {
+                        built_inside.set(built_inside.get() + 1);
+                        cx.new(|_| Empty)
+                    })
+                })
+            })
+            .expect("the window stands")
+            .expect("the test platform gives windows");
+        assert_eq!(inside, first);
+        assert_eq!(built.get(), 1, "no twin opened from inside");
+
+        cx.update(|cx| first.update(cx, |_, window, _| window.remove_window()))
+            .expect("the window stands until it is removed");
+        cx.run_until_parked();
+        let anew = open(cx);
+        assert_ne!(first, anew);
+        assert_eq!(built.get(), 2);
+    }
+}

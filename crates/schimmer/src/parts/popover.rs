@@ -27,9 +27,9 @@ const RISE: f32 = 8.;
 type Closed = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// What an overlay keeps from frame to frame.
-struct OverlayState {
+pub(super) struct OverlayState {
     turning: Turning,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// Where the focus was before it opened: it goes back there.
     before: Option<FocusHandle>,
     /// Where what it hangs from stood when last laid out.
@@ -40,7 +40,7 @@ struct OverlayState {
 
 /// The state of the overlay `id`, turned to `open` — the focus into it as it opens, and back as it closes — and how
 /// far it has come.
-fn turned(
+pub(super) fn turned(
     id: &ElementId,
     open: bool,
     into: Option<FocusHandle>,
@@ -318,7 +318,7 @@ impl RenderOnce for Dialog {
                                 .flex_col()
                                 .gap(px(DIALOG_GAP))
                                 .w(px(DIALOG_WIDTH))
-                                .max_w(viewport.width - px(2. * WINDOW_ROOM))
+                                .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
                                 // Taller than the window, it scrolls rather than leaving it.
                                 .max_h(viewport.height - px(2. * MARGIN))
                                 .overflow_y_scroll()

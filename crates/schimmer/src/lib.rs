@@ -12,6 +12,7 @@
 //!   them (`docs/plans/library.md`).
 
 pub mod audio;
+pub mod files;
 pub mod font;
 pub mod grid;
 pub mod lang;
@@ -21,3 +22,4 @@ mod ring;
 pub mod shell;
 pub mod theme;
 pub mod undo;
+pub mod window;

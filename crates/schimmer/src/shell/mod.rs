@@ -795,10 +795,12 @@ impl RenderOnce for Shell {
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
-        // In a folded standing rail the three buttons stand in its middle; with the rail at the foot, in the first
-        // slab; elsewhere in the rail. Set each time the side changes, also while the window is open.
-        if self.rail.is_some() {
-            let lights = if side == Side::Bottom {
+        // In a folded standing rail the three buttons stand in its middle; with the rail at the foot or without a
+        // rail — a settings window, a second window —, in the first slab; elsewhere in the rail. Set each time the
+        // side changes, also while the window is open.
+        let lights_in_slab = self.rail.is_none() || side == Side::Bottom;
+        {
+            let lights = if lights_in_slab {
                 LIGHTS_IN_SLAB
             } else if standing && folded {
                 let width = native::lights_width(window).unwrap_or(LIGHTS_WIDTH);
@@ -823,7 +825,7 @@ impl RenderOnce for Shell {
         let mut drawer_in_row = false;
         for (slab, width) in self.slabs.into_iter().zip(laid.widths) {
             let first = row_slabs.is_empty();
-            let lights = first && side == Side::Bottom && self.rail.is_some();
+            let lights = first && lights_in_slab;
             match width {
                 Some(width) => {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);

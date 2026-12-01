@@ -23,6 +23,7 @@ use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
+use schimmer::window::{self, Opening};
 
 use groups::{Ctx, Group, Store};
 
@@ -461,19 +462,12 @@ fn main() {
         shell::bind_keys(cx);
         schimmer::undo::init(cx);
         shell::dress(sight.appearance(), sight.glass(), None, cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(width), px(height)),
-                cx,
-            ))),
-            window_min_size: Some(size(px(WINDOW_LEAST.0), px(WINDOW_LEAST.1))),
-            titlebar: Some(shell::titlebar(sight.side)),
-            window_background: shell::background(sight.glass()),
-            ..Default::default()
-        };
+        let opening = Opening::main(width, height)
+            .least(WINDOW_LEAST.0, WINDOW_LEAST.1)
+            .side(sight.side)
+            .title("Schimmer-Katalog");
         let desk = shot.is_some();
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
+        let opened = window::open(&opening, cx, |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
@@ -491,7 +485,6 @@ fn main() {
         });
         match opened {
             Ok((window, _)) => {
-                let _ = window.update(cx, |_, window, cx| theme::clear_ground(window, cx));
                 if let Some(path) = shot {
                     schimmer::look::shoot(window, path, cx);
                 }

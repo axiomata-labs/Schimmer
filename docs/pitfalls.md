@@ -90,3 +90,9 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   at the same depth, the later one first — and one without a context stands with the deepest. The app's ⌘Z bound so
   would win over a text field's own. It is bound in the shell's context instead — on the way only where the focus
   is inside the shell, so an app gives the shell its focus (`Shell::track_focus`) (`undo.rs`).
+- **`use super::*` in a test module brings gpui-kit's `test` along.** A module that glob-imports `gpui_kit::*` has
+  its attribute macro `test` in scope; a test module that glob-imports that module and writes `#[test]` gets
+  gpui-kit's, which then recurses until the compiler gives up. Name what the tests use instead (`window.rs`).
+- **The system's file dialogs answer later, and the test platform answers when told.** `prompt_for_paths` and
+  `prompt_for_new_path` give a channel; a test answers with `simulate_path_prompt_response` or
+  `simulate_new_path_selection` and then runs until parked (`files.rs`).

@@ -10,6 +10,7 @@ pub mod shows;
 pub mod space;
 pub mod time;
 pub mod ways;
+pub mod windows;
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -75,6 +76,7 @@ pub fn all() -> Vec<Group> {
         ways::group(),
         space::group(),
         content::group(),
+        windows::group(),
     ]
 }
 
@@ -106,6 +108,8 @@ pub struct Store {
     pub search: Entity<InputState>,
     pub mail: Entity<InputState>,
     pub form_name: Entity<InputState>,
+    /// The name a new project gets in the sheet sample.
+    pub project: Entity<InputState>,
     pub form_mail: Entity<InputState>,
     pub command: Entity<InputState>,
     pub city: Entity<InputState>,
@@ -130,6 +134,9 @@ pub struct Store {
     pub files: Vec<Node>,
     /// The figure the undo sample changes and takes back.
     pub count: i32,
+    /// Whether the sheet sample stands open, and what the file dialogs answered last.
+    pub sheet: bool,
+    pub chosen_paths: Vec<SharedString>,
 }
 
 /// A file or a folder of the tree sample.
@@ -230,6 +237,7 @@ impl Store {
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Stimmen suchen")),
             mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@beispiel")),
             form_name: cx.new(|cx| InputState::new(window, cx).default_value("Ada Lovelace")),
+            project: cx.new(|cx| InputState::new(window, cx).default_value("Die Schneekönigin")),
             form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@beispiel")),
             command: cx.new(|cx| InputState::new(window, cx).placeholder("Befehl suchen")),
             city: cx.new(|cx| InputState::new(window, cx).placeholder("Stadt")),
@@ -258,6 +266,8 @@ impl Store {
                 vec!["Skript lesen", "Stimme wählen", "Aufnehmen", "Schneiden"],
             )],
             count: 3,
+            sheet: false,
+            chosen_paths: Vec::new(),
             files: vec![
                 Node::folder(
                     "Projekte",

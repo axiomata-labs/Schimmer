@@ -8,8 +8,9 @@ use std::rc::Rc;
 
 use gpui_kit::base::slider::{SliderState, SliderValue};
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Styled as _, TestAppContext, Window, WindowOptions, div, px,
+    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, Modifiers,
+    MouseButton, ParentElement as _, Render, Styled as _, TestAppContext, Window, WindowOptions,
+    div, point, px,
 };
 
 use super::{Choice, Column, Dialog, Picker, Slider, Table, Tabs};
@@ -1164,4 +1165,87 @@ fn command_z_takes_back_the_app_s_step_unless_a_field_with_the_focus_takes_it(
     assert_eq!(*value.borrow(), 0);
     cx.simulate_keystrokes(window, again_key);
     assert_eq!(*value.borrow(), 1);
+}
+
+/// A window with a page that counts its presses, and a sheet over it holding a field.
+struct Sheeted {
+    open: bool,
+    field: FocusHandle,
+    presses: Rc<RefCell<usize>>,
+    closes: Rc<RefCell<usize>>,
+}
+
+impl Render for Sheeted {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (presses, close) = (Rc::clone(&self.presses), cx.entity().downgrade());
+        div()
+            .size_full()
+            .on_mouse_down(MouseButton::Left, move |_, _, _| *presses.borrow_mut() += 1)
+            .child(
+                super::Sheet::new("sheet", "Neues Projekt")
+                    .open(self.open)
+                    .content(div().id("field").track_focus(&self.field).child("Name"))
+                    .focus_into(self.field.clone())
+                    .on_close(move |_, cx| {
+                        close
+                            .update(cx, |sheeted, cx| {
+                                *sheeted.closes.borrow_mut() += 1;
+                                sheeted.open = false;
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape(
+    cx: &mut TestAppContext,
+) {
+    let (presses, closes) = (Rc::new(RefCell::new(0)), Rc::new(RefCell::new(0)));
+    let (pressed, closed) = (Rc::clone(&presses), Rc::clone(&closes));
+    let field = Rc::new(RefCell::new(None));
+    let kept_field = Rc::clone(&field);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|cx| {
+                    let handle = cx.focus_handle();
+                    *kept_field.borrow_mut() = Some(handle.clone());
+                    Sheeted {
+                        open: true,
+                        field: handle,
+                        presses: pressed,
+                        closes: closed,
+                    }
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.run_until_parked();
+    let field = field.borrow().clone().expect("the view was built");
+    let focused = cx
+        .update_window(window, |_, window, _| field.is_focused(window))
+        .unwrap();
+    assert!(focused, "the field the owner named has the focus");
+
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    let viewport = visual.update(|window, _| window.viewport_size());
+    // Low on the dimmed page, far under the sheet.
+    visual.simulate_click(point(px(40.), viewport.height - px(40.)), Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(*presses.borrow(), 0, "the page behind is out of reach");
+    assert_eq!(
+        *closes.borrow(),
+        0,
+        "a press beside a sheet does not throw its work away"
+    );
+
+    cx.simulate_keystrokes(window, "escape");
+    cx.run_until_parked();
+    assert_eq!(*closes.borrow(), 1);
 }
