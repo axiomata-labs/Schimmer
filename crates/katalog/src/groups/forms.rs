@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::{
     Combobox, DropTakes, DropZone, Form, FormField, Link, OtpField, PasswordField, SearchField,
-    ShortcutField, Tags, TextField,
+    SettingRow, ShortcutField, Switch, Tags, TextField,
 };
 
 use super::{Ctx, Entry, Group};
@@ -32,6 +32,12 @@ pub fn group() -> Group {
                 title: "Formular",
                 about: "Felder mit Beschriftung, Hilfe und Fehler; die Beschriftung daneben, wo Platz ist.",
                 states: vec![state!("Formular", form)],
+            },
+            Entry {
+                title: "Einstellung",
+                about: "Was sie einstellt, ein Satz dazu, das Steuerelement am Ende; der Rest der Erklärung \
+                        hinter „i“.",
+                states: vec![state!("Zeile", setting_row)],
             },
             Entry {
                 title: "Link",
@@ -197,4 +203,26 @@ fn shortcut(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     )
     .on_change(move |keys, _, cx| set(keys, cx))
     .into_any_element()
+}
+
+fn setting_row(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, on| store.switch = on);
+    div()
+        .w(px(560.))
+        .child(
+            SettingRow::new("Mitschnitt")
+                .detail("Hält fest, was im Gespräch gesagt wird.")
+                .more(
+                    "capture-more",
+                    "Mehr",
+                    "Der Mitschnitt bleibt auf diesem Rechner. Nach 30 Tagen wird er gelöscht, \
+                     es sei denn, du hebst ihn auf.",
+                )
+                .control(
+                    Switch::new("capture", "Mitschnitt")
+                        .on(ctx.store.switch)
+                        .on_click(move |on, _, cx| set(*on, cx)),
+                ),
+        )
+        .into_any_element()
 }
