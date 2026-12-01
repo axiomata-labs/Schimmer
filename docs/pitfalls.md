@@ -96,3 +96,11 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **The system's file dialogs answer later, and the test platform answers when told.** `prompt_for_paths` and
   `prompt_for_new_path` give a channel; a test answers with `simulate_path_prompt_response` or
   `simulate_new_path_selection` and then runs until parked (`files.rs`).
+- **`KeyBinding::new` does not read `secondary`.** Only `KeyBinding::load` does (it parses for the system it runs
+  on); a binding made with `new` and "secondary-0" fails at start. Bind with `load` (`menus.rs`), or choose `cmd`
+  or `ctrl` by `cfg!(target_os = "macos")` (`shell::bind_keys`, `undo.rs`).
+- **What the focus answers can be asked only once a frame has been shown.** `Window::is_action_available` and
+  `available_actions` read the frame shown last; before the window's first, there is none and GPUI panics. The
+  drawn menu bar counts every entry as usable until then and draws again after the first frame (`menus.rs`).
+- **A key clicks as its key comes up.** gpui-base's button answers Enter and Space on key-up; `simulate_keystrokes`
+  sends only key-down. A test that presses a key sends `KeyDownEvent` and `KeyUpEvent` itself (`menus.rs`).

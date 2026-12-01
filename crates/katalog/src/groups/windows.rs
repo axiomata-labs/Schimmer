@@ -1,4 +1,5 @@
-//! An app's windows: a second window, the settings window, a sheet over the page, the system's file dialogs.
+//! An app's windows: a second window, the settings window, the app's menus and their keys, a sheet over the page,
+//! the system's file dialogs.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -7,12 +8,18 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::files::{self, Pick};
-use schimmer::parts::{Key, SettingRow, Sheet, Switch, TextField, Toast, show_toast};
+use schimmer::menus;
+use schimmer::parts::{Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, show_toast};
 use schimmer::shell::{Shell, Side, Slab};
 use schimmer::window::{self, Opening};
 
 use super::{Ctx, Entry, Group};
 use crate::state;
+
+actions!(
+    katalog,
+    [Quit, OpenSettings, NewWindow, ToggleLight, ToggleGlass]
+);
 
 pub fn group() -> Group {
     Group {
@@ -27,6 +34,15 @@ pub fn group() -> Group {
                 states: vec![
                     state!("Zweites Fenster", second_window),
                     state!("Einstellungen", settings),
+                ],
+            },
+            Entry {
+                title: "Menüs",
+                about: "Einmal beschrieben: die Menüleiste des Systems auf dem Mac, diese Leiste auf Linux und \
+                        Windows, die Kürzel in Tooltip und Taste.",
+                states: vec![
+                    state!("Menüleiste", app_menus),
+                    state!("Kürzel", shortcut_hints),
                 ],
             },
             Entry {
@@ -45,35 +61,64 @@ pub fn group() -> Group {
 
 fn second_window(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Key::new("second-window", "Neues Fenster")
-        .on_click(|_, _, cx| {
-            let opening = Opening::main(720., 480.)
-                .side(Side::Bottom)
-                .title("Zweites Fenster");
-            if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second)) {
-                show_toast(
-                    Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
-                    cx,
-                );
-            }
-        })
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(NewWindow), cx))
         .into_any_element()
 }
 
 fn settings(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Key::new("settings-window", "Einstellungen …")
-        .on_click(|_, _, cx| {
-            let opening = Opening::settings().title("Einstellungen");
-            let opened = window::open_once("settings", &opening, cx, |_, cx| {
-                cx.new(|_| Settings { capture: true })
-            });
-            if let Err(err) = opened {
-                show_toast(
-                    Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
-                    cx,
-                );
-            }
-        })
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx))
         .into_any_element()
+}
+
+fn app_menus(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    // On macOS the same menus stand at the top of the screen; `menus::bar` draws none there.
+    menus::drawn("app-menus", "Menüs", window, cx).into_any_element()
+}
+
+fn shortcut_hints(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let keys = menus::keys_of(&NewWindow, cx);
+    let key = Key::new("hinted", "Neues Fenster")
+        .tooltip("Öffnet ein Fenster")
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(NewWindow), cx));
+    let key = match keys.clone() {
+        Some(keys) => key.tooltip_keys(keys),
+        None => key,
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(key)
+        .children(keys.map(Kbd::new))
+        .into_any_element()
+}
+
+/// Opens another window of the catalog.
+pub fn open_second(cx: &mut App) {
+    let opening = Opening::main(720., 480.)
+        .side(Side::Bottom)
+        .title("Zweites Fenster");
+    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second)) {
+        show_toast(
+            Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
+            cx,
+        );
+    }
+}
+
+/// Opens the settings window, or brings it to the front.
+pub fn open_settings(cx: &mut App) {
+    let opening = Opening::settings().title("Einstellungen");
+    let opened = window::open_once("settings", &opening, cx, |_, cx| {
+        cx.new(|_| Settings { capture: true })
+    });
+    if let Err(err) = opened {
+        show_toast(
+            Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
+            cx,
+        );
+    }
 }
 
 fn sheet(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {

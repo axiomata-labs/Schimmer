@@ -52,6 +52,8 @@ pub struct Key {
     label: SharedString,
     icon: Option<IconName>,
     tooltip: Option<SharedString>,
+    /// The keys that do the same, shown in the tooltip.
+    tooltip_keys: Option<SharedString>,
     kind: Kind,
     grave: bool,
     chosen: bool,
@@ -76,6 +78,7 @@ impl Key {
             label: label.into(),
             icon: None,
             tooltip: None,
+            tooltip_keys: None,
             kind: Kind::Plain,
             grave: false,
             chosen: false,
@@ -122,6 +125,7 @@ impl Key {
         Self {
             icon: Some(icon),
             tooltip: Some(name.into()),
+            tooltip_keys: None,
             ..Self::new(id, SharedString::default())
         }
     }
@@ -135,6 +139,14 @@ impl Key {
     /// What it does, shown while the pointer rests on it.
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// The keys that do the same, shown in its tooltip beside what it does — as a binding is written, best read back
+    /// from the app's menus ([`crate::menus::keys_of`]), so the hint never tells other keys than the menu.
+    /// They stand beside [`Self::tooltip`]'s words; without those there is no tooltip to show them in.
+    pub fn tooltip_keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.tooltip_keys = Some(keys.into());
         self
     }
 
@@ -264,7 +276,15 @@ impl RenderOnce for Key {
                 key.accessibility_label(name)
             })
             .when_some(self.tooltip, |key, tooltip| {
-                key.tooltip(move |window, cx| super::Tip::new(tooltip.clone()).build(window, cx))
+                let keys = self.tooltip_keys;
+                key.tooltip(move |window, cx| {
+                    let tip = super::Tip::new(tooltip.clone());
+                    match keys.clone() {
+                        Some(keys) => tip.keys(keys),
+                        None => tip,
+                    }
+                    .build(window, cx)
+                })
             })
             .when_some(self.on_click.filter(|_| usable), |key, on_click| {
                 // A key's click is its own: nothing under it gets it too.

@@ -25,7 +25,9 @@ use schimmer::shell::{
 use schimmer::theme::{self, Appearance, Glass};
 use schimmer::window::{self, Opening};
 
+use groups::windows::{NewWindow, OpenSettings, Quit, ToggleGlass, ToggleLight};
 use groups::{Ctx, Group, Store};
+use schimmer::menus::{self, Entry, Menu};
 
 // The icons the catalog shows beyond the ones gpui-kit embeds by default.
 gpui_kit::assets::icon_assets!(ExtraIcons, [Palette]);
@@ -105,6 +107,43 @@ impl Sight {
     }
 }
 
+/// The catalog's menus: one description for the system's menu bar on macOS, the bar drawn in the window elsewhere,
+/// and the keys its hints show. The ticks follow how the catalog is seen.
+fn catalog_menus(sight: Sight) -> Vec<Menu> {
+    vec![
+        Menu::new("Katalog")
+            .entry(Entry::action("Einstellungen …", OpenSettings).keys("secondary-,"))
+            .entry(Entry::separator())
+            .entry(Entry::services("Dienste"))
+            .entry(Entry::separator())
+            .entry(Entry::action("Katalog beenden", Quit).keys("secondary-q")),
+        Menu::new("Bearbeiten")
+            .entry(Entry::action("Rückgängig", schimmer::undo::Undo).os(OsAction::Undo))
+            .entry(Entry::action("Wiederholen", schimmer::undo::Redo).os(OsAction::Redo)),
+        Menu::new("Darstellung")
+            .entry(
+                Entry::action("Papier", ToggleLight)
+                    .keys("secondary-shift-l")
+                    .checked(sight.light),
+            )
+            .entry(
+                Entry::action("Glas", ToggleGlass)
+                    .keys("secondary-shift-g")
+                    .checked(sight.glass),
+            )
+            .entry(Entry::separator())
+            .entry(Entry::action("Leiste einklappen", shell::FoldRail)),
+        Menu::new("Fenster").entry(Entry::action("Neues Fenster", NewWindow).keys("secondary-n")),
+    ]
+}
+
+/// Sets the catalog's menus as `sight` has them; keys that cannot be read are the catalog's own fault, told once.
+fn set_menus(sight: Sight, cx: &mut App) {
+    if let Err(err) = menus::set(catalog_menus(sight), cx) {
+        eprintln!("the catalog's menus: {err}");
+    }
+}
+
 /// The colours a reader tries on the page "Eigene Farben", per appearance.
 #[derive(Clone, Copy, Default)]
 struct Trying {
@@ -129,6 +168,7 @@ impl Catalog {
         self.sight = sight;
         shell::dress(sight.appearance(), sight.glass(), Some(window), cx);
         shell::colours(self.trying.own, cx);
+        set_menus(sight, cx);
         cx.notify();
     }
 
@@ -410,6 +450,15 @@ impl Render for Catalog {
         } else {
             self.colours_page(cx)
         };
+        // Where the system has no menu bar of the app's own, the menus stand over the page.
+        let content = match menus::bar("menus", "Menüs", window, cx) {
+            Some(bar) => v_flex()
+                .size_full()
+                .child(bar)
+                .child(content)
+                .into_any_element(),
+            None => content,
+        };
         let shell = Shell::new("catalog")
             .rail(rail)
             .track_focus(&self.focus)
@@ -421,6 +470,20 @@ impl Render for Catalog {
         div()
             .relative()
             .size_full()
+            .on_action(cx.listener(|catalog, _: &ToggleLight, window, cx| {
+                let sight = Sight {
+                    light: !catalog.sight.light,
+                    ..catalog.sight
+                };
+                catalog.set_sight(sight, window, cx);
+            }))
+            .on_action(cx.listener(|catalog, _: &ToggleGlass, window, cx| {
+                let sight = Sight {
+                    glass: !catalog.sight.glass,
+                    ..catalog.sight
+                };
+                catalog.set_sight(sight, window, cx);
+            }))
             .when(self.desk, |root| {
                 root.child(schimmer::look::desk(!self.sight.light))
             })
@@ -461,6 +524,10 @@ fn main() {
         theme::install(cx);
         shell::bind_keys(cx);
         schimmer::undo::init(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &OpenSettings, cx| groups::windows::open_settings(cx));
+        cx.on_action(|_: &NewWindow, cx| groups::windows::open_second(cx));
+        set_menus(sight, cx);
         shell::dress(sight.appearance(), sight.glass(), None, cx);
         let opening = Opening::main(width, height)
             .least(WINDOW_LEAST.0, WINDOW_LEAST.1)

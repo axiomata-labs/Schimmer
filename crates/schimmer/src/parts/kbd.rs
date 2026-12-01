@@ -40,8 +40,8 @@ pub struct Kbd {
 
 impl Kbd {
     /// The keys `keys`, written as GPUI writes a key binding: modifiers and the key joined by `-` ("cmd-shift-k",
-    /// "ctrl-enter", "escape"). `cmd` is ⌘ on macOS and Super elsewhere; an app that binds Ctrl on Windows and Linux
-    /// passes the binding of the system it runs on.
+    /// "ctrl-enter", "escape"). `cmd` is ⌘ on macOS and Super elsewhere; `secondary` is ⌘ on macOS and Ctrl elsewhere.
+    /// The keys an app's menus bind are read back with [`crate::menus::keys_of`].
     pub fn new(keys: impl Into<SharedString>) -> Self {
         Self {
             keys: keys.into(),
@@ -87,7 +87,19 @@ pub(crate) fn shown(keys: &str, mac: bool) -> Vec<SharedString> {
         None if keys == "-" => ("", "-"),
         None => keys.rsplit_once('-').unwrap_or(("", keys)),
     };
-    let held: Vec<&str> = mods.split('-').filter(|word| !word.is_empty()).collect();
+    // `secondary` is the system's own: ⌘ on macOS, Ctrl elsewhere.
+    let secondary = if mac { "cmd" } else { "ctrl" };
+    let held: Vec<&str> = mods
+        .split('-')
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            if word.eq_ignore_ascii_case("secondary") {
+                secondary
+            } else {
+                word
+            }
+        })
+        .collect();
     let table = if mac { MAC_MODIFIERS } else { PC_MODIFIERS };
     let mut words: Vec<SharedString> = table
         .iter()
@@ -167,6 +179,12 @@ mod tests {
         assert_eq!(words("cmd-shift-k", true), ["⇧", "⌘", "K"]);
         assert_eq!(words("shift-cmd-k", true), ["⇧", "⌘", "K"]);
         assert_eq!(words("shift-ctrl-k", false), ["Ctrl", "Shift", "K"]);
+    }
+
+    #[test]
+    fn secondary_is_the_command_key_on_macos_and_ctrl_elsewhere() {
+        assert_eq!(words("secondary-shift-z", true), ["⇧", "⌘", "Z"]);
+        assert_eq!(words("secondary-s", false), ["Ctrl", "S"]);
     }
 
     #[test]

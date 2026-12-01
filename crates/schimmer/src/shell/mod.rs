@@ -601,10 +601,17 @@ pub fn colours(own: OwnColours, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// The shell's keys, inside the shell only: ⌘0 folds or opens the rail, Esc closes an open drawer.
+/// The shell's keys, inside the shell only: ⌘0 (Ctrl+0 on Windows and Linux) folds or opens the rail, Esc closes an
+/// open drawer.
 pub fn bind_keys(cx: &mut App) {
+    // `KeyBinding::new` reads no `secondary`: the system's own modifier is chosen here.
+    let fold = if cfg!(target_os = "macos") {
+        "cmd-0"
+    } else {
+        "ctrl-0"
+    };
     cx.bind_keys([
-        KeyBinding::new("cmd-0", FoldRail, Some(CONTEXT)),
+        KeyBinding::new(fold, FoldRail, Some(CONTEXT)),
         KeyBinding::new("escape", CloseDrawer, Some(CONTEXT)),
     ]);
 }

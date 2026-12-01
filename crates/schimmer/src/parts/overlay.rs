@@ -11,8 +11,8 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::DISABLED;
 use super::marker::{Spots, Way};
+use super::{DISABLED, Kbd};
 use crate::shell::Palette;
 
 /// How long a sheet takes to come, and to go: it comes at ease and leaves quickly.
@@ -26,6 +26,8 @@ pub(super) const ITEM_HEIGHT: f32 = 30.;
 pub(super) const ITEM_CORNER: f32 = 10.;
 pub(super) const ITEM_PAD: f32 = 10.;
 pub(super) const ITEM_GAP: f32 = 8.;
+/// The line above an item that begins another kind, px.
+const DIVIDER: f32 = 1.;
 /// The room between what a sheet hangs from and the sheet, and between the sheet and the window's edge, px.
 pub(super) const HANG: f32 = 6.;
 pub(super) const WINDOW_ROOM: f32 = 8.;
@@ -80,10 +82,13 @@ pub fn sheet(palette: &Palette) -> Div {
 /// An item of a menu.
 #[derive(Clone, Debug)]
 pub struct MenuItem {
-    pub(super) label: SharedString,
-    pub(super) icon: Option<IconName>,
-    pub(super) grave: bool,
-    pub(super) disabled: bool,
+    pub(crate) label: SharedString,
+    pub(crate) icon: Option<IconName>,
+    pub(crate) grave: bool,
+    pub(crate) disabled: bool,
+    pub(crate) keys: Option<SharedString>,
+    pub(crate) checked: Option<bool>,
+    pub(crate) divided: bool,
 }
 
 impl MenuItem {
@@ -94,6 +99,9 @@ impl MenuItem {
             icon: None,
             grave: false,
             disabled: false,
+            keys: None,
+            checked: None,
+            divided: false,
         }
     }
 
@@ -112,6 +120,24 @@ impl MenuItem {
     /// Whether it cannot be taken: the light passes it by.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// The keys that do the same, shown at its end ("secondary-s", as a binding is written; [`super::Kbd`]).
+    pub fn keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.keys = Some(keys.into());
+        self
+    }
+
+    /// A mode it turns on and off: a tick while `checked`, and a screen reader hears it as one that can be ticked.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// A line above it: it begins another kind of items.
+    pub fn divided(mut self) -> Self {
+        self.divided = true;
         self
     }
 }
@@ -190,8 +216,19 @@ pub(super) fn items(
         };
         div()
             .id(("item", index))
-            .role(Role::MenuItem)
+            .role(if item.checked.is_some() {
+                Role::MenuItemCheckBox
+            } else {
+                Role::MenuItem
+            })
             .aria_label(item.label.clone())
+            .when_some(item.checked, |row, checked| {
+                row.aria_toggled(if checked {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+            })
             .when(chosen.is_some(), |row| {
                 row.aria_selected(chosen == Some(index))
             })
@@ -207,10 +244,22 @@ pub(super) fn items(
             .text_color(ink)
             .child(spots.note(index))
             .children(item.icon.map(|icon| Icon::new(icon).small()))
+            .when(item.divided, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(ITEM_PAD))
+                        .right(px(ITEM_PAD))
+                        .h(px(DIVIDER))
+                        .bg(palette.slab_edge),
+                )
+            })
             .child(div().flex_1().truncate().child(item.label.clone()))
-            .when(chosen == Some(index), |row| {
+            .when(chosen == Some(index) || item.checked == Some(true), |row| {
                 row.child(Icon::new(IconName::Check).small())
             })
+            .children(item.keys.clone().map(Kbd::new))
             .when(item.disabled, |row| {
                 row.opacity(DISABLED).cursor_not_allowed()
             })

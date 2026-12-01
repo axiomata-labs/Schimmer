@@ -17,6 +17,7 @@ use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::grid::{Cell, Grid, Size};
+use schimmer::menus::{self, Entry, Menu};
 use schimmer::parts::{
     Accordion, Avatar, Badge, BadgeTone, BoxNames, Breadcrumb, Calendar, CalendarNames, Card,
     Check, Chip, Choice, Column, Combobox, Command, CommandPalette, ContextMenu, DateField, Dialog,
@@ -37,6 +38,8 @@ use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
+
+actions!(gallery, [Quit]);
 
 // The icons the gallery shows beyond the ones gpui-kit embeds by default: an app names those it uses.
 gpui_kit::assets::icon_assets!(
@@ -2201,6 +2204,17 @@ fn main() {
         theme::install(cx);
         shell::bind_keys(cx);
         schimmer::undo::init(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        let gallery_menus = vec![
+            Menu::new("Galerie").entry(Entry::action("Galerie beenden", Quit).keys("secondary-q")),
+            Menu::new("Bearbeiten")
+                .entry(Entry::action("Rückgängig", schimmer::undo::Undo).os(OsAction::Undo))
+                .entry(Entry::action("Wiederholen", schimmer::undo::Redo).os(OsAction::Redo)),
+            Menu::new("Darstellung").entry(Entry::action("Leiste einklappen", shell::FoldRail)),
+        ];
+        if let Err(err) = menus::set(gallery_menus, cx) {
+            eprintln!("the gallery's menus: {err}");
+        }
         if font.is_some() && family.is_none() {
             eprintln!("--font needs --family: the name the typeface is known by");
         }
