@@ -90,6 +90,8 @@ impl Opening {
             window_min_size: Some(self.least),
             titlebar: Some(titlebar),
             window_background: shell::background(glass),
+            // Where the app may draw the frame, it does: the slabs float, and the shell draws the window's keys.
+            window_decorations: shell::DRAWN_FRAME.then_some(WindowDecorations::Client),
             ..Default::default()
         }
     }

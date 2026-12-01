@@ -19,12 +19,13 @@ shows every part in its states with its code — each sample's body is the code 
   the desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
   masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
   `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
-  draws, `shell/native.rs` holds what only macOS does), `grid` (twelve columns measured by a slab's own width), `parts`
-  (the parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs,
-  fields, sliders, chips, figures, the table, overlays, the picture; since 2026-11-21 the parts of a full GUI
-  framework: hints, forms, more input, commands and tools, days and times, structure, room, colour, Markdown and
-  code, a data grid for many rows, lanes and boards whose items are dragged into order, a sheet from the window's top —
-  and `parts::page`), `font`
+  draws, `shell/native.rs` holds what only macOS does, `shell/frame.rs` the frame the shell draws on Linux — the
+  window's keys and the margin told to the compositor), `grid` (twelve columns measured by a slab's own width, and
+  `Columns` whose cards fill each column from the top), `parts` (the parts of the floating look, drawn by Schimmer
+  itself — every part of Q13's version 1: keys, choices, tabs, fields, sliders, chips, figures, the table, overlays,
+  the picture; since 2026-11-21 the parts of a full GUI framework: hints, forms, more input, commands and tools, days
+  and times, structure, room, colour, Markdown and code, a data grid for many rows, lanes and boards whose items are
+  dragged into order, a sheet from the window's top — and `parts::page`), `font`
   (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
   ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
   shell's context so a focused field's own history comes first; an app calls `undo::init` once), `window` (an app's
@@ -72,6 +73,8 @@ cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|
 cargo run -p schimmer --example gallery --features shots -- --shot FILE.png [--window WxH]   # without a screen
 cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]     # the catalog
 ```
+
+On Linux — the gate, and a look at an app under Wayland, from a Mac too — through Docker: `tools/linux/README.md`.
 
 Pictures of a part are taken in an app that wears it: `lirvel look --page … --desk --shot FILE.png` and
 `hauch look --page … --desk --shot FILE.png` (each built with `--features shots`) draw a page with samples into a

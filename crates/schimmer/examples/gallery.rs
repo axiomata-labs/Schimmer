@@ -38,6 +38,7 @@ use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
+use schimmer::window::Opening;
 
 actions!(gallery, [Quit]);
 
@@ -2250,18 +2251,12 @@ fn main() {
             }
         }
         dress(sight, None, cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(width), px(height)),
-                cx,
-            ))),
-            titlebar: Some(shell::titlebar(sight.side)),
-            window_background: shell::background(sight.glass()),
-            ..Default::default()
-        };
+        // The look's frame: on Linux the shell draws the window's keys (`schimmer::window`).
+        let opening = Opening::main(width, height)
+            .side(sight.side)
+            .title("Schimmer-Galerie");
         let desk = shot.is_some();
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
+        let opened = schimmer::window::open(&opening, cx, |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
@@ -2301,7 +2296,6 @@ fn main() {
         });
         match opened {
             Ok((window, _)) => {
-                let _ = window.update(cx, |_, window, cx| theme::clear_ground(window, cx));
                 if let Some(path) = shot {
                     schimmer::look::shoot(window, path, cx);
                 }

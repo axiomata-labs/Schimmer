@@ -104,3 +104,17 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   drawn menu bar counts every entry as usable until then and draws again after the first frame (`menus.rs`).
 - **A key clicks as its key comes up.** gpui-base's button answers Enter and Space on key-up; `simulate_keystrokes`
   sends only key-down. A test that presses a key sends `KeyDownEvent` and `KeyUpEvent` itself (`menus.rs`).
+- **On Linux, gpui-kit frames every window whose frame is the app's.** With client-side decorations (asked for by
+  `window::Opening` on Linux, and the only kind GNOME gives), gpui-component's root wraps the window in its own
+  frame: a 20 px band for a shadow and for resizing, told to the compositor as the client inset every frame, and a
+  1 px line inside it whose colour 0.9.0 does not let an app change (0.12 takes it from the theme). The shell and
+  every overlay stand inside it (`shell::room`); a client inset of the shell's own would fight it each frame. The
+  line round the floating slabs is the one difference to macOS left (2026-12-02).
+- **`render_to_image` is not there on Linux.** A picture of a page (`look::shoot`) is taken on macOS; on Linux the
+  compositor takes it (`tools/linux/look.sh`, Weston's screenshooter).
+- **Looking at Linux without a screen: Weston nested in Xvfb.** Vulkan on the CPU (llvmpipe) shows nothing in Xvfb
+  — not GPUI, not `vkcube` —, Weston headless offers no seat and GPUI stops ("does not provide wl_seat"), Weston's
+  Xwayland frames an X11 window itself and shows it empty too. Weston with its X11 backend inside Xvfb shows a
+  Wayland client as it is (`tools/linux/`). X11 itself is not looked at that way.
+- **Tests that press ⌘ press Super on Linux.** A test writes `secondary-…` where a part answers the system's own
+  modifier (`Modifiers::secondary`), and expects the binding of the system it runs on (`parts/keys.rs`).

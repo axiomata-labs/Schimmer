@@ -19,6 +19,7 @@
 //! that keeps its own sharing turns them off ([`Shell::seams`]). Where a gap is a seam, it no longer moves the window.
 
 mod dress;
+mod frame;
 pub mod layout;
 mod native;
 mod paint;
@@ -34,6 +35,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::parts::{DISABLED, HOVER_VEIL, PRESS_VEIL, veiled};
@@ -652,6 +654,10 @@ pub struct Shell {
     /// Whether the gaps between the slabs are seams, and the name a screen reader says for each.
     seams: bool,
     seam_name: SharedString,
+    /// What a screen reader calls the window's keys where the shell draws them (Linux).
+    window_key_names: WindowKeyNames,
+    /// Asked when the window's own close key is pressed where the shell draws it: false keeps the window open.
+    close_request: Option<frame::CloseRequest>,
 }
 
 impl Shell {
@@ -664,6 +670,8 @@ impl Shell {
             floats: Vec::new(),
             seams: true,
             seam_name: "Width of the slabs".into(),
+            window_key_names: WindowKeyNames::default(),
+            close_request: None,
         }
     }
 
@@ -683,6 +691,24 @@ impl Shell {
     /// only as the app asks ([`Slab::min`], [`Slab::grow`]) and every gap moves the window.
     pub fn seams(mut self, seams: bool) -> Self {
         self.seams = seams;
+        self
+    }
+
+    /// What a screen reader calls the window's keys where the shell draws them — on Linux, in the room macOS's buttons
+    /// take elsewhere ([`DRAWN_FRAME`]).
+    pub fn window_key_names(mut self, names: WindowKeyNames) -> Self {
+        self.window_key_names = names;
+        self
+    }
+
+    /// Asked before the window closes by the close key the shell draws (Linux): `false` keeps it open — the same
+    /// question an app asks with `Window::on_window_should_close`, which the system asks for its own close. GPUI keeps
+    /// that one to the system, so the shell is told it too.
+    pub fn on_close_request(
+        mut self,
+        ask: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.close_request = Some(Rc::new(ask));
         self
     }
 
@@ -739,7 +765,8 @@ impl RenderOnce for Shell {
             )
         };
 
-        let viewport = window.viewport_size();
+        // The room inside the frame the window may wear (Linux): the shell's root stands in it.
+        let viewport = frame::room(window).size;
         let rail_given = self.rail.is_some();
         let side = self.rail.as_ref().map_or(Side::Left, |rail| rail.side);
         let standing = self.rail.is_some() && side == Side::Left;
@@ -992,10 +1019,25 @@ impl RenderOnce for Shell {
         let resizing = state.read(cx).resizing.map(|(edge, _)| edge);
         // Windows resizes no window of GPUI's from its inside: no grips there, the margin stays a gap.
         // Nor in full screen, where the window has no size of its own.
-        let grips = if cfg!(target_os = "windows") || window.is_fullscreen() {
-            Vec::new()
-        } else {
-            grips(&state, &palette)
+        // Nor where it fills the screen: the compositor resizes no maximised window.
+        let grips =
+            if cfg!(target_os = "windows") || window.is_fullscreen() || window.is_maximized() {
+                Vec::new()
+            } else {
+                grips(&state, &palette)
+            };
+        let drawn_frame = frame::drawn(window);
+        let window_keys = match state.read(cx).lights_at {
+            // In full screen the window has no frame of its own to close, shrink or fill.
+            Some(at) if drawn_frame && !window.is_fullscreen() => Some(frame::window_keys(
+                at,
+                &self.window_key_names,
+                self.close_request.clone(),
+                &palette,
+                window,
+                cx,
+            )),
+            _ => None,
         };
         let release_state = state.clone();
         let follow = resizing.map(|edge| following(edge, &state));
@@ -1040,7 +1082,7 @@ impl RenderOnce for Shell {
                 }
             })
             // A gap belongs to the window (Q17): a click there closes a drawer, a drag moves the window.
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 let had = gap_state.update(cx, |state, cx| {
                     let had = state.drawer.take().is_some();
                     if had {
@@ -1048,9 +1090,19 @@ impl RenderOnce for Shell {
                     }
                     had
                 });
-                if !had {
+                // Where the shell draws the frame, the gap is its title bar too: a double click maximises.
+                if drawn_frame && event.click_count == 2 && !had {
+                    window.zoom_window();
+                } else if !had {
                     window.start_window_move();
                 }
+            })
+            // …and a right click opens the system's menu of the window.
+            .when(drawn_frame, |root| {
+                root.on_mouse_down(MouseButton::Right, |event, window, cx| {
+                    cx.stop_propagation();
+                    window.show_window_menu(event.position);
+                })
             })
             .child(body)
             .children(grips)
@@ -1060,6 +1112,7 @@ impl RenderOnce for Shell {
             .children(handles)
             .children(open)
             .children(follow)
+            .children(window_keys)
             // Last: every slab has noted where it stands this frame; the blur is masked to them.
             .when(glass, |root| {
                 root.child(
@@ -1165,7 +1218,7 @@ fn held_by_edge(state: &Entity<State>, edge: ResizeEdge, window: &Window, cx: &m
         ResizeEdge::Right | ResizeEdge::TopRight | ResizeEdge::BottomRight => Edge::Last,
         ResizeEdge::Top | ResizeEdge::Bottom => return,
     };
-    let width = f32::from(window.viewport_size().width);
+    let width = f32::from(frame::room(window).size.width);
     state.update(cx, |state, _| {
         state.edge = side;
         state.held_at = Some(width);
@@ -1281,7 +1334,9 @@ fn slab_view(
         .when_some(width, |slab, width| slab.w(px(width)))
         .when(width.is_none(), |slab| slab.size_full())
         // A click on a slab is the slab's: it moves no window and closes no drawer.
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
     let surface = div()
         .size_full()
         .bg(match ground {
@@ -1341,7 +1396,9 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         .text_color(palette.card_ink)
         // A float lying over a grip of the window's edge is the float's: its cursor, not the grip's.
         .cursor_default()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
     let surface = moves_window(surface, state).child(OnCard::new(float.content));
     place.child(noted(div(), spots, PILL_RADIUS).child(surface))
 }
@@ -1407,6 +1464,8 @@ fn drawer_keys(
         .shadow(palette.float_shadow())
         // Between its keys it is the float's: no window moves, no drawer closes.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .children(keys);
     div()
         .absolute()
@@ -1683,7 +1742,9 @@ fn rail_view(
         .p(px(10.))
         .flex()
         .gap(px(4.))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
     // The whole rail moves the window, its empty part and its pages alike.
     let surface = moves_window(surface, state);
     let surface = if lying {
@@ -1786,6 +1847,8 @@ fn rail_keys(
                 .when(key.disabled, |key| {
                     key.opacity(DISABLED)
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
+                        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 })
                 .when(!key.disabled, |key| {
                     key.cursor_pointer()

@@ -368,7 +368,9 @@ impl RenderOnce for CommandPalette {
             move |keystroke, window, cx| answering.key(keystroke, window, cx),
         );
         let shows = open || shown > 0.;
-        let viewport = window.viewport_size();
+        // The window's room inside the frame an app's window may wear (Linux): the overlay covers that, not the frame.
+        let room = crate::shell::room(window);
+        let viewport = room.size;
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
         // In the page's flow it takes no room.
         div().absolute().size_0().children(shows.then(|| {
@@ -453,7 +455,7 @@ impl RenderOnce for CommandPalette {
             let nothing = fit.is_empty();
             let on_scrim = palettes.clone();
             deferred(
-                anchored().position(point(px(0.), px(0.))).child(
+                anchored().position(room.origin).child(
                     div()
                         .id((self.id.clone(), "scrim"))
                         .occlude()

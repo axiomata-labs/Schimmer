@@ -531,10 +531,15 @@ fn suggestions_chips_and_a_shortcut_take_what_is_typed_and_pressed(cx: &mut Test
     assert_eq!(*tags.borrow(), vec!["Jazz".to_string(), "Soul".to_string()]);
     cx.simulate_keystrokes(window, "backspace");
     assert_eq!(*tags.borrow(), vec!["Jazz".to_string()]);
-    // The shortcut field: a letter alone is no shortcut, ⌘K is, ⌫ empties it.
+    // The shortcut field: a letter alone is no shortcut, ⌘K (Ctrl+K elsewhere) is, ⌫ empties it.
     next(cx);
-    cx.simulate_keystrokes(window, "k cmd-k backspace");
-    assert_eq!(*keys.borrow(), vec![Some("cmd-k".to_string()), None]);
+    cx.simulate_keystrokes(window, "k secondary-k backspace");
+    let taken = if cfg!(target_os = "macos") {
+        "cmd-k"
+    } else {
+        "ctrl-k"
+    };
+    assert_eq!(*keys.borrow(), vec![Some(taken.to_string()), None]);
 }
 
 /// A window with a toggle group and a command palette, keeping what they report.
@@ -936,7 +941,8 @@ fn a_data_grid_chooses_runs_writes_a_cell_and_sizes_moves_and_sorts_its_columns(
     assert_eq!(last(&log), "sort name Rising");
     cx.simulate_keystrokes(window, "alt-right");
     assert_eq!(last(&log), "layout name 176, language 160");
-    cx.simulate_keystrokes(window, "alt-cmd-right");
+    // ⌥⌘ on macOS, Alt+Ctrl elsewhere: the system's own second modifier.
+    cx.simulate_keystrokes(window, "alt-secondary-right");
     assert_eq!(last(&log), "layout language 160, name 176");
 }
 

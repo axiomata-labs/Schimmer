@@ -275,7 +275,9 @@ impl RenderOnce for Dialog {
         let palette = Palette::of(cx);
         let (state, shown) = turned(&self.id, self.open, None, window, cx);
         let focus = state.read(cx).focus.clone();
-        let viewport = window.viewport_size();
+        // The window's room inside the frame an app's window may wear (Linux): the overlay covers that, not the frame.
+        let room = crate::shell::room(window);
+        let viewport = room.size;
         let open = self.open;
         let shows = open || shown > 0.;
         let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
@@ -284,7 +286,7 @@ impl RenderOnce for Dialog {
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div().absolute().size_0().children(shows.then(|| {
             deferred(
-                anchored().position(point(px(0.), px(0.))).child(
+                anchored().position(room.origin).child(
                     div()
                         .id((self.id.clone(), "scrim"))
                         .occlude()

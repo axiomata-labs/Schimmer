@@ -204,7 +204,9 @@ fn room(
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let palette = Palette::of(cx);
-    let viewport = window.viewport_size();
+    // The window's room inside the frame an app's window may wear (Linux).
+    let window_room = crate::shell::room(window);
+    let viewport = window_room.size;
     let room_size = size(
         viewport.width - px(2. * MARGIN),
         viewport.height - px(2. * MARGIN),
@@ -304,95 +306,98 @@ fn room(
     let dark_state = state.clone();
     deferred(
         // It fills the window inside its margin: over the margin it would draw the window's frame onto the desktop.
-        anchored().position(point(px(MARGIN), px(MARGIN))).child(
-            div()
-                .id((id.clone(), "room"))
-                .role(Role::Dialog)
-                .aria_label(picture.name.clone())
-                .occlude()
-                .relative()
-                .w(room_size.width)
-                .h(room_size.height)
-                .rounded(px(SLAB_RADIUS))
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(SET_GAP))
-                .bg(palette.rail_bottom.opacity(ROOM))
-                .opacity(shown)
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    if dark_state.read(cx).turning.open {
-                        open_box(&dark_state, None, window, cx);
-                    }
-                })
-                .on_key_down(move |event, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    if !keys_state.read(cx).turning.open || event.keystroke.modifiers.modified() {
-                        return;
-                    }
-                    let at = keys_state.read(cx).at;
-                    let to = match key {
-                        "escape" => {
-                            cx.stop_propagation();
-                            open_box(&keys_state, None, window, cx);
+        anchored()
+            .position(window_room.origin + point(px(MARGIN), px(MARGIN)))
+            .child(
+                div()
+                    .id((id.clone(), "room"))
+                    .role(Role::Dialog)
+                    .aria_label(picture.name.clone())
+                    .occlude()
+                    .relative()
+                    .w(room_size.width)
+                    .h(room_size.height)
+                    .rounded(px(SLAB_RADIUS))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(SET_GAP))
+                    .bg(palette.rail_bottom.opacity(ROOM))
+                    .opacity(shown)
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        if dark_state.read(cx).turning.open {
+                            open_box(&dark_state, None, window, cx);
+                        }
+                    })
+                    .on_key_down(move |event, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        if !keys_state.read(cx).turning.open || event.keystroke.modifiers.modified()
+                        {
                             return;
                         }
-                        "left" => at.checked_sub(1),
-                        "right" => (at + 1 < count).then_some(at + 1),
-                        _ => return,
-                    };
-                    cx.stop_propagation();
-                    if let Some(to) = to {
-                        keys_state.update(cx, |state, cx| {
-                            state.at = to;
-                            cx.notify();
-                        });
-                    }
-                })
-                .child(
-                    div()
-                        .w(frame.width)
-                        .h(frame.height)
-                        // A press on the picture is the picture's: the room around it closes.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(framed(&picture, Fit::Contain, frame_ratio, 0., &palette)),
-                )
-                .children(picture.caption.clone().map(|caption| {
-                    div()
-                        .text_sm()
-                        .text_color(palette.rail_quiet)
-                        // A press on the caption is not a press on the dark.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(caption)
-                }))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(BOX_EDGE))
-                        .right(px(BOX_EDGE))
-                        .child(close_key),
-                )
-                .when(count > 1, |room| {
-                    room.child(
+                        let at = keys_state.read(cx).at;
+                        let to = match key {
+                            "escape" => {
+                                cx.stop_propagation();
+                                open_box(&keys_state, None, window, cx);
+                                return;
+                            }
+                            "left" => at.checked_sub(1),
+                            "right" => (at + 1 < count).then_some(at + 1),
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        if let Some(to) = to {
+                            keys_state.update(cx, |state, cx| {
+                                state.at = to;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(
                         div()
-                            .absolute()
-                            .left(px(BOX_EDGE))
-                            .top(room_size.height / 2. - px(BOX_KEY / 2.))
-                            .child(back_key),
+                            .w(frame.width)
+                            .h(frame.height)
+                            // A press on the picture is the picture's: the room around it closes.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(framed(&picture, Fit::Contain, frame_ratio, 0., &palette)),
                     )
+                    .children(picture.caption.clone().map(|caption| {
+                        div()
+                            .text_sm()
+                            .text_color(palette.rail_quiet)
+                            // A press on the caption is not a press on the dark.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(caption)
+                    }))
                     .child(
                         div()
                             .absolute()
+                            .top(px(BOX_EDGE))
                             .right(px(BOX_EDGE))
-                            .top(room_size.height / 2. - px(BOX_KEY / 2.))
-                            .child(on_key),
+                            .child(close_key),
                     )
-                })
-                // The Tab key goes round its keys: the page behind is out of reach while it stands.
-                .focus_trap((id.clone(), "trap"), &focus),
-        ),
+                    .when(count > 1, |room| {
+                        room.child(
+                            div()
+                                .absolute()
+                                .left(px(BOX_EDGE))
+                                .top(room_size.height / 2. - px(BOX_KEY / 2.))
+                                .child(back_key),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .right(px(BOX_EDGE))
+                                .top(room_size.height / 2. - px(BOX_KEY / 2.))
+                                .child(on_key),
+                        )
+                    })
+                    // The Tab key goes round its keys: the page behind is out of reach while it stands.
+                    .focus_trap((id.clone(), "trap"), &focus),
+            ),
     )
     .with_priority(2)
 }
