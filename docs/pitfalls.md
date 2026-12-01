@@ -83,3 +83,6 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **`self_start()` keeps a part from stretching across a column, and lifts it to the top of a row.** A part that is
   as wide as itself wraps itself instead (`parts::own_width`): the wrapper stretches, the part does not, and in a row
   it stays centred with its neighbours.
+- **A key goes on to the parents of what has the focus.** A button answers Enter when the key comes up, but its
+  key-down still bubbles; a field's typed keys too. A part with a key listener round focusable children — a grid
+  round its heads and its cell's field — answers only while it has the focus itself (`parts/datagrid.rs`).

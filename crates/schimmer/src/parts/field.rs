@@ -32,7 +32,7 @@ const STEP_KEY: f32 = CONTROL_HEIGHT - 2. * INSET;
 /// The words of the field `state` in the palette's ink. gpui-kit's input paints them in its theme's colours and sets
 /// those again whenever it is drawn; this paints them over between drawing and painting, so it stands before the
 /// input among its siblings.
-fn inked<M: InputModeKind + 'static>(
+pub(super) fn inked<M: InputModeKind + 'static>(
     state: &Entity<InputBaseState<M>>,
     palette: Palette,
 ) -> impl IntoElement {

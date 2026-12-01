@@ -1,11 +1,15 @@
-//! What shows: chips, badges, figures, rows, headings, notices, placeholders and a table.
+//! What shows: chips, badges, figures, rows, headings, notices, placeholders, a table and a data grid.
+
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    Avatar, Badge, BadgeTone, Chip, Column, Divider, EmptyState, Facts, Figure, Kbd, Key, Notice,
-    NoticeTone, Progress, Row, SectionHeading, Skeleton, Spinner, Table, Trend,
+    Avatar, Badge, BadgeTone, Chip, Column, DataGrid, Divider, EmptyState, Facts, Figure,
+    GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress, Row, SectionHeading, Skeleton,
+    Spinner, Table, Trend,
 };
 
 use super::{Ctx, Entry, Group};
@@ -82,6 +86,12 @@ pub fn group() -> Group {
                 title: "Tabelle",
                 about: "Spalten, sortierbar; eine Zeile gewählt wie in einer Liste.",
                 states: vec![state!("Tabelle", table)],
+            },
+            Entry {
+                title: "Datengitter",
+                about: "Hunderttausend Zeilen, nur die sichtbaren gebaut. Spalten ziehen, umstellen, sortieren; \
+                        Zeilen mit ⌘ und ⇧ wählen; einen Namen mit Enter oder Doppelklick ändern.",
+                states: vec![state!("100 000 Zeilen", grid)],
             },
         ],
     }
@@ -271,4 +281,108 @@ fn table(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         ]);
     }
     div().w(px(420.)).child(table).into_any_element()
+}
+
+fn grid(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let sort = ctx.set(|store, (key, order)| sort_voices(store, key, order));
+    let select = ctx.set(|store, rows| store.voices_chosen = Rc::new(rows));
+    let rename = ctx.set(|store, (voice, name)| {
+        store.voice_names.insert(voice, name);
+    });
+    let keep_layout = ctx.set(|store, layout| store.voices_layout = Some(layout));
+    // The rows stand in the order sorted; each row's voice is found by its place.
+    let (voices, names) = (Rc::clone(&ctx.store.voices), ctx.store.voice_names.clone());
+    let voice_at = Rc::clone(&voices);
+    let mut grid = DataGrid::new(
+        "voices-grid",
+        "Stimmen",
+        [
+            GridColumn::new("name", "Name")
+                .width(200.)
+                .sortable()
+                .editable(),
+            GridColumn::new("language", "Sprache")
+                .width(140.)
+                .sortable(),
+            GridColumn::new("length", "Länge")
+                .width(100.)
+                .end()
+                .sortable(),
+            GridColumn::new("takes", "Aufnahmen").width(120.).end(),
+            GridColumn::new("place", "Ort").width(220.),
+        ],
+        voices.len(),
+        move |row, key| voice_cell(voices[row], key, &names),
+    )
+    .frozen(1)
+    .height(320.)
+    .order_names("aufsteigend", "absteigend")
+    .selected(&ctx.store.voices_chosen)
+    .on_sort(move |key, order, _, cx| sort((key.clone(), order), cx))
+    .on_select(move |rows, _, cx| select(rows, cx))
+    .on_edit(move |row, _, name, _, cx| rename((voice_at[row], name), cx))
+    .on_layout(move |layout, _, cx| keep_layout(layout, cx));
+    if let Some((key, order)) = &ctx.store.voices_sorted {
+        grid = grid.sorted(key.clone(), *order);
+    }
+    if let Some(layout) = &ctx.store.voices_layout {
+        grid = grid.layout(layout.clone());
+    }
+    div().w(px(560.)).child(grid).into_any_element()
+}
+
+/// How many voices the data grid holds.
+pub const VOICES: u32 = 100_000;
+/// The languages and places the grid's voices are made up from.
+const LANGUAGES: [&str; 4] = ["Deutsch", "Englisch", "Französisch", "Spanisch"];
+const PLACES: [&str; 5] = ["Hamburg", "Berlin", "Wien", "Zürich", "Köln"];
+/// What the made-up figures are spread by: primes, so neighbouring voices differ.
+const LENGTH_SPREAD: u32 = 7919;
+const LENGTH_MOST: u32 = 600;
+const TAKES_SPREAD: u32 = 31;
+const TAKES_MOST: u32 = 97;
+
+/// The made-up voice `voice`'s words in the column `key`.
+fn voice_cell(voice: u32, key: &SharedString, names: &HashMap<u32, SharedString>) -> SharedString {
+    match key.as_ref() {
+        "name" => voice_name(voice, names),
+        "language" => LANGUAGES[voice as usize % LANGUAGES.len()].into(),
+        "length" => format!("{} s", voice_length(voice)).into(),
+        "takes" => (voice * TAKES_SPREAD % TAKES_MOST).to_string().into(),
+        _ => PLACES[voice as usize % PLACES.len()].into(),
+    }
+}
+
+/// The voice's name: as written in the grid, or as made up.
+fn voice_name(voice: u32, names: &HashMap<u32, SharedString>) -> SharedString {
+    names
+        .get(&voice)
+        .cloned()
+        .unwrap_or_else(|| format!("Stimme {voice:06}").into())
+}
+
+fn voice_length(voice: u32) -> u32 {
+    voice.wrapping_mul(LENGTH_SPREAD) % LENGTH_MOST
+}
+
+/// Sorts the grid's voices by the column `key`, as `order` asks.
+fn sort_voices(store: &mut super::Store, key: SharedString, order: Order) {
+    let mut voices: Vec<u32> = store.voices.to_vec();
+    match key.as_ref() {
+        "language" => {
+            voices.sort_by_key(|voice| (LANGUAGES[*voice as usize % LANGUAGES.len()], *voice))
+        }
+        "length" => voices.sort_by_key(|voice| (voice_length(*voice), *voice)),
+        _ => {
+            let names = &store.voice_names;
+            voices.sort_by_cached_key(|voice| (voice_name(*voice, names), *voice));
+        }
+    }
+    if order == Order::Falling {
+        voices.reverse();
+    }
+    store.voices = Rc::new(voices);
+    store.voices_sorted = Some((key, order));
+    // The rows chosen were places among the rows: sorted anew, they would choose others.
+    store.voices_chosen = Rc::default();
 }

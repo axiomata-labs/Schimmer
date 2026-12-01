@@ -11,12 +11,15 @@ pub mod space;
 pub mod time;
 pub mod ways;
 
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
-use schimmer::parts::NaiveDate;
+use schimmer::parts::{ColumnLayout, NaiveDate, Order};
 
 use crate::Catalog;
 
@@ -113,6 +116,13 @@ pub struct Store {
     pub tags: Vec<SharedString>,
     pub shortcut: Option<SharedString>,
     pub dock: Vec<(Vec<&'static str>, usize)>,
+    /// The data grid's rows: each a voice's number, in the order shown; how they are sorted, which are chosen, the
+    /// names written in, and the columns as the owner left them.
+    pub voices: Rc<Vec<u32>>,
+    pub voices_sorted: Option<(SharedString, Order)>,
+    pub voices_chosen: Rc<BTreeSet<usize>>,
+    pub voice_names: HashMap<u32, SharedString>,
+    pub voices_layout: Option<Vec<ColumnLayout>>,
 }
 
 impl Store {
@@ -171,6 +181,11 @@ impl Store {
                 (vec!["Inspektor"], 0),
                 (vec!["Verlauf"], 0),
             ],
+            voices: Rc::new((0..crate::groups::shows::VOICES).collect()),
+            voices_sorted: None,
+            voices_chosen: Rc::default(),
+            voice_names: HashMap::new(),
+            voices_layout: None,
         }
     }
 }

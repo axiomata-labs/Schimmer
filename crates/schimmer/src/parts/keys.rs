@@ -830,3 +830,111 @@ fn the_colour_field_the_hue_and_a_swatch_answer_their_keys(cx: &mut TestAppConte
     cx.simulate_keystrokes(window, "enter");
     assert_eq!(told.borrow().last().map(String::as_str), Some("#FF0000"));
 }
+
+/// A window with a data grid, keeping what it reports.
+struct Grid {
+    chosen: Rc<std::collections::BTreeSet<usize>>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Grid {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        let (sorts, edits, lays) = (
+            Rc::clone(&self.log),
+            Rc::clone(&self.log),
+            Rc::clone(&self.log),
+        );
+        let selects = Rc::clone(&self.log);
+        div().w(px(600.)).child(
+            super::DataGrid::new(
+                "grid",
+                "Stimmen",
+                [
+                    super::GridColumn::new("name", "Name").sortable().editable(),
+                    super::GridColumn::new("language", "Sprache"),
+                ],
+                1000,
+                |row, key| format!("{key} {row}").into(),
+            )
+            .selected(&self.chosen)
+            .on_select(move |rows, _, cx| {
+                selects.borrow_mut().push(format!("select {rows:?}"));
+                this.update(cx, |grid, cx| {
+                    grid.chosen = Rc::new(rows);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .on_sort(move |key, order, _, _| {
+                sorts.borrow_mut().push(format!("sort {key} {order:?}"))
+            })
+            .on_edit(move |row, key, words, _, _| {
+                edits.borrow_mut().push(format!("edit {row} {key} {words}"))
+            })
+            .on_layout(move |layout, _, _| {
+                let columns: Vec<String> = layout
+                    .iter()
+                    .map(|column| format!("{} {}", column.key, column.width))
+                    .collect();
+                lays.borrow_mut()
+                    .push(format!("layout {}", columns.join(", ")));
+            }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_data_grid_chooses_runs_writes_a_cell_and_sizes_moves_and_sorts_its_columns(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Grid {
+                    chosen: Rc::default(),
+                    log: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    let next = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| window.focus_next(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    let last = |log: &Rc<RefCell<Vec<String>>>| log.borrow().last().cloned().unwrap_or_default();
+    // The grid is one stop: ↓ puts the cursor on the first row and chooses it, ⇧↓ grows the run, Space lets one go.
+    next(cx);
+    cx.simulate_keystrokes(window, "down");
+    assert_eq!(last(&log), "select {0}");
+    cx.simulate_keystrokes(window, "shift-down shift-down");
+    assert_eq!(last(&log), "select {0, 1, 2}");
+    cx.simulate_keystrokes(window, "space");
+    assert_eq!(last(&log), "select {0, 1}");
+    // Enter opens the cursor's cell — the name column is first — and Enter again keeps what is written there.
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    cx.simulate_input(window, "!");
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(last(&log), "edit 2 name name 2!");
+    // Esc leaves a cell as it was.
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    cx.simulate_input(window, "?");
+    cx.simulate_keystrokes(window, "escape");
+    assert_eq!(last(&log), "edit 2 name name 2!", "nothing new was kept");
+    // The first head: Enter sorts by it, ⌥→ makes it wider, ⌥⌘→ moves it after the next.
+    next(cx);
+    press(cx, window, "enter");
+    assert_eq!(last(&log), "sort name Rising");
+    cx.simulate_keystrokes(window, "alt-right");
+    assert_eq!(last(&log), "layout name 176, language 160");
+    cx.simulate_keystrokes(window, "alt-cmd-right");
+    assert_eq!(last(&log), "layout language 160, name 176");
+}
