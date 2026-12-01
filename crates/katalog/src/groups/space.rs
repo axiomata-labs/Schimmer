@@ -9,6 +9,8 @@ use schimmer::parts::{
     SortBoard, SortItem, SortLane, SortMove,
 };
 
+use schimmer::grid::Columns;
+use schimmer::parts::Card;
 use schimmer::shell::Palette;
 
 use super::{Ctx, Entry, Group};
@@ -25,6 +27,12 @@ pub fn group() -> Group {
                 title: "Scrollbereich",
                 about: "Rollt mit Schimmers eigener Leiste; ein Halt für die Tab-Taste, ↑ ↓ rollen.",
                 states: vec![state!("Bereich", scroll_area)],
+            },
+            Entry {
+                title: "Spalten, die nachrutschen",
+                about: "Karten füllen jede Spalte von oben: neben einer kurzen Karte bleibt kein Loch. So viele \
+                        Spalten, wie in die eigene Breite passen.",
+                states: vec![state!("Spalten", columns)],
             },
             Entry {
                 title: "Dock",
@@ -173,4 +181,23 @@ fn item(name: &'static str, palette: &Palette) -> SortItem {
         .bg(palette.well)
         .child(name);
     SortItem::new(name, name, well)
+}
+
+fn columns(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let card = |title: &'static str, lines: usize| {
+        Card::new().title(title).child(
+            v_flex()
+                .gap(px(6.))
+                .children((1..=lines).map(|line| format!("Zeile {line}"))),
+        )
+    };
+    let columns = Columns::new("sample-columns")
+        .min_column(220.)
+        .item("mails", card("Mails", 12))
+        .item("files", card("Dateien", 3))
+        .item("calendar", card("Kalender", 5))
+        .item("contacts", card("Kontakte", 2))
+        .item("notes", card("Notizen", 7));
+    // Its room gives it a width, as a slab does: the columns are counted from it.
+    div().w(px(720.)).child(columns).into_any_element()
 }
