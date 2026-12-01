@@ -458,7 +458,7 @@ impl Slab {
 
     /// A drag on it moves the window, as one on a float or the rail does; a click stays a click. For a slab that
     /// fills the window alone, with no rail beside it — a stage —, which would leave only the margin to take the
-    /// window by.
+    /// window by. Not on Windows, where only a title bar the system knows moves a window (`docs/pitfalls.md`).
     pub fn moves_window(mut self) -> Self {
         self.moves = true;
         self
@@ -694,16 +694,17 @@ impl Shell {
         self
     }
 
-    /// What a screen reader calls the window's keys where the shell draws them — on Linux, in the room macOS's buttons
-    /// take elsewhere ([`DRAWN_FRAME`]).
+    /// What a screen reader calls the window's keys where the shell draws them — on Linux and Windows, in the room
+    /// macOS's buttons take there ([`DRAWN_FRAME`]).
     pub fn window_key_names(mut self, names: WindowKeyNames) -> Self {
         self.window_key_names = names;
         self
     }
 
-    /// Asked before the window closes by the close key the shell draws (Linux): `false` keeps it open — the same
-    /// question an app asks with `Window::on_window_should_close`, which the system asks for its own close. GPUI keeps
-    /// that one to the system, so the shell is told it too.
+    /// Asked before the window closes by the close key the shell draws, pressed with the keyboard or by a screen
+    /// reader — and on Linux with the pointer too: `false` keeps it open. It is the question an app asks with
+    /// `Window::on_window_should_close`, which the system asks for its own close — on Windows also for the pointer's
+    /// press on the drawn key. GPUI keeps that one to the system, so an app tells the shell the same question too.
     pub fn on_close_request(
         mut self,
         ask: impl Fn(&mut Window, &mut App) -> bool + 'static,
@@ -1027,6 +1028,9 @@ impl RenderOnce for Shell {
                 grips(&state, &palette)
             };
         let drawn_frame = frame::drawn(window);
+        // Where the system finds the title bar by asking (Windows), it maximises and opens its menu itself: a press
+        // the app answers there would be the system's no more.
+        let gap_is_title = drawn_frame && !frame::ASKED_PARTS;
         let window_keys = match state.read(cx).lights_at {
             // In full screen the window has no frame of its own to close, shrink or fill.
             Some(at) if drawn_frame && !window.is_fullscreen() => Some(frame::window_keys(
@@ -1091,19 +1095,21 @@ impl RenderOnce for Shell {
                     had
                 });
                 // Where the shell draws the frame, the gap is its title bar too: a double click maximises.
-                if drawn_frame && event.click_count == 2 && !had {
+                if gap_is_title && event.click_count == 2 && !had {
                     window.zoom_window();
                 } else if !had {
                     window.start_window_move();
                 }
             })
             // …and a right click opens the system's menu of the window.
-            .when(drawn_frame, |root| {
+            .when(gap_is_title, |root| {
                 root.on_mouse_down(MouseButton::Right, |event, window, cx| {
                     cx.stop_propagation();
                     window.show_window_menu(event.position);
                 })
             })
+            // On Windows the gaps are the window's title bar, found by the system under everything else.
+            .children(frame::gap_ground())
             .child(body)
             .children(grips)
             .children(floats)
@@ -1336,7 +1342,9 @@ fn slab_view(
         // A click on a slab is the slab's: it moves no window and closes no drawer.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
+        .map(frame::over_gap);
     let surface = div()
         .size_full()
         .bg(match ground {
@@ -1398,7 +1406,9 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         .cursor_default()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
+        .map(frame::over_gap);
     let surface = moves_window(surface, state).child(OnCard::new(float.content));
     place.child(noted(div(), spots, PILL_RADIUS).child(surface))
 }
@@ -1466,6 +1476,8 @@ fn drawer_keys(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
+        .map(frame::over_gap)
         .children(keys);
     div()
         .absolute()
@@ -1549,6 +1561,8 @@ fn rail_view(
         BaseButton::new(id)
             .track_focus(&focus)
             .accessibility_label(name)
+            // On Windows the rail's head is a title bar: the key in it keeps the pointer for itself.
+            .map(frame::over_gap)
             .flex_none()
             .size(px(FOLD_KEY))
             .justify_center()
@@ -1718,8 +1732,11 @@ fn rail_view(
     }
     let apart = rail.apart.map(|page| row(count, page));
     let keys = rail_keys(rail.keys, folded, lying, palette, window, cx);
-    // The rail's head: room for the window's three buttons.
-    let head = div().flex_none().flex().items_center();
+    // The rail's head: room for the window's three buttons — and on Windows a title bar, the window's natural handle.
+    let head = frame::title_bar(div().id("rail-head"))
+        .flex_none()
+        .flex()
+        .items_center();
     let surface = div()
         .size_full()
         .bg(linear_gradient(
@@ -1744,7 +1761,9 @@ fn rail_view(
         .gap(px(4.))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
+        .map(frame::over_gap);
     // The whole rail moves the window, its empty part and its pages alike.
     let surface = moves_window(surface, state);
     let surface = if lying {

@@ -156,6 +156,8 @@ pub(super) fn seam_view(
     let closing = state.clone();
     div()
         .id(id)
+        // On Windows a seam is no title bar: it keeps the pointer from the gap's, so its drag stays the app's.
+        .map(super::frame::over_gap)
         .group("shell-seam")
         .flex_none()
         .w(px(GAP))

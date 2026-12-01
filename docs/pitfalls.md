@@ -118,3 +118,22 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   Wayland client as it is (`tools/linux/`). X11 itself is not looked at that way.
 - **Tests that press ⌘ press Super on Linux.** A test writes `secondary-…` where a part answers the system's own
   modifier (`Modifiers::secondary`), and expects the binding of the system it runs on (`parts/keys.rs`).
+- **On Windows the system asks where the window's parts are.** `start_window_move` and `start_window_resize` do
+  nothing there: Windows asks, for every pointer position, whether it is the title bar or a key of the window
+  (`WindowControlArea`). The shell lays a ground under everything that says "title bar" — the gaps —, and every
+  surface over it (slab, rail, float, the window's keys) keeps the pointer from it (`occlude`): GPUI answers with
+  the first area under the pointer in the order they were drawn, not the topmost. So Windows moves the window by a
+  gap, maximises on a double click, opens its menu on a right click and shows its snap layouts over the maximise
+  key itself; the shell must not answer those presses too, or the system's answer is skipped (a press GPUI handles
+  is no press of the system's). A seam keeps the pointer too: in a title bar its drag would end where the pointer
+  leaves the window. The rail's head is a title bar as well; the rest of the rail and a slab that `moves_window` do
+  not move a window on Windows. The window's keys answer a screen reader's and the keyboard's press themselves,
+  where the system never sees one: closed so, the window asks `Shell::on_close_request`, not the system's
+  `on_window_should_close` — an app tells both. Maximise from the keyboard cannot restore there (GPUI's `zoom`
+  only maximises).
+- **Windows resizes the window at its own edge.** Without the system's title bar GPUI answers the few pixels of
+  the top edge itself (as `HTTOP`) and Windows keeps the others; the shell lays no grips there (`shell/mod.rs`).
+- **Checking Windows from a Mac:** `rustup target add x86_64-pc-windows-msvc` and `rustup component add clippy`
+  for the stable toolchain, then `cargo clippy --target x86_64-pc-windows-msvc` with rustup's toolchain first on
+  the `PATH` and `llvm-rc` (Homebrew's `llvm`) on it: GPUI's build script embeds a manifest. Nothing runs that way;
+  how a window looks and answers on Windows is seen only on Windows (2026-12-02).

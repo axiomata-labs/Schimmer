@@ -1,9 +1,10 @@
-//! The window's frame where the app draws it itself — Linux, under Wayland and X11 alike. There the system draws no
-//! frame round a window that asks for none (client-side decorations): the slabs float over the desktop as on macOS,
-//! and the window's three keys — close, minimise, maximise — are drawn by the shell, in the room it keeps for macOS's
-//! own buttons. gpui-kit lays its own frame round every such window — a band for a shadow and for resizing, told to
-//! the compositor, and a line inside it (`docs/pitfalls.md`) —; the shell and the overlays stand inside it
-//! ([`room`]).
+//! The window's frame where the app draws it itself — Linux, under Wayland and X11 alike, and Windows. On Linux the
+//! system draws no frame round a window that asks for none (client-side decorations): the slabs float over the
+//! desktop as on macOS, and the window's three keys — close, minimise, maximise — are drawn by the shell, in the room
+//! it keeps for macOS's own buttons. gpui-kit lays its own frame round every such window — a band for a shadow and
+//! for resizing, told to the compositor, and a line inside it (`docs/pitfalls.md`) —; the shell and the overlays
+//! stand inside it ([`room`]). On Windows the system draws no title bar either, and finds the window's parts by
+//! asking where the pointer is: the gaps are its title bar and the drawn keys its own ([`ASKED_PARTS`]).
 
 use std::rc::Rc;
 
@@ -17,8 +18,17 @@ use crate::parts::{HOVER_VEIL, PRESS_VEIL, veiled};
 use crate::ring::KeyedRing as _;
 
 /// Whether the app draws the window's frame itself: on Linux and the BSDs, where the system offers to leave it to
-/// the app. macOS draws its own buttons over the shell; Windows keeps its frame (`docs/pitfalls.md`).
-pub const DRAWN_FRAME: bool = cfg!(any(target_os = "linux", target_os = "freebsd"));
+/// the app, and on Windows, where the shell hides the system's title bar. macOS draws its own buttons over the shell.
+pub const DRAWN_FRAME: bool = cfg!(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "windows"
+));
+
+/// Whether the system finds the window's own parts by asking where the pointer is (Windows): the gaps are the title
+/// bar it moves the window by, the keys are its close, minimise and maximise — so it snaps, maximises on a double
+/// click and opens its menu on a right click itself. What lies over a gap must keep the pointer from it ([`over_gap`]).
+pub(super) const ASKED_PARTS: bool = cfg!(target_os = "windows");
 
 /// The side of each of the window's keys, and the room between them, px: three of them fill the room the shell keeps
 /// for macOS's buttons (`LIGHTS_WIDTH`).
@@ -59,7 +69,42 @@ impl Default for WindowKeyNames {
 /// Whether this window's frame is the app's to draw: asked of the system, which may still give a frame of its own
 /// (a compositor without client-side decorations).
 pub(super) fn drawn(window: &Window) -> bool {
-    DRAWN_FRAME && matches!(window.window_decorations(), Decorations::Client { .. })
+    ASKED_PARTS
+        || (DRAWN_FRAME && matches!(window.window_decorations(), Decorations::Client { .. }))
+}
+
+/// Makes `surface` — a slab, the rail, a float, a key — keep the pointer from the gap under it where the system asks
+/// where the pointer is (Windows): the first of the window's parts under the pointer wins, and the gap's is the
+/// window's title bar.
+pub(super) fn over_gap<E: InteractiveElement>(surface: E) -> E {
+    if ASKED_PARTS {
+        surface.occlude()
+    } else {
+        surface
+    }
+}
+
+/// Makes `bar` a title bar where the system asks where the pointer is (Windows): pressed there, the window moves.
+/// What stands in it and is pressed keeps the pointer for itself ([`over_gap`]).
+pub(super) fn title_bar(bar: Stateful<Div>) -> Stateful<Div> {
+    if ASKED_PARTS {
+        bar.window_control_area(WindowControlArea::Drag)
+    } else {
+        bar
+    }
+}
+
+/// The ground under everything in the shell where the system asks where the pointer is (Windows): the window's title
+/// bar, wherever no slab, rail or float lies over it.
+pub(super) fn gap_ground() -> Option<AnyElement> {
+    ASKED_PARTS.then(|| {
+        div()
+            .id("schimmer-gap")
+            .absolute()
+            .inset_0()
+            .window_control_area(WindowControlArea::Drag)
+            .into_any_element()
+    })
 }
 
 /// The line gpui-kit draws round a window whose frame is the app's (Linux), inside its band, px. gpui-component
@@ -156,7 +201,12 @@ pub(super) fn window_keys(
                 .map(|(id, icon, name, _, key)| {
                     let focus = super::focus_of(&ElementId::from(id), window, cx);
                     let focused = focus.is_focused(window);
-                    BaseButton::new(id)
+                    let area = match key {
+                        WindowKey::Close => WindowControlArea::Close,
+                        WindowKey::Minimize => WindowControlArea::Min,
+                        WindowKey::Maximize => WindowControlArea::Max,
+                    };
+                    let button = BaseButton::new(id)
                         .track_focus(&focus)
                         .accessibility_label(name.clone())
                         .tooltip(move |window, cx| {
@@ -171,20 +221,44 @@ pub(super) fn window_keys(
                         .cursor_pointer()
                         .hover(move |style| style.bg(hover))
                         .active(move |style| style.bg(held))
-                        // The press is the key's: the gap under it would move the window.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        // The press is the key's: the gap under it would move the window. On Windows the system
+                        // must see it: a press the app answers is no press of the system's key any more.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                            if !ASKED_PARTS {
+                                cx.stop_propagation();
+                            }
+                        })
                         // A right click on a key is no right click on the gap: no window menu.
                         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                         .on_click({
                             let close_request = close_request.clone();
-                            move |_, window, cx| {
+                            move |event, window, cx| {
+                                // On Windows the system answers the pointer itself — and asks the app before it
+                                // closes —; the keyboard's Enter and Space are the shell's to answer everywhere.
+                                if ASKED_PARTS && !event.is_keyboard() {
+                                    return;
+                                }
                                 cx.stop_propagation();
                                 key.press(close_request.as_ref(), window, cx);
                             }
                         })
+                        // A screen reader's press is no pointer's: the system never sees it, the shell answers.
+                        .on_a11y_action(AccessibleAction::Click, {
+                            let close_request = close_request.clone();
+                            move |_, window, cx| key.press(close_request.as_ref(), window, cx)
+                        })
                         .keyed_ring(focused, window, cx)
-                        .child(Icon::new(icon).size_3().text_color(ink))
-                        .into_any_element()
+                        .child(Icon::new(icon).size_3().text_color(ink));
+                    // On Windows the system presses them: it asks the app before it closes, and shows its snap
+                    // layouts over the maximise key.
+                    if ASKED_PARTS {
+                        button
+                            .window_control_area(area)
+                            .occlude()
+                            .into_any_element()
+                    } else {
+                        button.into_any_element()
+                    }
                 }),
         )
         .into_any_element()
