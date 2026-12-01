@@ -19,7 +19,7 @@ use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
-use schimmer::parts::{ColumnLayout, NaiveDate, Order};
+use schimmer::parts::{ColumnLayout, NaiveDate, Order, SortMove};
 
 use crate::Catalog;
 
@@ -123,6 +123,9 @@ pub struct Store {
     pub voices_chosen: Rc<BTreeSet<usize>>,
     pub voice_names: HashMap<u32, SharedString>,
     pub voices_layout: Option<Vec<ColumnLayout>>,
+    /// The lanes of the samples that are dragged into order: each its key and its items' names.
+    pub lanes: Vec<(&'static str, Vec<&'static str>)>,
+    pub board: Vec<(&'static str, Vec<&'static str>)>,
 }
 
 impl Store {
@@ -186,7 +189,34 @@ impl Store {
             voices_chosen: Rc::default(),
             voice_names: HashMap::new(),
             voices_layout: None,
+            lanes: vec![(
+                "todo",
+                vec!["Skript lesen", "Stimme wählen", "Aufnehmen", "Schneiden"],
+            )],
+            board: vec![
+                ("Zu tun", vec!["Skript lesen", "Stimme wählen"]),
+                ("Dabei", vec!["Aufnehmen"]),
+                ("Fertig", vec!["Schneiden"]),
+            ],
         }
+    }
+}
+
+/// `lanes` with what moved where: the item leaves its lane and stands at its place in the other.
+pub fn sorted(lanes: &mut [(&'static str, Vec<&'static str>)], to: &SortMove) {
+    let Some(from) = lanes.iter().position(|(key, _)| *key == to.from.as_ref()) else {
+        return;
+    };
+    let Some(at) = lanes[from]
+        .1
+        .iter()
+        .position(|name| *name == to.key.as_ref())
+    else {
+        return;
+    };
+    let item = lanes[from].1.remove(at);
+    if let Some((_, names)) = lanes.iter_mut().find(|(key, _)| *key == to.to.as_ref()) {
+        names.insert(to.index.min(names.len()), item);
     }
 }
 

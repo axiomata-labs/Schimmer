@@ -938,3 +938,100 @@ fn a_data_grid_chooses_runs_writes_a_cell_and_sizes_moves_and_sorts_its_columns(
     cx.simulate_keystrokes(window, "alt-cmd-right");
     assert_eq!(last(&log), "layout language 160, name 176");
 }
+
+/// A window with a board of two lanes, keeping what moved where.
+struct Lanes {
+    lanes: Vec<(&'static str, Vec<&'static str>)>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Lanes {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let lanes = self.lanes.iter().map(|(key, names)| {
+            let (this, log) = (cx.entity().downgrade(), Rc::clone(&self.log));
+            let items = names
+                .iter()
+                .map(|name| super::SortItem::new(*name, *name, div().child(*name)));
+            super::SortLane::new("board", *key, *key, items)
+                .disabled(*key == "held")
+                .on_move(move |to, _, cx| {
+                    log.borrow_mut()
+                        .push(format!("{} {} → {} {}", to.key, to.from, to.to, to.index));
+                    this.update(cx, |lanes, cx| {
+                        let from = lanes
+                            .lanes
+                            .iter()
+                            .position(|(key, _)| *key == to.from.as_ref());
+                        let item = from.and_then(|from| {
+                            let at = lanes.lanes[from]
+                                .1
+                                .iter()
+                                .position(|name| *name == to.key.as_ref())?;
+                            Some(lanes.lanes[from].1.remove(at))
+                        });
+                        if let (Some(item), Some((_, names))) = (
+                            item,
+                            lanes
+                                .lanes
+                                .iter_mut()
+                                .find(|(key, _)| *key == to.to.as_ref()),
+                        ) {
+                            names.insert(to.index.min(names.len()), item);
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+        });
+        div().w(px(600.)).child(super::SortBoard::new(lanes))
+    }
+}
+
+#[gpui_kit::test]
+fn an_item_is_taken_up_moved_along_its_lane_and_to_the_next_and_put_down_or_back(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Lanes {
+                    lanes: vec![
+                        ("todo", vec!["a", "b", "c"]),
+                        ("done", vec!["d"]),
+                        ("held", vec!["e"]),
+                    ],
+                    log: kept,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let last = |log: &Rc<RefCell<Vec<String>>>| log.borrow().last().cloned().unwrap_or_default();
+    // Within its lane: ↓ to b, Space takes it, ↓ past c, Space puts it down at the end.
+    cx.simulate_keystrokes(window, "down space down space");
+    assert_eq!(last(&log), "b todo → todo 2");
+    // To the lane beside: a taken up, → to done, where it stands at the end; ↑ before d; Space.
+    cx.simulate_keystrokes(window, "home space right up space");
+    assert_eq!(last(&log), "a todo → done 0");
+    // Esc puts an item back: nothing moved.
+    let moves = log.borrow().len();
+    cx.simulate_keystrokes(window, "space down escape");
+    assert_eq!(log.borrow().len(), moves, "Esc moved nothing");
+    // A disabled lane takes nothing: in done, a is taken up, → to the disabled lane is refused, and Space puts it
+    // down where it was — no move. Then ↓ and Space move it after d.
+    cx.simulate_keystrokes(window, "space right space");
+    assert_eq!(
+        log.borrow().len(),
+        moves,
+        "nothing carried into the disabled lane"
+    );
+    cx.simulate_keystrokes(window, "space down space");
+    assert_eq!(last(&log), "a done → done 1");
+}

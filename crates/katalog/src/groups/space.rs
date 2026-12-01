@@ -1,11 +1,15 @@
-//! Room and colour: a scroll area, a dock, a frame of a fixed shape, a colour picker.
+//! Room and colour: a scroll area, a dock, things dragged into another order, a frame of a fixed shape, a colour
+//! picker.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
     AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ScrollArea,
+    SortBoard, SortItem, SortLane, SortMove,
 };
+
+use schimmer::shell::Palette;
 
 use super::{Ctx, Entry, Group};
 use crate::state;
@@ -26,6 +30,12 @@ pub fn group() -> Group {
                 title: "Dock",
                 about: "Bereiche mit Reitern nebeneinander; ein Reiter wandert durch Ziehen oder ⌥← ⌥→.",
                 states: vec![state!("Dock", dock)],
+            },
+            Entry {
+                title: "Ziehen und Ablegen",
+                about: "Ziehen sortiert um, eine Linie zeigt wohin; Leertaste nimmt auf, ↑ ↓ ← → tragen, \
+                        Leertaste legt ab, Esc legt zurück.",
+                states: vec![state!("Liste", sort_list), state!("Brett", sort_board)],
             },
             Entry {
                 title: "Seitenverhältnis",
@@ -123,4 +133,44 @@ fn color_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     ColorField::new("accent", "Akzent", &names(), ctx.store.colour)
         .on_change(move |colour, _, cx| set(colour, cx))
         .into_any_element()
+}
+
+fn sort_list(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let moved = ctx.set(|store, to: SortMove| super::sorted(&mut store.lanes, &to));
+    let palette = Palette::of(cx);
+    let items = ctx.store.lanes[0].1.iter().map(|name| item(name, &palette));
+    div()
+        .w(px(280.))
+        .child(
+            SortLane::new("list", "todo", "Zu tun", items)
+                .taken_name("aufgenommen")
+                .on_move(move |to, _, cx| moved(to.clone(), cx)),
+        )
+        .into_any_element()
+}
+
+fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let palette = Palette::of(cx);
+    let lanes = ctx.store.board.iter().map(|(key, names)| {
+        let moved = ctx.set(|store, to: SortMove| super::sorted(&mut store.board, &to));
+        let items = names.iter().map(|name| item(name, &palette));
+        SortLane::new("board", *key, *key, items)
+            .taken_name("aufgenommen")
+            .on_move(move |to, _, cx| moved(to.clone(), cx))
+    });
+    div()
+        .w(px(620.))
+        .child(SortBoard::new(lanes))
+        .into_any_element()
+}
+
+/// An item of the samples: its name in a well.
+fn item(name: &'static str, palette: &Palette) -> SortItem {
+    let well = div()
+        .px(px(12.))
+        .py(px(8.))
+        .rounded(px(10.))
+        .bg(palette.well)
+        .child(name);
+    SortItem::new(name, name, well)
 }

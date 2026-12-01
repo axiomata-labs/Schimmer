@@ -23,9 +23,9 @@ shows every part in its states with its code — each sample's body is the code 
   (the parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs,
   fields, sliders, chips, figures, the table, overlays, the picture; since 2026-11-21 the parts of a full GUI
   framework: hints, forms, more input, commands and tools, days and times, structure, room, colour, Markdown and
-  code, a data grid for many rows — and `parts::page`), `font` (Inter in four fixed
-  weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships
-  `fonts/inter/OFL.txt`).
+  code, a data grid for many rows, lanes and boards whose items are dragged into order — and `parts::page`), `font`
+  (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
+  ships `fonts/inter/OFL.txt`).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).
