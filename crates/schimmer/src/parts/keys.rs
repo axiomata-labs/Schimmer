@@ -1035,3 +1035,58 @@ fn an_item_is_taken_up_moved_along_its_lane_and_to_the_next_and_put_down_or_back
     cx.simulate_keystrokes(window, "space down space");
     assert_eq!(last(&log), "a done → done 1");
 }
+
+/// A window with a tree whose rows can be moved, keeping what moved where.
+struct Rows2 {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Rows2 {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let log = Rc::clone(&self.log);
+        div().w(px(400.)).child(
+            super::Tree::new(
+                "tree",
+                "Ordner",
+                [
+                    super::TreeItem::new("A").children([super::TreeItem::new("A1")]),
+                    super::TreeItem::new("B"),
+                ],
+            )
+            .on_move(move |to, _, _| {
+                log.borrow_mut()
+                    .push(format!("{:?} → {:?}", to.from, to.to))
+            }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn option_and_the_arrows_move_a_row_of_a_tree(cx: &mut TestAppContext) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Rows2 { log: kept })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let last = |log: &Rc<RefCell<Vec<String>>>| log.borrow().last().cloned().unwrap_or_default();
+    // The ring is on A: ⌥↓ moves it after B. The app here keeps its rows, so the ring then stands on B.
+    cx.simulate_keystrokes(window, "alt-down");
+    assert_eq!(last(&log), "[0] → [1]");
+    // ⌥→ moves B into A, as its last.
+    cx.simulate_keystrokes(window, "alt-right");
+    assert_eq!(last(&log), "[1] → [0, 1]");
+    // Without ⌥ the arrows only move the ring.
+    let moves = log.borrow().len();
+    cx.simulate_keystrokes(window, "up down");
+    assert_eq!(log.borrow().len(), moves);
+}

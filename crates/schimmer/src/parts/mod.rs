@@ -114,7 +114,7 @@ pub use sort::{SortBoard, SortItem, SortLane, SortMove};
 pub use space::{AREA_LEAST, AspectRatio, Dock, DockArea, DockTab, ScrollArea};
 pub use split::{Split, SplitWay};
 pub use statement::{STATEMENT_SIZE, Statement};
-pub use structure::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem};
+pub use structure::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove};
 pub use switch::Switch;
 pub use table::{Column, Order, Table};
 pub use tabs::{Tabs, TabsLook};

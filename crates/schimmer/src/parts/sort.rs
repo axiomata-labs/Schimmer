@@ -716,7 +716,8 @@ fn ended(group: &Entity<Group>) -> AnyElement {
         move |_, _, window, _| {
             let group = group.clone();
             window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Bubble {
+                // Caught on the way in: a drop taken elsewhere stops the event on its way out.
+                if phase != DispatchPhase::Capture {
                     return;
                 }
                 let group = group.clone();

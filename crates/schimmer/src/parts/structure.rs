@@ -47,11 +47,16 @@ const MARK_INSET: f32 = 8.;
 const QUARTER_TURN: f32 = std::f32::consts::FRAC_PI_2;
 /// The long list's height unless asked otherwise, px.
 const LIST_HEIGHT: f32 = 320.;
+/// Where a row dragged over another lands: before it in its top share, after it in its bottom share, into it between.
+const ZONE_EDGE: f32 = 0.25;
+/// The line that shows where a dragged row lands: its thickness, px.
+const LANDING: f32 = 2.;
 /// How many rows Page Up and Page Down go at once in the long list.
 const PAGE_ROWS: usize = 10;
 
 type Picked = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type PickedPath = Rc<dyn Fn(&[usize], &mut Window, &mut App)>;
+type MovedRow = Rc<dyn Fn(&TreeMove, &mut Window, &mut App)>;
 type RowView = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 type PageName = Rc<dyn Fn(usize) -> SharedString>;
 
@@ -457,6 +462,7 @@ pub struct TreeItem {
     label: SharedString,
     icon: Option<IconName>,
     children: Vec<TreeItem>,
+    leaf: bool,
 }
 
 impl TreeItem {
@@ -466,7 +472,14 @@ impl TreeItem {
             label: label.into(),
             icon: None,
             children: Vec::new(),
+            leaf: false,
         }
+    }
+
+    /// It holds no rows, ever — a file among folders: a row moved is never put into it.
+    pub fn leaf(mut self) -> Self {
+        self.leaf = true;
+        self
     }
 
     /// A sign before its words.
@@ -564,9 +577,166 @@ pub(crate) fn tree_asked(rows: &[Shown], at: usize, key: &str) -> Option<TreeAsk
     }
 }
 
+/// A row of a tree moved: where it stood, and where it stands once it left that place — the app takes it out at
+/// `from` and puts it in at `to`, both ways from the top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeMove {
+    /// Where the row stood.
+    pub from: Vec<usize>,
+    /// Where it stands once it left `from`: the app takes it out at `from` first, then puts it in here.
+    pub to: Vec<usize>,
+}
+
+/// Where on a row a dragged row lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Zone {
+    Before,
+    Into,
+    After,
+}
+
+/// The zone at `y` px into a row `height` px high.
+pub(crate) fn zone_at(y: f32, height: f32) -> Zone {
+    if y < height * ZONE_EDGE {
+        Zone::Before
+    } else if y > height * (1. - ZONE_EDGE) {
+        Zone::After
+    } else {
+        Zone::Into
+    }
+}
+
+/// Where a row dropped on `row` in `zone` goes, as the tree stands now: into a row as its last, after an open row as
+/// its first — the rows it holds stand under it —, else before or after it beside it.
+pub(crate) fn dropped_at(row: &Shown, zone: Zone, children: usize) -> Vec<usize> {
+    let (parent, last) = row.path.split_at(row.path.len() - 1);
+    let mut to = parent.to_vec();
+    match zone {
+        Zone::Before => to.push(last[0]),
+        Zone::After if row.open => return [row.path.as_slice(), &[0]].concat(),
+        Zone::After => to.push(last[0] + 1),
+        Zone::Into => return [row.path.as_slice(), &[children]].concat(),
+    }
+    to
+}
+
+/// Where a row from `from` put at `at` — a way in the tree as it stands — stands once it left its own place; `None`
+/// where it would go into itself or stay where it is.
+pub(crate) fn moved_to(from: &[usize], at: &[usize]) -> Option<Vec<usize>> {
+    if at.starts_with(from) {
+        return None;
+    }
+    let mut to = at.to_vec();
+    let depth = from.len() - 1;
+    // A row that stood before it among the same rows leaves a gap the rows after it close.
+    if to.len() > depth && to[..depth] == from[..depth] && to[depth] > from[depth] {
+        to[depth] -= 1;
+    }
+    (to != from).then_some(to)
+}
+
+/// Where ⌥ and an arrow move the row at `from` among `items`: ↑ ↓ among the rows beside it, → into the row before
+/// it as its last, ← out of its row to stand after it. As the tree stands now; `None` where it cannot go.
+pub(crate) fn keyed_move(items: &[TreeItem], from: &[usize], key: &str) -> Option<Vec<usize>> {
+    let (parent, last) = from.split_at(from.len() - 1);
+    let index = last[0];
+    let siblings = if parent.is_empty() {
+        items.len()
+    } else {
+        item_at(items, parent)?.children.len()
+    };
+    let at = match key {
+        "up" => [parent, &[index.checked_sub(1)?]].concat(),
+        "down" if index + 1 < siblings => [parent, &[index + 2]].concat(),
+        "right" => {
+            let before = [parent, &[index.checked_sub(1)?]].concat();
+            let into = item_at(items, &before)?;
+            if into.leaf {
+                return None;
+            }
+            let held = into.children.len();
+            [before.as_slice(), &[held]].concat()
+        }
+        "left" => {
+            let (above, place) = parent.split_at(parent.len().checked_sub(1)?);
+            [above, &[place[0] + 1]].concat()
+        }
+        _ => return None,
+    };
+    moved_to(from, &at)
+}
+
+/// Where the row at `path` stands once the row at `from` moved to `to`: the rows it held go with it, the others close
+/// the gap it left and make room where it went. Keeps what is open and the ring on the same rows.
+pub(crate) fn remapped(path: &[usize], from: &[usize], to: &[usize]) -> Vec<usize> {
+    if path.starts_with(from) {
+        return [to, &path[from.len()..]].concat();
+    }
+    let mut path = path.to_vec();
+    let left = from.len() - 1;
+    if path.len() > left && path[..left] == from[..left] && path[left] > from[left] {
+        path[left] -= 1;
+    }
+    let came = to.len() - 1;
+    if path.len() > came && path[..came] == to[..came] && path[came] >= to[came] {
+        path[came] += 1;
+    }
+    path
+}
+
+/// Tells the app a row moved, and keeps what is open and the ring on the same rows: the ring goes with the row, and
+/// the row it went into opens.
+fn row_moved(
+    state: &Entity<TreeState>,
+    moved: &MovedRow,
+    from: Vec<usize>,
+    to: Vec<usize>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    state.update(cx, |state, cx| {
+        state.open = state
+            .open
+            .iter()
+            .map(|path| remapped(path, &from, &to))
+            .collect();
+        for depth in 1..to.len() {
+            state.open.insert(to[..depth].to_vec());
+        }
+        state.ring = to.clone();
+        cx.notify();
+    });
+    moved(&TreeMove { from, to }, window, cx);
+}
+
+/// What a drag of a row carries: its tree, its way from the top and its words for the card that follows the pointer.
+#[derive(Clone)]
+struct RowCarried {
+    tree: ElementId,
+    from: Vec<usize>,
+    label: SharedString,
+    palette: Palette,
+}
+
+impl Render for RowCarried {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(ROW_PAD))
+            .py(px(ROW_GAP))
+            .rounded(px(ROW_CORNER))
+            .bg(self.palette.card)
+            .text_color(self.palette.card_ink)
+            .shadow(self.palette.float_shadow())
+            .text_sm()
+            .child(self.label.clone())
+    }
+}
+
 /// What a tree keeps from frame to frame.
 #[derive(Default)]
 struct TreeState {
+    /// Where a dragged row would land: the row it is over, and where on it.
+    landing: Option<(Vec<usize>, Zone)>,
     open: HashSet<Vec<usize>>,
     /// The row under the ring of the keys, by its way from the top.
     ring: Vec<usize>,
@@ -590,6 +760,7 @@ pub struct Tree {
     items: Vec<TreeItem>,
     chosen: Option<Vec<usize>>,
     pick: Option<PickedPath>,
+    moved: Option<MovedRow>,
 }
 
 impl Tree {
@@ -605,6 +776,7 @@ impl Tree {
             items: items.into_iter().collect(),
             chosen: None,
             pick: None,
+            moved: None,
         }
     }
 
@@ -617,6 +789,14 @@ impl Tree {
     /// Called with the way to the row a click, Enter or Space chooses.
     pub fn on_pick(mut self, pick: impl Fn(&[usize], &mut Window, &mut App) + 'static) -> Self {
         self.pick = Some(Rc::new(pick));
+        self
+    }
+
+    /// Called with what moved where when a row is dragged onto another — before it, into it, after it — or moved by
+    /// ⌥ and an arrow: then rows can be moved. The app moves it and draws again; the ring and what is open go with
+    /// it. A row the app keeps chosen ([`Tree::chosen`]) is the app's to move along.
+    pub fn on_move(mut self, moved: impl Fn(&TreeMove, &mut Window, &mut App) + 'static) -> Self {
+        self.moved = Some(Rc::new(moved));
         self
     }
 }
@@ -666,6 +846,21 @@ impl RenderOnce for Tree {
                     (row.path.clone(), state.clone(), focus.clone());
                 let (picked, ringed, focus) = (self.pick.clone(), state.clone(), focus.clone());
                 let (holds, open) = (row.holds, row.open);
+                let landing = state
+                    .read(cx)
+                    .landing
+                    .as_ref()
+                    .filter(|(over, _)| *over == row.path)
+                    .map(|(_, zone)| *zone);
+                let carried = RowCarried {
+                    tree: self.id.clone(),
+                    from: row.path.clone(),
+                    label: item.label.clone(),
+                    palette,
+                };
+                let (over_state, over_path, over_tree) =
+                    (state.clone(), row.path.clone(), self.id.clone());
+                let leaf = item.leaf;
                 let chevron = div()
                     .id(("chevron", at))
                     .flex()
@@ -722,6 +917,50 @@ impl RenderOnce for Tree {
                         }
                     })
                     .keyed_ring(focused && at == ring, window, cx)
+                    // A row dragged over it lands before it, into it or after it: a line, or the row lit.
+                    .when(landing == Some(Zone::Into), |row| row.bg(palette.well))
+                    .when_some(landing.filter(|zone| *zone != Zone::Into), |row, zone| {
+                        let line = div()
+                            .absolute()
+                            .left(px(ROW_PAD))
+                            .right(px(ROW_PAD))
+                            .h(px(LANDING))
+                            .rounded_full()
+                            .bg(palette.ink);
+                        row.child(if zone == Zone::Before {
+                            line.top_0()
+                        } else {
+                            line.bottom_0()
+                        })
+                    })
+                    .when(self.moved.is_some(), |row| {
+                        row.on_drag(carried, |carried, _, _, cx| cx.new(|_| carried.clone()))
+                            .on_drag_move::<RowCarried>(move |event, window, cx| {
+                                if event.drag(cx).tree != over_tree
+                                    || !event.bounds.contains(&event.event.position)
+                                {
+                                    return;
+                                }
+                                let y = event.event.position.y - event.bounds.origin.y;
+                                let height = f32::from(event.bounds.size.height);
+                                let zone = match zone_at(f32::from(y), height) {
+                                    // Nothing goes into a leaf: its upper half is before it, its lower after it.
+                                    Zone::Into if leaf => {
+                                        if f32::from(y) < height / 2. {
+                                            Zone::Before
+                                        } else {
+                                            Zone::After
+                                        }
+                                    }
+                                    zone => zone,
+                                };
+                                let landing = Some((over_path.clone(), zone));
+                                if over_state.read(cx).landing != landing {
+                                    over_state.update(cx, |state, _| state.landing = landing);
+                                    window.refresh();
+                                }
+                            })
+                    })
                     .child(chevron)
                     .children(
                         item.icon
@@ -731,17 +970,50 @@ impl RenderOnce for Tree {
                     .into_any_element()
             })
             .collect();
-        let (keyed, pick, all) = (state, self.pick, Rc::clone(&items));
+        let (keyed, pick, all) = (state.clone(), self.pick, Rc::clone(&items));
+        let key_moved = self.moved.clone();
+        let (drop_state, drop_moved, drop_items, drop_tree) = (
+            state.clone(),
+            self.moved.clone(),
+            Rc::clone(&items),
+            self.id.clone(),
+        );
+        let dragging = state.read(cx).landing.is_some();
+        let leaving = state.clone();
         div()
             .id(self.id)
             .role(Role::Tree)
             .aria_label(self.name)
+            .when(self.moved.is_some(), |tree| {
+                tree.aria_keyshortcuts("Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight")
+            })
             // The tree is one stop for the Tab key; the arrows go on from there.
             .track_focus(&focus.clone().tab_stop(true))
             .flex()
             .flex_col()
             .on_key_down(move |event, window, cx| {
-                if event.keystroke.modifiers.modified() {
+                let modifiers = event.keystroke.modifiers;
+                // ⌥ and an arrow move the row under the ring, where rows can be moved.
+                if modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift {
+                    let Some(moved) = &key_moved else {
+                        return;
+                    };
+                    let from = {
+                        let state = keyed.read(cx);
+                        let rows = shown_rows(&all, &state.open);
+                        rows.get(ring_at(&rows, &state.ring))
+                            .map(|row| row.path.clone())
+                    };
+                    let Some(from) = from else {
+                        return;
+                    };
+                    if let Some(to) = keyed_move(&all, &from, event.keystroke.key.as_str()) {
+                        cx.stop_propagation();
+                        row_moved(&keyed, moved, from, to, window, cx);
+                    }
+                    return;
+                }
+                if modifiers.modified() {
                     return;
                 }
                 // Read as it stands now: a key held down asks again before the tree is drawn again.
@@ -771,8 +1043,63 @@ impl RenderOnce for Tree {
                 }
                 cx.stop_propagation();
             })
+            // Out of the tree, a dragged row lands nowhere here: the line goes.
+            .on_drag_move::<RowCarried>(move |event, window, cx| {
+                if !event.bounds.contains(&event.event.position)
+                    && leaving.update(cx, |state, _| state.landing.take().is_some())
+                {
+                    window.refresh();
+                }
+            })
+            .on_drop::<RowCarried>(move |carried, window, cx| {
+                let landing = drop_state.update(cx, |state, _| state.landing.take());
+                window.refresh();
+                let (Some(moved), Some((over, zone))) = (&drop_moved, landing) else {
+                    return;
+                };
+                if carried.tree != drop_tree {
+                    return;
+                }
+                let rows = shown_rows(&drop_items, &drop_state.read(cx).open);
+                let Some(row) = rows.iter().find(|row| row.path == over) else {
+                    return;
+                };
+                let children = item_at(&drop_items, &over).map_or(0, |item| item.children.len());
+                let at = dropped_at(row, zone, children);
+                if let Some(to) = moved_to(&carried.from, &at) {
+                    row_moved(&drop_state, moved, carried.from.clone(), to, window, cx);
+                }
+            })
             .children(elements)
+            // A drop outside the tree lands nowhere: the line goes once the button comes up, after the tree took it.
+            .when(dragging, |tree| tree.child(drag_ended(&state)))
     }
+}
+
+/// Clears where a dragged row would land once the button comes up anywhere, after a drop was taken.
+fn drag_ended(state: &Entity<TreeState>) -> AnyElement {
+    let state = state.clone();
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let state = state.clone();
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                // Caught on the way in: a drop taken elsewhere stops the event on its way out.
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                let state = state.clone();
+                window.defer(cx, move |window, cx| {
+                    if state.update(cx, |state, _| state.landing.take().is_some()) {
+                        window.refresh();
+                    }
+                });
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
 }
 
 /// A list of very many rows of one height, of which only those in sight are drawn.
@@ -963,7 +1290,8 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{
-        Shown, TreeAsked, TreeItem, list_step, pages_shown, ring_at, shown_rows, tree_asked,
+        Shown, TreeAsked, TreeItem, Zone, dropped_at, keyed_move, list_step, moved_to, pages_shown,
+        remapped, ring_at, shown_rows, tree_asked, zone_at,
     };
 
     #[test]
@@ -1042,5 +1370,83 @@ mod tests {
         assert_eq!(list_step(Some(99), 100, "down"), None);
         assert_eq!(list_step(Some(3), 100, "end"), Some(99));
         assert_eq!(list_step(Some(0), 0, "down"), None);
+    }
+
+    #[test]
+    fn a_row_lands_before_into_or_after_the_row_it_is_dropped_on() {
+        assert_eq!(zone_at(4., 32.), Zone::Before);
+        assert_eq!(zone_at(16., 32.), Zone::Into);
+        assert_eq!(zone_at(30., 32.), Zone::After);
+        let open = shown_rows(&tree(), &HashSet::from([vec![0]]));
+        assert_eq!(
+            dropped_at(&open[0], Zone::After, 2),
+            vec![0, 0],
+            "after an open row: its first"
+        );
+        assert_eq!(
+            dropped_at(&open[0], Zone::Into, 2),
+            vec![0, 2],
+            "into a row: its last"
+        );
+        assert_eq!(dropped_at(&open[3], Zone::Before, 0), vec![1]);
+        assert_eq!(dropped_at(&open[3], Zone::After, 0), vec![2]);
+    }
+
+    #[test]
+    fn a_row_moved_down_among_its_own_closes_its_gap_and_never_goes_into_itself() {
+        assert_eq!(moved_to(&[0], &[2]), Some(vec![1]));
+        assert_eq!(moved_to(&[1], &[0]), Some(vec![0]));
+        assert_eq!(moved_to(&[0], &[0, 1]), None, "into itself");
+        assert_eq!(moved_to(&[0], &[1]), None, "where it stands");
+        assert_eq!(
+            moved_to(&[0], &[1, 0]),
+            Some(vec![0, 0]),
+            "into the row after it, which moves up"
+        );
+    }
+
+    #[test]
+    fn option_and_an_arrow_move_a_row_beside_into_and_out() {
+        let items = tree();
+        assert_eq!(keyed_move(&items, &[1], "up"), Some(vec![0]));
+        assert_eq!(keyed_move(&items, &[0], "down"), Some(vec![1]));
+        assert_eq!(keyed_move(&items, &[1], "down"), None, "the last already");
+        assert_eq!(
+            keyed_move(&items, &[1], "right"),
+            Some(vec![0, 2]),
+            "into the row before, as its last"
+        );
+        assert_eq!(
+            keyed_move(&items, &[0, 1], "left"),
+            Some(vec![1]),
+            "out, after its row"
+        );
+        assert_eq!(keyed_move(&items, &[0], "left"), None, "at the top already");
+        let files = [
+            TreeItem::new("Liesmich.md").leaf(),
+            TreeItem::new("Notiz.md"),
+        ];
+        assert_eq!(
+            keyed_move(&files, &[1], "right"),
+            None,
+            "nothing goes into a leaf"
+        );
+    }
+
+    #[test]
+    fn what_is_open_stays_open_on_the_same_rows_after_a_move() {
+        // [1] moves into [0] as its last: [0] stays, [1]'s rows go with it.
+        assert_eq!(remapped(&[1, 3], &[1], &[0, 2]), vec![0, 2, 3]);
+        assert_eq!(
+            remapped(&[2], &[1], &[0, 2]),
+            vec![1],
+            "the rows after it close the gap"
+        );
+        assert_eq!(
+            remapped(&[0, 2], &[1], &[0, 2]),
+            vec![0, 3],
+            "rows where it went make room"
+        );
+        assert_eq!(remapped(&[0], &[1], &[0, 2]), vec![0]);
     }
 }

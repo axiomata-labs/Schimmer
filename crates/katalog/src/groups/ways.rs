@@ -3,7 +3,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
-use schimmer::parts::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem};
+use schimmer::parts::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove};
 
 use super::{Ctx, Entry, Group};
 use crate::state;
@@ -32,7 +32,8 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Baum",
-                about: "Zeilen, die Zeilen halten; → öffnet, ← schließt, Enter wählt.",
+                about: "Zeilen, die Zeilen halten; → öffnet, ← schließt, Enter wählt. Ziehen verschiebt eine \
+                        Zeile davor, hinein oder dahinter; ⌥ und die Pfeile auch.",
                 states: vec![state!("Baum", tree)],
             },
             Entry {
@@ -73,24 +74,35 @@ fn stepper(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn tree(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, path: Vec<usize>| store.folder = Some(path));
+    let moved = ctx.set(|store, to: TreeMove| {
+        let node = super::take(&mut store.files, &to.from);
+        super::put(&mut store.files, &to.to, node);
+        store.folder = Some(to.to);
+    });
     div()
         .w(px(300.))
         .child(
-            Tree::new(
-                "folders",
-                "Ordner",
-                [
-                    TreeItem::new("Projekte").icon(IconName::Folder).children([
-                        TreeItem::new("Alpha").icon(IconName::Folder),
-                        TreeItem::new("Beta").icon(IconName::Folder),
-                    ]),
-                    TreeItem::new("Liesmich.md").icon(IconName::File),
-                ],
-            )
-            .chosen(ctx.store.folder.clone())
-            .on_pick(move |path, _, cx| set(path.to_vec(), cx)),
+            Tree::new("folders", "Ordner", tree_items(&ctx.store.files))
+                .chosen(ctx.store.folder.clone())
+                .on_pick(move |path, _, cx| set(path.to_vec(), cx))
+                .on_move(move |to, _, cx| moved(to.clone(), cx)),
         )
         .into_any_element()
+}
+
+/// The tree's rows from the sample's files: a folder's sign, or a file's — a leaf, which nothing goes into.
+fn tree_items(nodes: &[super::Node]) -> Vec<TreeItem> {
+    nodes
+        .iter()
+        .map(|node| {
+            let item = TreeItem::new(node.name).children(tree_items(&node.children));
+            if node.folder {
+                item.icon(IconName::Folder)
+            } else {
+                item.icon(IconName::File).leaf()
+            }
+        })
+        .collect()
 }
 
 fn long_list(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

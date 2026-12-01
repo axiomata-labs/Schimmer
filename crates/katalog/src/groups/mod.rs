@@ -126,6 +126,51 @@ pub struct Store {
     /// The lanes of the samples that are dragged into order: each its key and its items' names.
     pub lanes: Vec<(&'static str, Vec<&'static str>)>,
     pub board: Vec<(&'static str, Vec<&'static str>)>,
+    /// The tree's files and folders.
+    pub files: Vec<Node>,
+}
+
+/// A file or a folder of the tree sample.
+pub struct Node {
+    pub name: &'static str,
+    pub folder: bool,
+    pub children: Vec<Node>,
+}
+
+impl Node {
+    fn folder(name: &'static str, children: Vec<Node>) -> Self {
+        Self {
+            name,
+            folder: true,
+            children,
+        }
+    }
+
+    fn file(name: &'static str) -> Self {
+        Self {
+            name,
+            folder: false,
+            children: Vec::new(),
+        }
+    }
+}
+
+/// The node at `path` among `nodes`, taken out.
+pub fn take(nodes: &mut Vec<Node>, path: &[usize]) -> Node {
+    match path {
+        [index] => nodes.remove(*index),
+        [index, rest @ ..] => take(&mut nodes[*index].children, rest),
+        [] => unreachable!("a tree's way is never empty"),
+    }
+}
+
+/// `node` put in at `path` among `nodes`.
+pub fn put(nodes: &mut Vec<Node>, path: &[usize], node: Node) {
+    match path {
+        [index] => nodes.insert((*index).min(nodes.len()), node),
+        [index, rest @ ..] => put(&mut nodes[*index].children, rest, node),
+        [] => unreachable!("a tree's way is never empty"),
+    }
 }
 
 impl Store {
@@ -193,6 +238,14 @@ impl Store {
                 "todo",
                 vec!["Skript lesen", "Stimme wählen", "Aufnehmen", "Schneiden"],
             )],
+            files: vec![
+                Node::folder(
+                    "Projekte",
+                    vec![Node::folder("Alpha", vec![]), Node::folder("Beta", vec![])],
+                ),
+                Node::folder("Archiv", vec![Node::file("Alt.md")]),
+                Node::file("Liesmich.md"),
+            ],
             board: vec![
                 ("Zu tun", vec!["Skript lesen", "Stimme wählen"]),
                 ("Dabei", vec!["Aufnehmen"]),
