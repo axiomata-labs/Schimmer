@@ -107,9 +107,14 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **On Linux, gpui-kit frames every window whose frame is the app's.** With client-side decorations (asked for by
   `window::Opening` on Linux, and the only kind GNOME gives), gpui-component's root wraps the window in its own
   frame: a 20 px band for a shadow and for resizing, told to the compositor as the client inset every frame, and a
-  1 px line inside it whose colour 0.9.0 does not let an app change (0.12 takes it from the theme). The shell and
-  every overlay stand inside it (`shell::room`); a client inset of the shell's own would fight it each frame. The
-  line round the floating slabs is the one difference to macOS left (2026-12-02).
+  1 px line inside it, coloured by the theme's `window_border` since 0.12 (the shell makes it see-through,
+  `shell/dress.rs`; its room is still kept). The shell and every overlay stand inside it (`shell::room`); a client
+  inset of the shell's own would fight it each frame.
+- **gpui-base's groups answer the keyboard themselves since gpui-kit 0.12.** Its `Tabs` gives each `Tab` a focus of
+  its own and moves it with the arrows without choosing; its `RadioGroup` wraps round at the ends and takes the cross
+  arrows too. Schimmer's groups keep their own roving stop and choose with the arrows, stopping at the ends: the tabs
+  stand in a plain tab list (`Role::TabList`), the radios stop every plain arrow (`parts::plain_arrow`). Tests in
+  `parts/keys.rs`.
 - **`render_to_image` is not there on Linux.** A picture of a page (`look::shoot`) is taken on macOS; on Linux the
   compositor takes it (`tools/linux/look.sh`, Weston's screenshooter).
 - **Looking at Linux without a screen: Weston nested in Xvfb.** Vulkan on the CPU (llvmpipe) shows nothing in Xvfb

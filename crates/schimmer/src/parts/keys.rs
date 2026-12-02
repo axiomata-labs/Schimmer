@@ -13,7 +13,7 @@ use gpui_kit::{
     div, point, px,
 };
 
-use super::{Choice, Column, Dialog, Picker, Slider, Table, Tabs};
+use super::{Choice, Column, Dialog, Picker, Radio, Radios, Slider, Table, Tabs};
 
 /// A window with tabs and a choice, each keeping what it was asked for.
 struct Board {
@@ -94,6 +94,48 @@ fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut Tes
         Some(&("choice", 1)),
         "a key with a modifier is the app's"
     );
+}
+
+/// A window with radios one under the other, the third chosen.
+struct Group {
+    picks: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Render for Group {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let picks = Rc::clone(&self.picks);
+        Radios::new("radios", "Ton", ["Leise", "Mittel", "Laut"].map(Radio::new))
+            .chosen(2)
+            .on_pick(move |index, _, _| picks.borrow_mut().push(index))
+    }
+}
+
+#[gpui_kit::test]
+fn the_arrows_stop_at_the_last_radio_and_choose_on_the_way_back(cx: &mut TestAppContext) {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&picks);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Group { picks: kept })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    // The Tab key stops at the chosen radio, the last: down and the cross arrows go nowhere, never round to the first.
+    cx.simulate_keystrokes(window, "down right left");
+    assert!(
+        picks.borrow().is_empty(),
+        "nothing past the end: {:?}",
+        picks.borrow()
+    );
+    cx.simulate_keystrokes(window, "up");
+    assert_eq!(*picks.borrow(), vec![1]);
 }
 
 /// A window with a range slider, its state kept outside to read back.

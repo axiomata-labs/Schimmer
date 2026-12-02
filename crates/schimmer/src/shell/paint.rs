@@ -145,14 +145,6 @@ impl OnCard {
     }
 }
 
-impl IntoElement for OnCard {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for OnCard {
     type RequestLayoutState = ();
     type PrepaintState = ();

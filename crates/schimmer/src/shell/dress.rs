@@ -60,5 +60,8 @@ pub(super) fn theme(
         theme.ring = ink.opacity(0.6);
         // A slider sets a measure; nothing lives there: its bar is neutral.
         theme.slider_bar = ink.opacity(0.55);
+        // The line gpui-kit draws round a window whose frame is the app's (Linux): the slabs float over the desktop
+        // as on macOS, with no line round the window. Its room stays kept (`shell::room`).
+        theme.window_border = transparent_black();
     });
 }

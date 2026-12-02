@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::base::{Tab, Tabs as BaseTabs, spring};
+use gpui_kit::base::{Tab, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -233,7 +233,12 @@ impl RenderOnce for Tabs {
             TabsLook::Line => px(LINE / 2.),
             TabsLook::Pills => px(CONTROL_HEIGHT / 2.),
         };
-        let tabs = BaseTabs::new(self.id.clone())
+        // A tab list of its own, not gpui-base's `Tabs`: that one (since gpui-kit 0.12) gives each tab a focus of its
+        // own and moves it with the arrows without choosing; here the arrows choose (`stepped`) and stop at the ends.
+        let tabs = div()
+            .id(self.id.clone())
+            .role(Role::TabList)
+            .aria_orientation(Orientation::Horizontal)
             .relative()
             .flex()
             .flex_none()

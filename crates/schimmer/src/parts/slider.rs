@@ -100,10 +100,11 @@ fn keyed(value: f32, key: &str, step: f32, least: f32, most: f32) -> Option<f32>
     Some(next.clamp(least, most))
 }
 
-/// `value` on the grid of `step`, as a drag sets it, between `least` and `most`: steps added up never drift.
+/// `value` on the grid of `step` counted from `least`, as a drag sets it (gpui-base since gpui-kit 0.12), between
+/// `least` and `most`: steps added up never drift.
 fn snapped(value: f32, step: f32, least: f32, most: f32) -> f32 {
     let on_grid = if step > 0. {
-        (value / step).round() * step
+        least + ((value - least) / step).round() * step
     } else {
         value
     };
@@ -377,6 +378,9 @@ mod tests {
     fn a_step_lands_on_the_grid_and_inside_the_bounds() {
         assert_eq!(snapped(0.1 + 0.2, 0.1, 0., 1.), 0.3);
         assert_eq!(snapped(7.4, 1., 0., 10.), 7.);
+        // The grid counts from the least value, as a drag's does: 1, 3, 5, 7.
+        assert_eq!(snapped(5., 2., 1., 7.), 5.);
+        assert_eq!(snapped(5.8, 2., 1., 7.), 5.);
         assert_eq!(snapped(12., 1., 0., 10.), 10.);
         assert_eq!(snapped(0.25, 0., 0., 1.), 0.25, "no step, no grid");
     }

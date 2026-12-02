@@ -107,8 +107,9 @@ pub(super) fn gap_ground() -> Option<AnyElement> {
     })
 }
 
-/// The line gpui-kit draws round a window whose frame is the app's (Linux), inside its band, px. gpui-component
-/// 0.9.0 keeps it private (`BORDER_SIZE`): checked again at every version step of gpui-kit.
+/// The line gpui-kit draws round a window whose frame is the app's (Linux), inside its band, px — see-through here
+/// (`dress.rs`), its room kept all the same. gpui-component 0.12.0 keeps it private (`BORDER_SIZE`): checked again
+/// at every version step of gpui-kit.
 const FRAME_LINE: f32 = 1.;
 
 /// Asked before the window is closed by the close key the shell draws: `false` keeps it open.

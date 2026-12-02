@@ -11,7 +11,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _, MARK_EDGE, focus_of, roving, stepped};
+use super::{DISABLED, Inert as _, MARK_EDGE, focus_of, plain_arrow, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -211,6 +211,8 @@ impl RenderOnce for Radios {
             .map(|index| ElementId::from((self.id.clone(), SharedString::from(index.to_string()))))
             .collect();
         // One stop for the Tab key — the chosen radio, or the first while none is —, the arrows go on from there.
+        // gpui-base's group (since gpui-kit 0.12) sets the stop itself in the same way, and passes over a disabled
+        // chosen radio to the first one usable.
         let stop = self.chosen.unwrap_or(0).min(count.saturating_sub(1));
         let focuses: Rc<Vec<FocusHandle>> = Rc::new(
             ids.iter()
@@ -241,6 +243,10 @@ impl RenderOnce for Radios {
                                 cx.stop_propagation();
                                 window.focus(&neighbours[to], cx);
                                 pick(to, window, cx);
+                            } else if plain_arrow(event) {
+                                // gpui-base's group would wrap round to the other end; it leaves a key alone that
+                                // is handled already. What lies round the group (a scroll area) still gets it.
+                                window.prevent_default();
                             }
                         })
                     })

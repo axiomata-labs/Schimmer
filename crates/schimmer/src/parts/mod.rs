@@ -241,6 +241,17 @@ fn stepped(from: usize, count: usize, event: &KeyDownEvent, across: bool) -> Opt
     step(from, count, event.keystroke.key.as_str(), across)
 }
 
+/// Whether `event` is an arrow held without a modifier. A group whose primitive answers the arrows too (gpui-base's
+/// radio group since gpui-kit 0.12: it wraps round at the ends and takes the cross arrows as well) keeps every such
+/// arrow for itself, also where it steps nowhere: an option at the end stays chosen.
+fn plain_arrow(event: &KeyDownEvent) -> bool {
+    !event.keystroke.modifiers.modified()
+        && matches!(
+            event.keystroke.key.as_str(),
+            "left" | "right" | "up" | "down"
+        )
+}
+
 /// The focus of option `index` of a group in which only `stop` is reached by the Tab key — the chosen one, or the
 /// first while none is: the group is one stop, and arrows go from option to option (a roving tab stop).
 fn roving(focus: &FocusHandle, index: usize, stop: usize) -> FocusHandle {
