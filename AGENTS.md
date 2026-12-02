@@ -48,8 +48,9 @@ time to find out. Measurements and pitfalls go to `docs/`.
 
 - **Schimmer knows no app**: no text, page or setting of Hauch, Lirvel, Glut or Axiomata, and no crate of theirs. A
   part takes plain values and closures; an app keeps its own texts.
-- **Built to be public** (still private): licences MIT OR Apache-2.0, no dependency on a private repository;
-  `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`).
+- **Public** (since 2026-12-02; the gate runs on macOS, Linux and Windows in `.github/workflows/ci.yml`): licences
+  MIT OR Apache-2.0, no dependency on a private repository; `deny.toml` keeps git sources and GPL out
+  (`cargo deny check sources licenses`).
 - **gpui-kit is pinned here, exactly** (`=x.y.z`): the apps pin the same version. One version step every week or two;
   after one, build and test every app that wears Schimmer before it is merged.
 - **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the
