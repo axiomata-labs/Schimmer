@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ScrollArea,
+    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, Plane, ScrollArea,
     SortBoard, SortItem, SortLane, SortMove,
 };
 
@@ -27,6 +27,13 @@ pub fn group() -> Group {
                 title: "Scrollbereich",
                 about: "Rollt mit Schimmers eigener Leiste; ein Halt für die Tab-Taste, ↑ ↓ rollen.",
                 states: vec![state!("Bereich", scroll_area)],
+            },
+            Entry {
+                title: "Zeichenfläche",
+                about: "Zwei Finger verschieben, Kneifen oder ⌘ mit dem Rad zoomt, die mittlere Taste oder \
+                        Leertaste mit Ziehen schiebt; ein Rahmen über dem freien Grund wählt, mit ⇧ dazu. \
+                        + − 0 und die Pfeile, wenn sie den Fokus hat.",
+                states: vec![state!("Fläche", plane)],
             },
             Entry {
                 title: "Spalten, die nachrutschen",
@@ -100,6 +107,86 @@ fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         dock = dock.area(area.chosen(*chosen));
     }
     div().w(px(560.)).h(px(180.)).child(dock).into_any_element()
+}
+
+/// How large a thing on the sample's plane is, and its corner, in the plane's units.
+const THING: (f32, f32) = (100., 40.);
+const THING_CORNER: f32 = 10.;
+/// What lies on the sample's plane: a name and its place, in the plane's units.
+const PLANE_THINGS: [(&str, f32, f32); 4] = [
+    ("Quelle", 40., 40.),
+    ("Filter", 220., 90.),
+    ("Mischer", 120., 200.),
+    ("Ausgang", 320., 230.),
+];
+
+fn plane(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let choose = ctx.set(|store, (frame, more): (Bounds<f32>, bool)| {
+        let size = size(THING.0, THING.1);
+        let hit: Vec<usize> = (0..PLANE_THINGS.len())
+            .filter(|&index| {
+                let (_, x, y) = PLANE_THINGS[index];
+                Bounds {
+                    origin: point(x, y),
+                    size,
+                }
+                .intersects(&frame)
+            })
+            .collect();
+        if !more {
+            store.plane_chosen.clear();
+        }
+        for index in hit {
+            if !store.plane_chosen.contains(&index) {
+                store.plane_chosen.push(index);
+            }
+        }
+    });
+    let chosen = ctx.store.plane_chosen.clone();
+    let palette = Palette::of(cx);
+    let plane = Plane::new("plane", "Zeichenfläche", move |view, _, _| {
+        div()
+            .size_full()
+            .children(
+                PLANE_THINGS
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &(name, x, y))| {
+                        let at = view.place(Bounds {
+                            origin: point(x, y),
+                            size: size(THING.0, THING.1),
+                        });
+                        div()
+                            .absolute()
+                            .left(at.origin.x)
+                            .top(at.origin.y)
+                            .w(at.size.width)
+                            .h(at.size.height)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(view.scale(THING_CORNER))
+                            .bg(palette.well)
+                            .border_1()
+                            .border_color(if chosen.contains(&index) {
+                                palette.ink
+                            } else {
+                                palette.slab_edge
+                            })
+                            .text_color(palette.ink)
+                            .child(name)
+                    }),
+            )
+            .into_any_element()
+    })
+    .grid(20.)
+    .rulers()
+    .on_select(move |frame, keys, _, cx| choose((frame, keys.shift), cx));
+    div()
+        .w(px(560.))
+        .h(px(320.))
+        .child(plane)
+        .into_any_element()
 }
 
 fn aspect(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

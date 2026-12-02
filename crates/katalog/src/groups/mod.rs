@@ -97,6 +97,8 @@ pub struct Store {
     pub row: Option<usize>,
     pub list_row: Option<usize>,
     pub colour: Hsla,
+    /// The things chosen on the plane, by their place among `PLANE_THINGS`.
+    pub plane_chosen: Vec<usize>,
     pub slide: usize,
     pub popover: bool,
     pub disclosure: bool,
@@ -220,6 +222,7 @@ impl Store {
             row: Some(2),
             list_row: Some(3),
             colour: hsla(0.56, 0.62, 0.5, 1.),
+            plane_chosen: Vec::new(),
             slide: 0,
             popover: false,
             disclosure: false,

@@ -1297,3 +1297,113 @@ fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape
     cx.run_until_parked();
     assert_eq!(*closes.borrow(), 1);
 }
+
+/// A window with a plane at its top left, 400 by 300, keeping each view and each frame it is told of.
+struct Drawing {
+    views: Rc<RefCell<Vec<super::PlaneView>>>,
+    frames: Rc<RefCell<Vec<gpui_kit::Bounds<f32>>>>,
+}
+
+impl Render for Drawing {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (views, frames) = (Rc::clone(&self.views), Rc::clone(&self.frames));
+        div().w(px(400.)).h(px(300.)).child(
+            super::Plane::new("plane", "Zeichenfläche", |_, _, _| {
+                div().into_any_element()
+            })
+            .grid(10.)
+            .on_view(move |view, _, _| views.borrow_mut().push(view))
+            .on_select(move |frame, _, _, _| frames.borrow_mut().push(frame)),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn the_plane_zooms_and_moves_by_its_keys_and_a_drag_draws_a_frame_that_chooses(
+    cx: &mut TestAppContext,
+) {
+    let views = Rc::new(RefCell::new(Vec::new()));
+    let frames = Rc::new(RefCell::new(Vec::new()));
+    let (seen, framed) = (Rc::clone(&views), Rc::clone(&frames));
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Drawing {
+                    views: seen,
+                    frames: framed,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let last = |views: &Rc<RefCell<Vec<super::PlaneView>>>| {
+        *views.borrow().last().expect("a view was told")
+    };
+    // + zooms round the middle: the plane's point there stays.
+    cx.simulate_keystrokes(window, "=");
+    let near = last(&views);
+    assert_eq!(near.zoom, 1.25);
+    assert_eq!(near.to_plane(point(px(200.), px(150.))), point(200., 150.));
+    // 0 shows the plane at its own size again; → looks further right: what is seen moves left.
+    cx.simulate_keystrokes(window, "0 right");
+    let moved = last(&views);
+    assert_eq!(moved.zoom, 1.);
+    assert_eq!(moved.to_screen(point(40., 0.)).x, px(0.));
+    let told = views.borrow().len();
+    cx.simulate_keystrokes(window, "cmd-=");
+    assert_eq!(views.borrow().len(), told, "a key with ⌘ is the app's");
+
+    // A drag over the bare ground draws a frame; it tells the part of the plane it covers.
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.simulate_mouse_down(
+        point(px(100.), px(100.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    visual.simulate_mouse_move(
+        point(px(160.), px(130.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    visual.simulate_mouse_up(
+        point(px(160.), px(130.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    visual.run_until_parked();
+    let frame = *frames.borrow().last().expect("the frame was told");
+    assert_eq!(frame.origin, point(140., 100.));
+    assert_eq!(frame.size, gpui_kit::size(60., 30.));
+    // The middle button drags the plane.
+    visual.simulate_mouse_down(
+        point(px(100.), px(100.)),
+        MouseButton::Middle,
+        Modifiers::none(),
+    );
+    visual.simulate_mouse_move(
+        point(px(120.), px(90.)),
+        MouseButton::Middle,
+        Modifiers::none(),
+    );
+    visual.simulate_mouse_up(
+        point(px(120.), px(90.)),
+        MouseButton::Middle,
+        Modifiers::none(),
+    );
+    visual.run_until_parked();
+    assert_eq!(
+        last(&views).to_screen(point(40., 0.)),
+        point(px(20.), px(-10.))
+    );
+    assert_eq!(
+        frames.borrow().len(),
+        1,
+        "a drag of the plane draws no frame"
+    );
+}
