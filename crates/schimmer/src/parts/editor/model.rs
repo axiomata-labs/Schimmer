@@ -12,7 +12,7 @@ use gpui_kit::{
     Task, Window, point, px, size,
 };
 
-use crate::parts::lines::Span;
+use crate::parts::lines::{Span, Token};
 
 /// A stretch of a row's text from a cell on: characters one cell wide each, its tabs already spaces — or one wide
 /// character (CJK, an emoji) that takes two cells.
@@ -63,6 +63,92 @@ pub struct EditorRow {
     pub gutter: Option<SharedString>,
     /// Whether the cursor's line: tinted, its number firmer.
     pub current: bool,
+    /// Whether a fold begins here, and whether it is open: a chevron beside the number (where the frame has
+    /// [`EditorFrame::folding`]), a closed one always, an open one while the pointer is over the gutter.
+    pub fold: Option<FoldMark>,
+    /// How many lines lie folded away behind its text: a pill after its last character.
+    pub folded: Option<u32>,
+    /// The cells an indent guide runs down through it at.
+    pub guides: Arc<[u32]>,
+    /// The cell of the guide of the block round the cursor: firmer.
+    pub active_guide: Option<u32>,
+}
+
+/// Whether a fold is open or closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FoldMark {
+    Open,
+    Closed,
+}
+
+/// Where a click in the gutter landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GutterHit {
+    /// On a fold's chevron.
+    Fold,
+    /// Anywhere else: the number.
+    Number,
+}
+
+/// A run of ink in the minimap: cells of a row in a word's colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InkRun {
+    /// The cells it covers, the first taken, the last not.
+    pub from: u32,
+    pub to: u32,
+    pub token: Token,
+}
+
+/// The document in small, beside the text: rows of ink and the slider over what is in view.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Minimap {
+    /// Its rows in view, from the top: each its runs.
+    pub rows: Arc<[Arc<[InkRun]>]>,
+    /// How far its first row is pushed up out of view.
+    pub first_offset: Pixels,
+    /// A row's height and a cell's width in it.
+    pub row_px: Pixels,
+    pub cell_px: Pixels,
+    /// Where the slider stands from its top, and how high it is.
+    pub slider_top: Pixels,
+    pub slider_height: Pixels,
+}
+
+/// Where the main cursor is drawn while it glides, from the text's top left (the gutter and the frame's offset
+/// not counted): its head, and the tail of the streak it leaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CursorGlide {
+    pub head: Point<Pixels>,
+    pub tail: Point<Pixels>,
+}
+
+/// The pointer on the minimap: where from its top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MinimapPointer {
+    /// Down, Drag (also outside) or Up.
+    pub kind: MouseKind,
+    pub y: Pixels,
+}
+
+/// The words an editor says, in the app's language: English unless the app gives its own.
+#[derive(Clone)]
+pub struct EditorWords {
+    /// What a fold's pill says of the lines it hides: "12 lines folded".
+    pub folded: Rc<dyn Fn(u32) -> SharedString>,
+}
+
+impl Default for EditorWords {
+    fn default() -> Self {
+        Self {
+            folded: Rc::new(|count| {
+                if count == 1 {
+                    "1 line folded".into()
+                } else {
+                    format!("{count} lines folded").into()
+                }
+            }),
+        }
+    }
 }
 
 /// How a cursor is drawn.
@@ -147,6 +233,15 @@ pub struct EditorFrame {
     pub ime: Option<ImeContext>,
     /// What a screen reader says of where the cursor stands: „Zeile 3, Spalte 5“.
     pub status: SharedString,
+    /// Whether the gutter has a column for folds' chevrons: kept while the view moves, so the text does not.
+    pub folding: bool,
+    /// The heads of the blocks the view is inside, pinned at the top, the outermost first: their first rows.
+    pub sticky: Arc<[EditorRow]>,
+    /// How far the innermost head is pushed up by the block's end coming: none or less.
+    pub sticky_push: Pixels,
+    pub minimap: Option<Minimap>,
+    /// Where the main cursor is drawn while it glides; none: at its cell.
+    pub glide: Option<CursorGlide>,
 }
 
 /// Text typed, or finished by an input method.
@@ -197,12 +292,17 @@ pub struct EditorMetrics {
     pub cells: u32,
     pub cell_width: Pixels,
     pub row_height: Pixels,
+    /// How high the minimap is; none without one.
+    pub minimap_height: Pixels,
 }
 
 pub(crate) type OnKey = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> bool>;
 pub(crate) type OnText = Rc<dyn Fn(&EditorText, &mut Window, &mut App)>;
 pub(crate) type OnMouse = Rc<dyn Fn(&EditorMouse, &mut Window, &mut App)>;
-pub(crate) type OnGutter = Rc<dyn Fn(usize, MouseButton, Modifiers, &mut Window, &mut App)>;
+pub(crate) type OnGutter =
+    Rc<dyn Fn(usize, GutterHit, MouseButton, Modifiers, &mut Window, &mut App)>;
+pub(crate) type OnIndex = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub(crate) type OnMinimap = Rc<dyn Fn(&MinimapPointer, &mut Window, &mut App)>;
 pub(crate) type OnScroll = Rc<dyn Fn(Point<Pixels>, bool, &mut Window, &mut App)>;
 pub(crate) type OnScrollTo = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 pub(crate) type OnResize = Rc<dyn Fn(&EditorMetrics, &mut Window, &mut App)>;
@@ -215,6 +315,9 @@ pub(crate) struct Wiring {
     pub on_text: Option<OnText>,
     pub on_mouse: Option<OnMouse>,
     pub on_gutter: Option<OnGutter>,
+    pub on_fold_pill: Option<OnIndex>,
+    pub on_sticky: Option<OnIndex>,
+    pub on_minimap: Option<OnMinimap>,
     pub on_scroll: Option<OnScroll>,
     pub on_scroll_to: Option<OnScrollTo>,
     pub on_resize: Option<OnResize>,
@@ -228,6 +331,12 @@ pub(crate) struct Geometry {
     pub inner: Bounds<Pixels>,
     /// Where the text starts across: right of the gutter.
     pub text_left: Pixels,
+    /// Where the text ends across: left of the minimap and the scrollbar.
+    pub text_right: Pixels,
+    /// Where the column of folds' chevrons is, when there is one.
+    pub folds: Option<Bounds<Pixels>>,
+    /// Where the minimap is, when there is one.
+    pub minimap: Option<Bounds<Pixels>>,
     pub cell: Size<Pixels>,
 }
 
@@ -252,16 +361,80 @@ impl Geometry {
         if top >= self.inner.bottom() || top + self.cell.height <= self.inner.top() {
             return None;
         }
+        Some(self.cells_at(top, cell, cells))
+    }
+
+    /// The bounds of `cells` cells from `cell` on, in a row whose top is at `top`.
+    pub fn cells_at(&self, top: Pixels, cell: u32, cells: u32) -> Bounds<Pixels> {
         // Whole pixels, so neighbouring cells meet edge to edge; a line is never so long that its cells lose a
         // pixel as a float.
         let left = (f32::from(self.text_left) + f32::from(self.cell.width) * cell as f32).round();
         let right = (f32::from(self.text_left)
-            + f32::from(self.cell.width) * (cell + cells) as f32)
+            + f32::from(self.cell.width) * cell.saturating_add(cells) as f32)
             .round();
-        Some(Bounds::new(
+        Bounds::new(
             point(px(left), top),
             size(px(right - left), self.cell.height),
-        ))
+        )
+    }
+
+    /// The tops of the pinned heads of `frame`, the outermost first: the innermost pushed up as the frame says.
+    pub fn sticky_tops(&self, frame: &EditorFrame) -> Vec<Pixels> {
+        let count = frame.sticky.len();
+        (0..count)
+            .map(|at| {
+                // At most a handful of heads: the count is far inside what a float keeps.
+                let top = self.inner.top() + self.cell.height * at as f32;
+                if at + 1 == count {
+                    // Pushed up a row at most: further, it is gone.
+                    top + frame.sticky_push.clamp(-self.cell.height, Pixels::ZERO)
+                } else {
+                    top
+                }
+            })
+            .collect()
+    }
+
+    /// Where each pinned head shows, the outermost first, with its top: a head pushed up slides under the one above
+    /// it, so only what is below that shows of it.
+    pub fn sticky_rooms(&self, frame: &EditorFrame) -> Vec<(Pixels, Bounds<Pixels>)> {
+        let mut reached = self.inner.top();
+        self.sticky_tops(frame)
+            .into_iter()
+            .map(|top| {
+                let bottom = (top + self.cell.height).max(reached);
+                let room = Bounds::from_corners(
+                    point(self.inner.left(), top.max(reached)),
+                    point(self.text_right, bottom),
+                );
+                reached = bottom;
+                (top, room)
+            })
+            .collect()
+    }
+
+    /// Where the pinned heads end: none of them, the top.
+    pub fn sticky_bottom(&self, frame: &EditorFrame) -> Pixels {
+        self.sticky_rooms(frame)
+            .last()
+            .map_or(self.inner.top(), |(_, room)| room.bottom())
+    }
+
+    /// Where the pill of the lines folded behind `row` (the document's row `at`) stands: none without one, or out
+    /// of view.
+    pub fn pill(&self, frame: &EditorFrame, at: usize, row: &EditorRow) -> Option<Bounds<Pixels>> {
+        row.folded?;
+        let top = self.row_top(frame, at)?;
+        if top >= self.inner.bottom() || top + self.cell.height <= self.inner.top() {
+            return None;
+        }
+        let end = row
+            .stretches
+            .iter()
+            .map(super::draw::end_of)
+            .max()
+            .unwrap_or(0);
+        Some(self.cells_at(top, end.saturating_add(PILL_GAP), PILL_CELLS))
     }
 
     /// The row and the cell (with its fraction) under `position`, for `frame`.
@@ -279,6 +452,10 @@ impl Geometry {
         (row, cell)
     }
 }
+
+/// How many cells a fold's pill is wide, and how many stand between it and the text.
+pub(crate) const PILL_CELLS: u32 = 3;
+pub(crate) const PILL_GAP: u32 = 1;
 
 /// The scrollbar's view of an editor, kept apart so the bar can read it without the app.
 #[derive(Default)]
@@ -315,6 +492,11 @@ pub struct EditorScreen {
     pub(crate) told_focus: bool,
     /// The button held since it went down over the text.
     pub(crate) pressed: Option<MouseButton>,
+    /// Whether the press held is on the minimap.
+    pub(crate) pressed_minimap: bool,
+    /// Whether the pointer is over the gutter, and over the minimap.
+    pub(crate) gutter_hovered: bool,
+    pub(crate) minimap_hovered: bool,
     /// The last drag told, to tell again while the pointer is held still outside.
     pub(crate) last_drag: Option<EditorMouse>,
     /// Where the pointer was at the last drag, so a drag told again finds its row in the frame as it is then.
@@ -339,6 +521,9 @@ impl EditorScreen {
             told_metrics: None,
             told_focus: false,
             pressed: None,
+            pressed_minimap: false,
+            gutter_hovered: false,
+            minimap_hovered: false,
             last_drag: None,
             drag_at: None,
             repeating: None,
@@ -350,7 +535,7 @@ impl EditorScreen {
 
     /// Shows `frame`. A cursor that moved shows at once, before it blinks again.
     pub fn show(&mut self, frame: EditorFrame, cx: &mut gpui_kit::Context<Self>) {
-        if frame.cursors != self.frame.cursors {
+        if frame.cursors != self.frame.cursors || frame.glide != self.frame.glide {
             self.blink_on = true;
         }
         self.frame = frame;

@@ -5,6 +5,11 @@
 //! one), the text typed and composed, the mouse, the wheel, the scrollbar dragged, its size in rows and cells, and
 //! its focus. It never changes text itself.
 //!
+//! Beyond the rows it draws what the core says of them: folds (a chevron in the gutter, a pill where lines lie
+//! folded), indent guides, the heads of the blocks the view is inside pinned at the top, the document in small at
+//! the right (a minimap), and the main cursor gliding from one place to the next — frame by frame as the core gives
+//! them; nothing in the part moves by itself.
+//!
 //! What the app lays over the text — a completion's list, a search's bar — is placed at a cell
 //! ([`EditorView::overlay`], [`EditorScreen::cell_bounds`]).
 //!
@@ -13,6 +18,8 @@
 mod draw;
 mod input;
 mod model;
+mod paint;
+mod pointer;
 #[cfg(test)]
 mod tests;
 
@@ -24,15 +31,16 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
 pub use model::{
-    CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMetrics, EditorMouse, EditorRow,
-    EditorScreen, EditorText, ImeContext, MarkKind, MouseKind, Stretch,
+    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMetrics, EditorMouse,
+    EditorRow, EditorScreen, EditorText, EditorWords, FoldMark, GutterHit, ImeContext, InkRun,
+    MarkKind, Minimap, MinimapPointer, MouseKind, Stretch,
 };
 
-use self::draw::{Look, char_at, look_of, paint_row, paint_wave, row_of};
 use self::model::{
-    Geometry, Mirror, OnFocus, OnGutter, OnKey, OnMouse, OnResize, OnScroll, OnScrollTo, OnText,
-    Wiring,
+    Mirror, OnFocus, OnGutter, OnIndex, OnKey, OnMinimap, OnMouse, OnResize, OnScroll, OnScrollTo,
+    OnText, Wiring,
 };
+use self::paint::Drawing;
 use super::intercept::intercept_keys;
 use super::space::dressed;
 use crate::ring::KeyedRing as _;
@@ -46,20 +54,12 @@ const LINE_HEIGHT: f32 = 1.5;
 const ADVANCE_GUESS: f32 = 0.6;
 /// The room round the rows inside the well, px.
 const PAD: f32 = 8.;
-/// The room between the gutter's numbers and the text, px.
-const GUTTER_GAP: f32 = 16.;
-/// The room kept free at the right for the scrollbar, px.
-const BAR_ROOM: f32 = 12.;
 /// The well's corner, px.
 const CORNER: f32 = 8.;
-/// How thick a cursor drawn as a line is, and its frame without the focus, px.
-const CURSOR_LINE: f32 = 2.;
-/// How strongly the cursor's line is tinted, of the ink.
-const CURRENT_LINE: f32 = 0.05;
 /// How long a cursor shows, and how long it is gone, while it blinks.
 const BLINK: Duration = Duration::from_millis(530);
 /// How often a drag held still outside the text is told again, so the view scrolls on.
-const DRAG_REPEAT: Duration = Duration::from_millis(50);
+pub(crate) const DRAG_REPEAT: Duration = Duration::from_millis(50);
 
 /// An editor's surface: the part of [`EditorScreen`].
 #[derive(IntoElement)]
@@ -73,6 +73,8 @@ pub struct EditorView {
     line_height: f32,
     ligatures: bool,
     current_line: bool,
+    glow: bool,
+    words: EditorWords,
     overlays: Vec<(usize, u32, AnyElement)>,
     wiring: Wiring,
 }
@@ -94,6 +96,8 @@ impl EditorView {
             line_height: LINE_HEIGHT,
             ligatures: true,
             current_line: true,
+            glow: false,
+            words: EditorWords::default(),
             overlays: Vec::new(),
             wiring: Wiring::default(),
         }
@@ -172,12 +176,49 @@ impl EditorView {
         self
     }
 
-    /// Tells the app a click in the gutter: the row, the button, the keys held.
+    /// Tells the app a click in the gutter: the row, whether on a fold's chevron or the number, the button, the
+    /// keys held.
     pub fn on_gutter(
         mut self,
-        on_gutter: impl Fn(usize, MouseButton, Modifiers, &mut Window, &mut App) + 'static,
+        on_gutter: impl Fn(usize, GutterHit, MouseButton, Modifiers, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.wiring.on_gutter = Some(Rc::new(on_gutter) as OnGutter);
+        self
+    }
+
+    /// Tells the app a click on the pill of the lines folded behind a row: the row.
+    pub fn on_fold_pill(
+        mut self,
+        on_fold_pill: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.wiring.on_fold_pill = Some(Rc::new(on_fold_pill) as OnIndex);
+        self
+    }
+
+    /// Tells the app a click on a pinned head: its place among them, the outermost first.
+    pub fn on_sticky(mut self, on_sticky: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.wiring.on_sticky = Some(Rc::new(on_sticky) as OnIndex);
+        self
+    }
+
+    /// Tells the app what the pointer does on the minimap: a press there, its drag wherever it goes, its end.
+    pub fn on_minimap(
+        mut self,
+        on_minimap: impl Fn(&MinimapPointer, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.wiring.on_minimap = Some(Rc::new(on_minimap) as OnMinimap);
+        self
+    }
+
+    /// Whether the cursor and its number glow softly in the accent: off unless said otherwise.
+    pub fn glow(mut self, on: bool) -> Self {
+        self.glow = on;
+        self
+    }
+
+    /// The words the editor says, in the app's language.
+    pub fn words(mut self, words: EditorWords) -> Self {
+        self.words = words;
         self
     }
 
@@ -251,486 +292,7 @@ impl ScrollbarHandle for Rows {
     }
 }
 
-/// How an editor is drawn this frame.
-struct Drawing {
-    palette: Palette,
-    font: Font,
-    font_size: Pixels,
-    cell: Size<Pixels>,
-    current_line: bool,
-}
-
-impl Drawing {
-    /// Where the gutter ends and the text starts, from the room's left.
-    fn gutter_width(&self, frame: &EditorFrame) -> Pixels {
-        if frame.gutter_cells == 0 {
-            return Pixels::ZERO;
-        }
-        (self.cell.width * f32::from(frame.gutter_cells) + px(GUTTER_GAP)).round()
-    }
-
-    /// Lays out and tells: where the rows are, how many fit, the focus.
-    fn prepaint(
-        &self,
-        screen: &mut EditorScreen,
-        inner: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<EditorScreen>,
-    ) {
-        let text_left = inner.left() + self.gutter_width(&screen.frame);
-        screen.geometry = Some(Geometry {
-            inner,
-            text_left,
-            cell: self.cell,
-        });
-        let height = f32::from(self.cell.height).max(1.);
-        let mirror = &screen.mirror;
-        mirror.bounds.set(inner);
-        mirror.row_height.set(height);
-        mirror.total_rows.set(screen.frame.total_rows);
-        // A document's rows are never so many that their height loses a pixel that matters.
-        mirror
-            .top
-            .set(screen.frame.first_row as f32 * height + f32::from(screen.frame.offset));
-        let rows_in = f32::from(inner.size.height) / height;
-        let across = f32::from(inner.right() - text_left - px(BAR_ROOM))
-            / f32::from(self.cell.width).max(1.);
-        // Counts of rows and cells on a screen: far inside what the casts keep.
-        let metrics = EditorMetrics {
-            rows: rows_in.floor().max(0.) as usize,
-            shown: rows_in.ceil().max(0.) as usize + 1,
-            cells: across.floor().max(0.) as u32,
-            cell_width: self.cell.width,
-            row_height: self.cell.height,
-        };
-        if metrics.rows > 0 && screen.told_metrics != Some(metrics) {
-            screen.told_metrics = Some(metrics);
-            if let Some(on_resize) = screen.wiring.on_resize.clone() {
-                window.defer(cx, move |window, cx| on_resize(&metrics, window, cx));
-            }
-        }
-        // An editor in a window gone to the back has no focus either.
-        let focused = screen.focus.is_focused(window) && window.is_window_active();
-        if focused != screen.told_focus {
-            screen.told_focus = focused;
-            if !focused {
-                // A composition left open would keep every key from the app: it is taken as it stands. A drag
-                // held while the window went to the back ends.
-                screen.finish_composing(window, cx);
-                screen.let_go();
-            }
-            if let Some(on_focus) = screen.wiring.on_focus.clone() {
-                window.defer(cx, move |window, cx| on_focus(focused, window, cx));
-            }
-        }
-    }
-
-    fn paint(&self, screen: &EditorScreen, window: &mut Window, cx: &mut App) {
-        let Some(geometry) = screen.geometry else {
-            return;
-        };
-        let frame = &screen.frame;
-        let palette = &self.palette;
-        let inner = geometry.inner;
-        window.with_content_mask(Some(ContentMask { bounds: inner }), |window| {
-            // The cursor's line, tinted under everything else.
-            if self.current_line {
-                for (at, row) in frame.rows.iter().enumerate() {
-                    if let Some(top) = geometry
-                        .row_top(frame, frame.first_row + at)
-                        .filter(|_| row.current)
-                    {
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(inner.left(), top),
-                                size(inner.size.width, self.cell.height),
-                            ),
-                            palette.ink.opacity(CURRENT_LINE),
-                        ));
-                    }
-                }
-            }
-            let mut waves = Vec::new();
-            for mark in frame.marks.iter() {
-                let cells = mark.to_cell.saturating_sub(mark.from_cell);
-                // Cut to the room: a mark may reach far past it (a diagnostic to the end of a long line).
-                let Some(bounds) = geometry
-                    .cells(frame, mark.row, mark.from_cell, cells)
-                    .filter(|_| cells > 0)
-                    .map(|bounds| bounds.intersect(&inner))
-                    .filter(|bounds| bounds.size.width > Pixels::ZERO)
-                else {
-                    continue;
-                };
-                match look_of(mark.kind, palette) {
-                    Look::Ground(colour) => window.paint_quad(fill(bounds, colour)),
-                    Look::Frame(colour) => {
-                        window.paint_quad(outline(bounds, colour, BorderStyle::Solid))
-                    }
-                    Look::Wave(colour) => waves.push((bounds, colour)),
-                }
-            }
-            for (at, row) in frame.rows.iter().enumerate() {
-                let Some(top) = geometry.row_top(frame, frame.first_row + at) else {
-                    continue;
-                };
-                if top >= inner.bottom() {
-                    break;
-                }
-                let drawn = row_of(
-                    row,
-                    &self.font,
-                    self.font_size,
-                    palette.ink,
-                    palette,
-                    window,
-                );
-                paint_row(
-                    &drawn,
-                    geometry.text_left,
-                    top,
-                    self.cell.width,
-                    self.cell.height,
-                    window,
-                    cx,
-                );
-                if let Some(label) = &row.gutter {
-                    self.paint_gutter(label, row.current, inner.left(), top, frame, window, cx);
-                }
-            }
-            for (bounds, colour) in waves {
-                paint_wave(bounds, colour, window);
-            }
-            self.paint_cursors(screen, &geometry, window, cx);
-        });
-    }
-
-    /// A row's label in the gutter, right-aligned in its cells: the cursor's line firmer.
-    #[allow(clippy::too_many_arguments)]
-    fn paint_gutter(
-        &self,
-        label: &SharedString,
-        current: bool,
-        left: Pixels,
-        top: Pixels,
-        frame: &EditorFrame,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let colour = if current {
-            self.palette.ink
-        } else {
-            self.palette.quiet
-        };
-        let run = TextRun {
-            len: label.len(),
-            font: self.font.clone(),
-            color: colour,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let shaped = window
-            .text_system()
-            .shape_line(label.clone(), self.font_size, &[run], None);
-        let right = left + self.cell.width * f32::from(frame.gutter_cells);
-        let at = point(right - shaped.width, top);
-        let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
-    }
-
-    /// The cursors: their shape while focused and blinking on, a frame without the focus; what an input method
-    /// composes at the first.
-    fn paint_cursors(
-        &self,
-        screen: &EditorScreen,
-        geometry: &Geometry,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let frame = &screen.frame;
-        let focused = screen.focus.is_focused(window) && window.is_window_active();
-        let colour = self.palette.accent;
-        let ground = Hsla {
-            a: 1.,
-            ..self.palette.well
-        };
-        for (index, cursor) in frame.cursors.iter().enumerate() {
-            let under = cursor
-                .row
-                .checked_sub(frame.first_row)
-                .and_then(|at| frame.rows.get(at))
-                .and_then(|row| char_at(row, cursor.cell));
-            let cells = if under.as_ref().is_some_and(|(_, wide)| *wide) {
-                2
-            } else {
-                1
-            };
-            let Some(place) = geometry.cells(frame, cursor.row, cursor.cell, cells) else {
-                continue;
-            };
-            if index == 0
-                && let Some(marked) = &screen.marked
-            {
-                self.paint_marked(&marked.text, place, ground, window, cx);
-                continue;
-            }
-            if !focused {
-                window.paint_quad(outline(place, colour, BorderStyle::Solid));
-                continue;
-            }
-            if !screen.blink_on {
-                continue;
-            }
-            match cursor.shape {
-                CursorShape::Bar => window.paint_quad(fill(
-                    Bounds::new(place.origin, size(px(CURSOR_LINE), place.size.height)),
-                    colour,
-                )),
-                CursorShape::Underline => window.paint_quad(fill(
-                    Bounds::new(
-                        point(place.left(), place.bottom() - px(CURSOR_LINE)),
-                        size(place.size.width, px(CURSOR_LINE)),
-                    ),
-                    colour,
-                )),
-                CursorShape::Block => {
-                    window.paint_quad(fill(place, colour));
-                    // The character under the block, in the ground's colour so it reads on the cursor.
-                    if let Some((text, _)) = under.filter(|(text, _)| !text.trim().is_empty()) {
-                        let run = TextRun {
-                            len: text.len(),
-                            font: self.font.clone(),
-                            color: ground,
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        };
-                        let shaped =
-                            window
-                                .text_system()
-                                .shape_line(text, self.font_size, &[run], None);
-                        let _ = shaped.paint(
-                            place.origin,
-                            self.cell.height,
-                            TextAlign::Left,
-                            None,
-                            window,
-                            cx,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    /// What an input method composes, underlined over the ground at `place`.
-    fn paint_marked(
-        &self,
-        marked: &str,
-        place: Bounds<Pixels>,
-        ground: Hsla,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let run = TextRun {
-            len: marked.len(),
-            font: self.font.clone(),
-            color: self.palette.ink,
-            background_color: None,
-            underline: Some(UnderlineStyle {
-                thickness: px(1.),
-                color: None,
-                wavy: false,
-            }),
-            strikethrough: None,
-        };
-        let shaped = window.text_system().shape_line(
-            SharedString::from(marked.to_owned()),
-            self.font_size,
-            &[run],
-            None,
-        );
-        window.paint_quad(fill(
-            Bounds::new(place.origin, size(shaped.width, self.cell.height)),
-            ground,
-        ));
-        let _ = shaped.paint(
-            place.origin,
-            self.cell.height,
-            TextAlign::Left,
-            None,
-            window,
-            cx,
-        );
-    }
-}
-
 impl EditorScreen {
-    /// Tells the app what the mouse did.
-    fn tell_mouse(&self, said: EditorMouse, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(on_mouse) = self.wiring.on_mouse.clone() {
-            window.defer(cx, move |window, cx| on_mouse(&said, window, cx));
-        }
-    }
-
-    /// A button went down over the editor: in the gutter a click there, else over the text.
-    fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(geometry) = self.geometry else {
-            return;
-        };
-        let (row, cell) = geometry.spot(&self.frame, event.position);
-        if event.position.x < geometry.text_left && self.frame.gutter_cells > 0 {
-            if let Some(on_gutter) = self.wiring.on_gutter.clone() {
-                let (button, modifiers) = (event.button, event.modifiers);
-                window.defer(cx, move |window, cx| {
-                    on_gutter(row, button, modifiers, window, cx)
-                });
-            }
-            return;
-        }
-        self.pressed = Some(event.button);
-        self.blink_on = true;
-        let said = EditorMouse {
-            kind: MouseKind::Down,
-            row,
-            cell,
-            click_count: event.click_count,
-            modifiers: event.modifiers,
-            button: Some(event.button),
-        };
-        self.last_drag = Some(said);
-        self.tell_mouse(said, window, cx);
-        cx.notify();
-    }
-
-    /// A button came up, wherever the pointer is: a press over the text ends.
-    fn lifted(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pressed != Some(event.button) {
-            return;
-        }
-        self.let_go();
-        let Some(geometry) = self.geometry else {
-            return;
-        };
-        let (row, cell) = geometry.spot(&self.frame, event.position);
-        let said = EditorMouse {
-            kind: MouseKind::Up,
-            row,
-            cell,
-            click_count: event.click_count,
-            modifiers: event.modifiers,
-            button: Some(event.button),
-        };
-        self.tell_mouse(said, window, cx);
-    }
-
-    /// The pointer moved, `over` the editor or not: a drag goes on — told again and again while held outside —,
-    /// a move over the text is told once per cell.
-    fn moved(
-        &mut self,
-        event: &MouseMoveEvent,
-        over: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(geometry) = self.geometry else {
-            return;
-        };
-        let (row, cell) = geometry.spot(&self.frame, event.position);
-        if let Some(button) = self.pressed {
-            if event.pressed_button != Some(button) {
-                // The button came up where no window heard it.
-                self.let_go();
-                return;
-            }
-            let said = EditorMouse {
-                kind: MouseKind::Drag,
-                row,
-                cell,
-                click_count: self.last_drag.map_or(1, |last| last.click_count),
-                modifiers: event.modifiers,
-                button: Some(button),
-            };
-            self.last_drag = Some(said);
-            self.drag_at = Some(event.position);
-            self.tell_mouse(said, window, cx);
-            let outside = !geometry.inner.contains(&event.position);
-            if outside && self.repeating.is_none() {
-                self.repeating = Some(cx.spawn_in(window, async move |this, cx| {
-                    loop {
-                        cx.background_executor().timer(DRAG_REPEAT).await;
-                        let told = this.update_in(cx, |screen, window, cx| {
-                            screen.drag_again(window, cx);
-                        });
-                        if told.is_err() {
-                            break;
-                        }
-                    }
-                }));
-            } else if !outside {
-                self.repeating = None;
-            }
-            return;
-        }
-        if !over || event.position.x < geometry.text_left {
-            self.last_move = None;
-            return;
-        }
-        // Once per cell: a cell's fraction changes with every pixel.
-        let at = (row, cell.floor() as i64);
-        if self.last_move == Some(at) {
-            return;
-        }
-        self.last_move = Some(at);
-        self.tell_mouse(
-            EditorMouse {
-                kind: MouseKind::Move,
-                row,
-                cell,
-                click_count: 0,
-                modifiers: event.modifiers,
-                button: None,
-            },
-            window,
-            cx,
-        );
-    }
-
-    /// Tells the last drag again, its row and cell found in the frame as it is now: the view may have scrolled.
-    fn drag_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(said), Some(at), Some(geometry)) = (self.last_drag, self.drag_at, self.geometry)
-        else {
-            return;
-        };
-        if self.pressed.is_none() {
-            return;
-        }
-        let (row, cell) = geometry.spot(&self.frame, at);
-        self.tell_mouse(EditorMouse { row, cell, ..said }, window, cx);
-    }
-
-    /// Ends a press: no more drags.
-    fn let_go(&mut self) {
-        self.pressed = None;
-        self.repeating = None;
-        self.last_drag = None;
-        self.drag_at = None;
-    }
-
-    /// Tells the app a turn of the wheel, px.
-    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let height = self
-            .geometry
-            .map_or(px(1.), |geometry| geometry.cell.height);
-        let (delta, precise) = match event.delta {
-            ScrollDelta::Pixels(delta) => (delta, true),
-            ScrollDelta::Lines(_) => (event.delta.pixel_delta(height), false),
-        };
-        if let Some(on_scroll) = self.wiring.on_scroll.clone() {
-            window.defer(cx, move |window, cx| on_scroll(delta, precise, window, cx));
-        }
-    }
-
     /// Keeps the cursor blinking while it may, and still while it may not.
     fn keep_blinking(&mut self, may: bool, cx: &mut Context<Self>) {
         if !may {
@@ -801,12 +363,15 @@ impl RenderOnce for EditorView {
             .advance(font_id, font_size, 'M')
             .map_or(font_size * ADVANCE_GUESS, |advance| advance.width);
         let reduce_motion = cx.reduce_motion();
+        let has_focus = self.screen.read(cx).focus.is_focused(window) && window.is_window_active();
         let drawing = Rc::new(Drawing {
             palette,
             font,
             font_size,
             cell: size(width, (font_size * self.line_height).round()),
             current_line: self.current_line,
+            glow: self.glow && has_focus,
+            reduce_motion,
         });
         let screen = self.screen.clone();
         let wiring = self.wiring.clone();
@@ -831,6 +396,16 @@ impl RenderOnce for EditorView {
         {
             window.defer(cx, move |window, cx| on_scroll_to(wanted, window, cx));
         }
+        // The cursor's line says what lies folded behind it, where something does.
+        let folded = frame_rows
+            .rows
+            .iter()
+            .find(|row| row.current)
+            .and_then(|row| row.folded);
+        let spoken_status: SharedString = match folded {
+            Some(count) => format!("{status}, {}", (self.words.folded)(count)).into(),
+            None => status,
+        };
         let (prepaint_screen, paint_screen) = (screen.clone(), screen.clone());
         let (prepaint_drawing, paint_drawing) = (drawing.clone(), drawing.clone());
         let input_focus = focus.clone();
@@ -882,7 +457,7 @@ impl RenderOnce for EditorView {
             .role(Role::MultilineTextInput)
             .aria_label(self.name)
             .aria_value(line)
-            .aria_description(status)
+            .aria_description(spoken_status)
             .relative()
             .size_full()
             .min_h_0()

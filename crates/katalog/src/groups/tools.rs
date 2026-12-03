@@ -14,7 +14,8 @@ use schimmer::parts::{
 };
 use schimmer::shell::Palette;
 
-use super::{Ctx, Entry, Group, editing, screens};
+use super::editing::{self, Sample};
+use super::{Ctx, Entry, Group, screens};
 use crate::state;
 
 /// How wide and high a diff sample is, px.
@@ -104,11 +105,16 @@ pub fn group() -> Group {
                     getönt, eine Auswahl über Zeilen, Treffer einer Suche, Klammerpaare und Diagnosen als \
                     Wellenlinie; eine umbrochene Zeile ohne Nummer, breite Zeichen auf zwei Zellen. Den Text, \
                     das Umbrechen und was eine Taste tut rechnet der Kern der App; hier blättern Rad und \
-                    Scrollbalken, tippen geht nicht.",
+                    Scrollbalken, tippen geht nicht. Dazu Faltungen mit Chevron und Pille, Einrückungslinien, \
+                    oben angepinnte Kopfzeilen, eine Minimap und das Gleiten des Cursors.",
                 states: vec![
                     state!("Code", editor),
                     state!("Suche", editor_found),
                     state!("Cursor", editor_cursors),
+                    state!("Gefaltet", editor_folded),
+                    state!("Sticky", editor_sticky),
+                    state!("Minimap", editor_minimap),
+                    state!("Gleiten", editor_glide),
                 ],
             },
         ],
@@ -218,7 +224,13 @@ fn editor(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         editing::mark(5, 0..7, MarkKind::Selection),
         editing::mark(wrong, wrong_cells, MarkKind::Error),
     ];
-    editor_sample("editor-code", 5, cursors, marks, window, cx)
+    let sample = Sample {
+        current: 5,
+        cursors,
+        marks,
+        ..Sample::default()
+    };
+    editor_sample("editor-code", sample, 0., window, cx)
 }
 
 /// A search for „und“ standing on its second match, the cursor's word where it occurs again, a bracket pair, and
@@ -251,7 +263,13 @@ fn editor_found(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         marks.push(editing::mark(row, cells, kind));
     }
     let cursors = vec![editing::cursor(8, 4, EditorCursorShape::Block)];
-    editor_sample("editor-found", 8, cursors, marks, window, cx)
+    let sample = Sample {
+        current: 8,
+        cursors,
+        marks,
+        ..Sample::default()
+    };
+    editor_sample("editor-found", sample, 0., window, cx)
 }
 
 /// Several cursors at once, as a core gives them: one on each of three lines.
@@ -259,59 +277,112 @@ fn editor_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let cursors: Vec<EditorCursor> = (4..7)
         .map(|row| editing::cursor(row, 4, EditorCursorShape::Bar))
         .collect();
-    editor_sample("editor-cursors", 5, cursors, Vec::new(), window, cx)
+    let sample = Sample {
+        current: 5,
+        cursors,
+        ..Sample::default()
+    };
+    editor_sample("editor-cursors", sample, 0., window, cx)
 }
 
 /// An editor on the sample from the row the wheel and the scrollbar moved it to.
 fn editor_sample(
     id: &'static str,
-    current: usize,
-    cursors: Vec<EditorCursor>,
-    marks: Vec<EditorMark>,
+    sample: Sample,
+    top: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let screen = window.use_keyed_state(id, cx, |_, cx| EditorScreen::new(cx));
-    // Where the view stands, in rows and a fraction, and how many rows are shown.
-    let view = window.use_keyed_state(SharedString::from(format!("{id}-view")), cx, |_, _| {
-        (0f32, 0usize, px(1.))
+    // Where the view stands, in rows and a fraction; how many rows are shown; a row's height, a cell's width.
+    let view = window.use_keyed_state(SharedString::from(format!("{id}-view")), cx, move |_, _| {
+        (top, 0usize, px(1.), px(1.))
     });
-    let (top, shown, row_height) = *view.read(cx);
+    let (top, shown, row_height, cell_width) = *view.read(cx);
     let first_row = top.floor() as usize;
-    let mut frame = editing::frame(first_row, shown, current, cursors, marks);
+    let mut frame = editing::frame(first_row, shown, &sample, cell_width, row_height);
     frame.offset = row_height * top.fract();
     screen.update(cx, |screen, cx| {
         if screen.frame() != &frame {
             screen.show(frame, cx);
         }
     });
-    let last = editing::rows(current).len().saturating_sub(1) as f32;
+    let last = editing::rows(sample.current, sample.folded)
+        .len()
+        .saturating_sub(1) as f32;
     let (scrolled, dragged, sized) = (view.clone(), view.clone(), view);
     div()
         .w(px(EDITOR_WIDTH))
         .h(px(EDITOR_HEIGHT))
         .child(
             EditorView::new(id, "main.rs", &screen)
+                .glow(sample.glide.is_some())
                 .on_scroll(move |delta, _, _, cx| {
-                    scrolled.update(cx, |(top, _, height), cx| {
+                    scrolled.update(cx, |(top, _, height, _), cx| {
                         *top = (*top - f32::from(delta.y) / f32::from(*height)).clamp(0., last);
                         cx.notify();
                     });
                 })
                 .on_scroll_to(move |row, _, cx| {
-                    dragged.update(cx, |(top, _, _), cx| {
+                    dragged.update(cx, |(top, _, _, _), cx| {
                         *top = row.clamp(0., last);
                         cx.notify();
                     });
                 })
                 .on_resize(move |metrics, _, cx| {
-                    sized.update(cx, |(_, shown, height), cx| {
-                        (*shown, *height) = (metrics.shown, metrics.row_height);
+                    sized.update(cx, |(_, shown, height, width), cx| {
+                        (*shown, *height, *width) =
+                            (metrics.shown, metrics.row_height, metrics.cell_width);
                         cx.notify();
                     });
                 }),
         )
         .into_any_element()
+}
+
+/// The first function's body folded: a closed chevron beside its head, a pill after it; the other blocks' chevrons
+/// show while the pointer is over the gutter.
+fn editor_folded(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 3,
+        cursors: vec![editing::cursor(3, 3, EditorCursorShape::Bar)],
+        folded: true,
+        ..Sample::default()
+    };
+    editor_sample("editor-folded", sample, 0., window, cx)
+}
+
+/// Scrolled into the loop: the heads of the function and of the loop stay pinned at the top.
+fn editor_sticky(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 8,
+        cursors: vec![editing::cursor(8, 8, EditorCursorShape::Bar)],
+        ..Sample::default()
+    };
+    editor_sample("editor-sticky", sample, 6., window, cx)
+}
+
+/// The document in small at the right, its slider over the rows in view.
+fn editor_minimap(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 5,
+        cursors: vec![editing::cursor(5, 7, EditorCursorShape::Bar)],
+        minimap: true,
+        ..Sample::default()
+    };
+    editor_sample("editor-minimap", sample, 0., window, cx)
+}
+
+/// One frame of a glide: the cursor on its way from the function's head down into the loop, its streak behind it,
+/// glowing.
+fn editor_glide(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 6,
+        cursors: vec![editing::cursor(6, 9, EditorCursorShape::Block)],
+        glide: Some(((14., 5.4), (30., 3.))),
+        ..Sample::default()
+    };
+    editor_sample("editor-glide", sample, 0., window, cx)
 }
 
 /// The plan's nodes and edges are the app's data, made once (`Plan::small` below); the graph lays them out.

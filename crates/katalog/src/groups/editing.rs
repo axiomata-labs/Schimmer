@@ -5,8 +5,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use gpui_kit::{Pixels, point, px};
 use schimmer::parts::editor::{
-    CursorShape, EditorCursor, EditorFrame, EditorMark, EditorRow, ImeContext, MarkKind, Stretch,
+    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorRow, FoldMark,
+    ImeContext, InkRun, MarkKind, Minimap, Stretch,
 };
 use schimmer::parts::{Span, Token};
 
@@ -35,6 +37,9 @@ pub const SOURCE: [&str; 17] = [
 pub const WRAP: usize = 72;
 /// The gutter's width, in cells: room for the highest number.
 pub const GUTTER: u16 = 2;
+/// A minimap row's height and a cell's width in it, px.
+const MINIMAP_ROW: f32 = 2.;
+const MINIMAP_CELL: f32 = 1.;
 /// The words of the language the stand-in knows.
 const KEYWORDS: [&str; 10] = [
     "use", "fn", "let", "mut", "for", "in", "as", "pub", "return", "if",
@@ -161,12 +166,60 @@ fn cut(spans: &[Span], range: Range<usize>) -> Vec<Span> {
         .collect()
 }
 
-/// Every row of the sample: its lines wrapped at [`WRAP`] cells, the number on a line's first row only; and for
-/// each row its line and the line's byte it starts at.
-pub fn rows(current: usize) -> Vec<(EditorRow, usize, usize)> {
+/// The blocks of the sample: the lines they start and end on.
+const BLOCKS: [(usize, usize); 3] = [(3, 9), (5, 7), (11, 16)];
+/// How many cells an indent is.
+const INDENT: u32 = 4;
+/// The block the sample folds, when it is folded.
+const FOLD: (usize, usize) = (3, 9);
+
+/// The innermost block line `line` lies inside, its head and its end not counted.
+fn block_of(line: usize) -> Option<(usize, usize)> {
+    BLOCKS
+        .iter()
+        .filter(|(start, end)| *start < line && line < *end)
+        .min_by_key(|(start, end)| end - start)
+        .copied()
+}
+
+/// How many cells line `line` is indented.
+fn indent_of(line: usize) -> u32 {
+    // The sample's lines are short: their cells fit a u32.
+    SOURCE[line].chars().take_while(|ch| *ch == ' ').count() as u32
+}
+
+/// What the gutter and the guides show of line `line`'s first row, the cursor on line `current`.
+fn decorated(mut row: EditorRow, line: usize, current: usize, folded: bool) -> EditorRow {
+    row.guides = (0..indent_of(line).div_ceil(INDENT))
+        .map(|level| level * INDENT)
+        .filter(|cell| *cell < indent_of(line))
+        .collect();
+    row.active_guide = block_of(current)
+        .filter(|(start, end)| *start < line && line < *end)
+        .map(|(start, _)| indent_of(start));
+    row.fold = BLOCKS.iter().find(|(start, _)| *start == line).map(|_| {
+        if folded && line == FOLD.0 {
+            FoldMark::Closed
+        } else {
+            FoldMark::Open
+        }
+    });
+    if folded && line == FOLD.0 {
+        // A count of the sample's lines: it fits a u32.
+        row.folded = Some((FOLD.1 - FOLD.0 - 1) as u32);
+    }
+    row
+}
+
+/// Every row of the sample: its lines wrapped at [`WRAP`] cells, the number on a line's first row only, and the body
+/// of [`FOLD`] left out where it is `folded`; and for each row its line and the line's byte it starts at.
+pub fn rows(current: usize, folded: bool) -> Vec<(EditorRow, usize, usize)> {
     let spans = highlight(&SOURCE);
     let mut out = Vec::new();
     for (index, line) in SOURCE.iter().enumerate() {
+        if folded && FOLD.0 < index && index < FOLD.1 {
+            continue;
+        }
         let mut starts: Vec<usize> = line
             .char_indices()
             .map(|(at, _)| at)
@@ -179,45 +232,115 @@ pub fn rows(current: usize) -> Vec<(EditorRow, usize, usize)> {
         }
         for (part, &start) in starts.iter().enumerate() {
             let end = starts.get(part + 1).copied().unwrap_or(line.len());
-            let row = EditorRow {
+            let mut row = EditorRow {
                 stretches: Arc::from(stretches(line, start..end, &spans[index])),
                 gutter: (part == 0).then(|| (index + 1).to_string().into()),
                 current: index == current,
+                ..EditorRow::default()
             };
+            if part == 0 {
+                row = decorated(row, index, current, folded);
+            }
             out.push((row, index, start));
         }
     }
     out
 }
 
-/// What is in view of the sample from row `first_row` on, `offset` px pushed up: `shown` rows of them, with the
-/// cursors and the marks given.
+/// How the sample is shown: the cursor's line and the cursors, the marks, and what the view adds.
+#[derive(Default)]
+pub struct Sample {
+    pub current: usize,
+    pub cursors: Vec<EditorCursor>,
+    pub marks: Vec<EditorMark>,
+    /// Whether the first function's body is folded.
+    pub folded: bool,
+    /// Whether the minimap shows.
+    pub minimap: bool,
+    /// Where the main cursor glides, its head and tail in cells (with a fraction) and rows of the view.
+    pub glide: Option<((f32, f32), (f32, f32))>,
+}
+
+/// The minimap's runs of one row: each word a run of its kind's colour.
+fn ink_of(row: &EditorRow) -> Arc<[InkRun]> {
+    let mut runs = Vec::new();
+    for stretch in row.stretches.iter() {
+        // A wide character is two cells, whatever of it a span takes; the sample's rows fit a u32.
+        let cells = |bytes: &str| -> u32 {
+            match (stretch.wide, bytes.is_empty()) {
+                (_, true) => 0,
+                (true, false) => 2,
+                (false, false) => bytes.chars().count() as u32,
+            }
+        };
+        for span in stretch.spans.iter() {
+            let from = stretch.cell + cells(&stretch.text[..span.range.start]);
+            let to = from + cells(&stretch.text[span.range.clone()]);
+            runs.push(InkRun {
+                from,
+                to,
+                token: span.token,
+            });
+        }
+    }
+    runs.into()
+}
+
+/// What is in view of `sample` from row `first_row` on: `shown` rows of it, the heads of the blocks the view is
+/// inside pinned at the top, and what the sample adds. A cell `cell` wide and a row `row` high place a glide.
 pub fn frame(
     first_row: usize,
     shown: usize,
-    current: usize,
-    cursors: Vec<EditorCursor>,
-    marks: Vec<EditorMark>,
+    sample: &Sample,
+    cell: Pixels,
+    row: Pixels,
 ) -> EditorFrame {
-    let all = rows(current);
-    let line = SOURCE[current];
+    let all = rows(sample.current, sample.folded);
+    let line = SOURCE[sample.current];
+    let top_line = all.get(first_row).map_or(0, |(_, line, _)| *line);
+    let sticky: Vec<EditorRow> = BLOCKS
+        .iter()
+        .filter(|(start, end)| *start < top_line && top_line <= *end)
+        .filter_map(|(start, _)| all.iter().find(|(_, line, _)| line == start))
+        .map(|(row, _, _)| row.clone())
+        .collect();
+    let minimap = sample.minimap.then(|| {
+        let rows: Vec<Arc<[InkRun]>> = all.iter().map(|(row, _, _)| ink_of(row)).collect();
+        // A sample of a few rows: their count fits a float.
+        Minimap {
+            rows: rows.into(),
+            row_px: px(MINIMAP_ROW),
+            cell_px: px(MINIMAP_CELL),
+            slider_top: px(MINIMAP_ROW * first_row as f32),
+            slider_height: px(MINIMAP_ROW * shown as f32),
+            ..Minimap::default()
+        }
+    });
+    let at = |(cells, rows): (f32, f32)| point(cell * cells, row * rows);
     EditorFrame {
         first_row,
         total_rows: all.len(),
         rows: all
-            .into_iter()
+            .iter()
             .skip(first_row)
             .take(shown)
-            .map(|(row, _, _)| row)
+            .map(|(row, _, _)| row.clone())
             .collect(),
         gutter_cells: GUTTER,
+        folding: true,
+        sticky: sticky.into(),
+        minimap,
+        glide: sample.glide.map(|(head, tail)| CursorGlide {
+            head: at(head),
+            tail: at(tail),
+        }),
         ime: Some(ImeContext {
             text: line.into(),
             selection: line.len()..line.len(),
         }),
-        status: format!("Zeile {}, Spalte {}", current + 1, 1).into(),
-        cursors: cursors.into(),
-        marks: marks.into(),
+        status: format!("Zeile {}, Spalte {}", sample.current + 1, 1).into(),
+        cursors: sample.cursors.clone().into(),
+        marks: sample.marks.clone().into(),
         ..EditorFrame::default()
     }
 }
@@ -227,7 +350,7 @@ pub fn find(line: usize, needle: &str, nth: usize) -> (usize, Range<u32>) {
     let text = SOURCE[line];
     let byte = text.match_indices(needle).nth(nth).map_or(0, |(at, _)| at);
     let at = text[..byte].chars().count();
-    let first = rows(0)
+    let first = rows(0, false)
         .iter()
         .position(|(_, of, _)| *of == line)
         .unwrap_or_default();
@@ -258,7 +381,7 @@ mod tests {
 
     #[test]
     fn the_long_line_wraps_and_the_ideographs_stand_alone() {
-        let rows = rows(0);
+        let rows = rows(0, false);
         assert_eq!(rows.len(), SOURCE.len() + 1, "one line wraps once");
         let wrapped: Vec<_> = rows
             .iter()
