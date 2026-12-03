@@ -15,7 +15,8 @@
 //! breadcrumb, pages, a stepper, a tree, a long list that draws only what is in sight; then room — a scroll area with
 //! Schimmer's scrollbar, a dock of areas with tabs, a frame of a fixed shape; then colour — a picker and a field that
 //! opens it; then text and what shows more — Markdown, code with its words told apart, a key that copies, a gauge,
-//! a carousel; and charts — lines and areas, bars, a pie, a sparkline.
+//! a carousel; and charts — lines and areas, bars, a pie, a sparkline; a conversation's messages and its field; a
+//! media player's controls and a video's surface.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod card;
@@ -46,6 +47,7 @@ mod key;
 mod link;
 mod markdown;
 mod marker;
+mod media;
 mod menu;
 mod notice;
 mod otp;
@@ -103,6 +105,7 @@ pub use key::Key;
 pub(crate) use key::veiled;
 pub use link::Link;
 pub use markdown::Markdown;
+pub use media::{MediaNames, MediaPlayer};
 pub use menu::{ContextMenu, Picker};
 pub use notice::{Notice, NoticeTone};
 pub use otp::OtpField;

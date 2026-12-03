@@ -6,10 +6,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
     BarChart, Carousel, ChatAttachment, ChatInput, ChatLog, ChatMessage, CodeView, CopyKey, Gauge,
-    LineChart, Markdown, PieChart, ScrollArea, Series, Sparkline,
+    LineChart, Markdown, MediaNames, MediaPlayer, PieChart, ScrollArea, Series, Sparkline,
 };
+use schimmer::shell::Palette;
 
-use super::{Ctx, Entry, Group};
+use super::{Ctx, Entry, Group, Media, MediaOf, Store};
 use crate::state;
 
 pub fn group() -> Group {
@@ -30,6 +31,12 @@ pub fn group() -> Group {
                         für Stück, der Verlauf folgt ihr, solange man unten liest. Enter sendet, ⇧Enter bricht \
                         die Zeile, das Feld wächst mit; während geschrieben wird, hält die Taste an.",
                 states: vec![state!("Verlauf", chat)],
+            },
+            Entry {
+                title: "Medien-Player",
+                about: "Abspielen und Pause, die Zeitleiste — auch als Wellenform —, Lautstärke mit Pegel, \
+                        Geschwindigkeit; für ein Video die Fläche darüber. ← → springen fünf Sekunden.",
+                states: vec![state!("Aufnahme", audio), state!("Video", video)],
             },
             Entry {
                 title: "Code und Kopieren",
@@ -139,6 +146,121 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         )
         .child(waiting.fold(input, ChatInput::attachment))
         .into_any_element()
+}
+
+/// The speeds the players offer, with their words.
+const SPEEDS: [(f32, &str); 6] = [
+    (0.5, "0,5×"),
+    (0.75, "0,75×"),
+    (1., "1×"),
+    (1.25, "1,25×"),
+    (1.5, "1,5×"),
+    (2., "2×"),
+];
+/// How many of the recording's recent columns the level meter shows, and the level of silence, dBFS.
+const METER_COLUMNS: usize = 12;
+const SILENCE: f32 = -60.;
+/// Decibels to each tenfold of an amplitude.
+const DB_PER_DECADE: f32 = 20.;
+/// The video's shape, and its sky: the hue it starts at and how far it turns, how deep its colour, and how light it
+/// starts and how much lighter it grows.
+const WIDESCREEN: f32 = 16. / 9.;
+const DAWN_HUE: f32 = 0.01;
+const HUE_TURN: f32 = 0.11;
+const SKY_SATURATION: f32 = 0.7;
+const DAWN_LIGHT: f32 = 0.3;
+const LIGHT_GAIN: f32 = 0.25;
+
+/// A player of the sample `media`, which `which` finds in the store, telling the store what the hand asks for.
+fn player(
+    ctx: &Ctx,
+    id: &'static str,
+    name: &'static str,
+    media: &Media,
+    which: MediaOf,
+) -> MediaPlayer {
+    let names = MediaNames::new(
+        "Abspielen",
+        "Pause",
+        "Position",
+        "Lautstärke",
+        "Stumm",
+        "Ton an",
+        "Geschwindigkeit",
+    );
+    let catalog = ctx.catalog.clone();
+    let seek = ctx.set(|store, (which, at): (MediaOf, f32)| which(store).at = at);
+    let turn = ctx.set(|store, (which, volume): (MediaOf, f32)| {
+        let media = which(store);
+        media.volume = volume;
+        // Turned up, a muted player sounds again.
+        media.muted = media.muted && volume == 0.;
+    });
+    let mute = ctx.set(|store, (which, muted): (MediaOf, bool)| which(store).muted = muted);
+    let speed = ctx.set(|store, (which, speed): (MediaOf, f32)| which(store).speed = speed);
+    MediaPlayer::new(id, name, &names)
+        .playing(media.playing)
+        .time(media.at, media.length)
+        .volume(media.volume, media.muted)
+        .speed(media.speed, SPEEDS)
+        .on_play(move |playing, _, cx| super::play(&catalog, which, playing, cx))
+        .on_seek(move |at, _, cx| seek((which, at), cx))
+        .on_volume(move |volume, _, cx| turn((which, volume), cx))
+        .on_mute(move |muted, _, cx| mute((which, muted), cx))
+        .on_speed(move |chosen, _, cx| speed((which, chosen), cx))
+}
+
+/// The levels the recording's meter shows: its recent columns as loud as it plays — silence while it does not.
+fn levels(store: &Store) -> Vec<f32> {
+    let media = &store.audio;
+    let heard = media.playing && !media.muted;
+    let columns = store.peaks.len();
+    let now = (media.at / media.length.max(1.) * columns as f32) as usize;
+    (now.saturating_sub(METER_COLUMNS)..now)
+        .map(|column| match store.peaks.get(column) {
+            Some(peak) if heard => (DB_PER_DECADE * (peak * media.volume).log10()).max(SILENCE),
+            _ => SILENCE,
+        })
+        .collect()
+}
+
+fn audio(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let player = player(
+        ctx,
+        "audio",
+        "Aufnahme vom 3. Dezember",
+        &ctx.store.audio,
+        |store| &mut store.audio,
+    )
+    .waveform(ctx.store.peaks.clone())
+    .levels(levels(ctx.store).into());
+    div().w(px(560.)).child(player).into_any_element()
+}
+
+fn video(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let media = &ctx.store.video;
+    // The app draws the frames; here a sky that turns from red to yellow as the video runs.
+    let passed = media.at / media.length.max(1.);
+    let palette = Palette::of(cx);
+    let frame = div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(hsla(
+            DAWN_HUE + passed * HUE_TURN,
+            SKY_SATURATION,
+            DAWN_LIGHT + passed * LIGHT_GAIN,
+            1.,
+        ))
+        .text_color(palette.accent_ink)
+        .text_xl()
+        .child("Sonnenaufgang");
+    let player = player(ctx, "video", "Sonnenaufgang", media, |store| {
+        &mut store.video
+    })
+    .surface(WIDESCREEN, frame);
+    div().w(px(560.)).child(player).into_any_element()
 }
 
 fn code(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

@@ -49,7 +49,8 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **A click reaches every element under the pointer**, not only the topmost: an overlay that closes on a click
   beside its content must `cx.stop_propagation()` in each of its own keys, or the key closes it too.
   `on_mouse_down_out` of a menu fires for a click on its own trigger as well — leave that one to the trigger.
-- **`overflow_hidden` does not clip to rounded corners.** Round the image itself (`img(..).rounded(..)`).
+- **`overflow_hidden` does not clip to rounded corners.** Round the image itself (`img(..).rounded(..)`). An app's
+  element of its own (a video frame) cannot be rounded so: the media player's surface is square.
 - **An `img` needs both sides given** to keep a picture's shape in a box of one's own choosing; with only maxima it
   takes the picture's own size. For a JPEG the size is read from its frame header (Lirvel's `photo::jpeg_size`).
 - **`use super::*` in a test module of a file that has `use gpui_kit::*`** pulls gpui-kit's `test` macro over
@@ -67,7 +68,8 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **gpui-kit embeds only its default icons** (`gpui-kit-assets/default-icons.txt`, about a hundred). Any other
   `IconName` — `Bold`, `Italic`, `Command`, `Image` — draws nothing until the app embeds it:
   `gpui_kit::assets::icon_assets!(ExtraIcons, [Bold, ...])` and an `AssetSource` that asks it before `Assets` (the
-  gallery's `GalleryAssets`). A part of Schimmer uses default icons only, or says which one an app must add.
+  gallery's `GalleryAssets`). A part of Schimmer uses default icons only, or says which one an app must add — the
+  media player's mute key needs `Volume2` and `VolumeX`.
 - **Bound actions run before key listeners.** gpui-kit's input takes Enter and Escape as actions — and sends them on
   to a form or a dialog around it — before a part's `on_key_down` sees them. A part that must answer them first takes
   them in a keystroke interceptor (`parts/intercept.rs`).

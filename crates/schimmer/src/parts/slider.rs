@@ -17,8 +17,8 @@ use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
 /// The well's height and the thumb's side, px.
-const WELL: f32 = 6.;
-const THUMB: f32 = 20.;
+pub(super) const WELL: f32 = 6.;
+pub(super) const THUMB: f32 = 20.;
 /// The mark at the rest of a measure that runs both ways: its width, and how far it reaches past the well, px.
 const REST_MARK: f32 = 2.;
 const REST_REACH: f32 = 4.;
@@ -86,8 +86,17 @@ fn filled(at: (f32, f32), span: bool, from_middle: bool) -> (f32, f32) {
     }
 }
 
+/// The colour of a thumb — what the hand takes: light on either ground, as a switch's thumb is when on.
+pub(super) fn thumb_colour(palette: &Palette) -> Hsla {
+    if light_ground(palette.card) {
+        palette.card
+    } else {
+        palette.ink
+    }
+}
+
 /// The value a key asks for from `value`, in steps of `step` between `least` and `most`: none for another key.
-fn keyed(value: f32, key: &str, step: f32, least: f32, most: f32) -> Option<f32> {
+pub(super) fn keyed(value: f32, key: &str, step: f32, least: f32, most: f32) -> Option<f32> {
     let next = match key {
         "left" | "down" => value - step,
         "right" | "up" => value + step,
@@ -163,12 +172,7 @@ impl RenderOnce for Slider {
         let span = value.is_range();
         let usable = !self.disabled;
         let (begin, width) = filled(shares, span, self.from_middle);
-        // The thumb is what the hand takes: light on either ground, as a switch's thumb is when on.
-        let thumb = if light_ground(palette.card) {
-            palette.card
-        } else {
-            palette.ink
-        };
+        let thumb = thumb_colour(&palette);
         // The end's thumb lies over the start's; where both stand at the far end, the start's goes over, or neither
         // could be taken back.
         let order = if span && shares.0 >= shares.1 && shares.1 > HALFWAY {

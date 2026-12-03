@@ -109,6 +109,8 @@ pub struct DropdownKey {
     take: Option<Taken>,
     quiet: bool,
     disabled: bool,
+    /// What a screen reader hears in place of its word.
+    spoken: Option<SharedString>,
 }
 
 impl DropdownKey {
@@ -126,7 +128,14 @@ impl DropdownKey {
             take: None,
             quiet: false,
             disabled: false,
+            spoken: None,
         }
+    }
+
+    /// What a screen reader hears in place of its word ("Geschwindigkeit: 1,5×" for a key that says "1,5×").
+    pub(crate) fn spoken(mut self, spoken: impl Into<SharedString>) -> Self {
+        self.spoken = Some(spoken.into());
+        self
     }
 
     /// A sign before its word.
@@ -164,6 +173,7 @@ impl RenderOnce for DropdownKey {
             .disabled(self.disabled)
             .when_some(self.icon, Key::icon)
             .when(self.quiet, Key::quiet)
+            .when_some(self.spoken, Key::spoken)
             .on_click(move |_, window, cx| toggle(&state, &items, window, cx));
         div()
             .flex_none()

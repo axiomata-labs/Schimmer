@@ -1,7 +1,7 @@
 //! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
 //! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys; a split's seam,
 //! a link and a code field are stops too, and answer their keys; a field with suggestions, a field of chips and a
-//! shortcut field take what is typed and pressed.
+//! shortcut field take what is typed and pressed; a media player's timeline goes where it is pressed and dragged.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1534,4 +1534,138 @@ fn the_log_follows_its_end_until_scrolled_away_and_enter_sends_what_is_written(
         visual.update(|_, cx| input.read(cx).value().trim().to_owned()),
         "Noch"
     );
+}
+
+/// A player of something 100 seconds long that keeps where it was asked to stand — or, while it does not `follow`,
+/// only notes it, as a player whose decoder answers late — and whether to play; and under it a second player of the
+/// same id elsewhere, which notes what it is asked.
+struct Tune {
+    at: f32,
+    follow: bool,
+    playing: bool,
+    asked: Rc<RefCell<Vec<f32>>>,
+    other: Rc<RefCell<Vec<f32>>>,
+}
+
+impl Render for Tune {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (seek, play) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let other = Rc::clone(&self.other);
+        let names = super::MediaNames::new(
+            "Abspielen",
+            "Pause",
+            "Position",
+            "Lautstärke",
+            "Stumm",
+            "Ton an",
+            "Tempo",
+        );
+        let first = div().id("first").child(
+            super::MediaPlayer::new("player", "Aufnahme", &names)
+                .time(self.at, 100.)
+                .playing(self.playing)
+                .on_seek(move |at, _, cx| {
+                    seek.update(cx, |tune, cx| {
+                        tune.asked.borrow_mut().push(at);
+                        if tune.follow {
+                            tune.at = at;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .on_play(move |playing, _, cx| {
+                    play.update(cx, |tune, cx| {
+                        tune.playing = playing;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+        );
+        let second = div().id("second").child(
+            super::MediaPlayer::new("player", "Zweite Aufnahme", &names)
+                .time(0., 100.)
+                .on_seek(move |at, _, _| other.borrow_mut().push(at)),
+        );
+        div().w(px(400.)).child(first).child(second)
+    }
+}
+
+#[gpui_kit::test]
+fn the_timeline_goes_where_it_is_pressed_and_dragged_and_its_keys_step_it(cx: &mut TestAppContext) {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let other = Rc::new(RefCell::new(Vec::new()));
+    let (kept, kept_other) = (Rc::clone(&asked), Rc::clone(&other));
+    let (window, tune) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut tune = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            let made = cx.new(|_| Tune {
+                at: 20.,
+                follow: true,
+                playing: false,
+                asked: kept,
+                other: kept_other,
+            });
+            tune = Some(made.clone());
+            made
+        })
+        .expect("a test window opens")
+        .0;
+        (window, tune.expect("the tune is made"))
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    // The timeline runs between the two times, 44 px and a gap of 8 each; its thumb keeps 10 px free at both ends:
+    // its 0 stands at x 62, its end at 338, along the middle of its first row.
+    let (start, end, row) = (62., 338., px(16.));
+    let at = |share: f32| px(start + (end - start) * share);
+    visual.simulate_mouse_down(point(at(0.5), row), MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        asked.borrow().last().copied(),
+        Some(50.),
+        "a press goes there at once"
+    );
+    visual.simulate_mouse_move(point(at(0.6), row), MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_move(point(at(0.75), row), MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_move(point(px(390.), row), MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_up(point(px(390.), row), MouseButton::Left, Modifiers::none());
+    visual.run_until_parked();
+    assert!(
+        asked.borrow().contains(&75.),
+        "a drag goes on from there: {:?}",
+        asked.borrow()
+    );
+    assert_eq!(
+        asked.borrow().last().copied(),
+        Some(100.),
+        "past the end, it stands at the end"
+    );
+
+    // The press gave it the focus: the arrows step it five seconds, Home and End go to the ends.
+    visual.simulate_keystrokes("left left");
+    assert_eq!(visual.update(|_, cx| tune.read(cx).at), 90.);
+    visual.simulate_keystrokes("home");
+    assert_eq!(visual.update(|_, cx| tune.read(cx).at), 0.);
+    let told = asked.borrow().len();
+    visual.simulate_keystrokes("cmd-right");
+    assert_eq!(asked.borrow().len(), told, "a key with ⌘ is the app's");
+    visual.simulate_keystrokes("left");
+    assert_eq!(
+        asked.borrow().len(),
+        told,
+        "at its start, ← asks for nothing"
+    );
+    // Keys faster than the app answers step on from what they asked for.
+    visual.update(|_, cx| tune.update(cx, |tune, _| tune.follow = false));
+    visual.simulate_keystrokes("right right right");
+    assert_eq!(asked.borrow()[told..], [5., 10., 15.]);
+
+    // The key under it plays, and pauses again.
+    let key = point(px(16.), px(32. + 8. + 16.));
+    visual.simulate_click(key, Modifiers::none());
+    assert!(visual.update(|_, cx| tune.read(cx).playing));
+    visual.simulate_click(key, Modifiers::none());
+    assert!(!visual.update(|_, cx| tune.read(cx).playing));
 }

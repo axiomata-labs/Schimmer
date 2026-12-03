@@ -30,7 +30,7 @@ use groups::{Ctx, Group, Store};
 use schimmer::menus::{self, Entry, Menu};
 
 // The icons the catalog shows beyond the ones gpui-kit embeds by default.
-gpui_kit::assets::icon_assets!(ExtraIcons, [Palette]);
+gpui_kit::assets::icon_assets!(ExtraIcons, [Palette, Volume2, VolumeX]);
 
 /// gpui-kit's icons and the catalog's extra ones.
 struct CatalogAssets;

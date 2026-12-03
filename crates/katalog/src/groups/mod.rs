@@ -14,7 +14,7 @@ pub mod windows;
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::slider::SliderState;
@@ -148,7 +148,56 @@ pub struct Store {
     pub chat_busy: bool,
     pub chat_turn: usize,
     pub chat_said: SharedString,
+    /// The media player samples: a recording and a video, each played by a clock of the catalog's, and the
+    /// recording's waveform.
+    pub audio: Media,
+    pub video: Media,
+    pub peaks: Rc<[f32]>,
 }
+
+/// A media player sample as its app keeps it: whether it plays, where it stands and how long it is, seconds, how
+/// loud, whether muted, how fast — and how often playing began, so the clock of a run since paused stops.
+pub struct Media {
+    pub playing: bool,
+    pub at: f32,
+    pub length: f32,
+    pub volume: f32,
+    pub muted: bool,
+    pub speed: f32,
+    pub run: usize,
+}
+
+impl Media {
+    /// Paused at the start of something `length` seconds long, at most of full volume and at normal speed.
+    fn new(length: f32) -> Self {
+        Self {
+            playing: false,
+            at: 0.,
+            length,
+            volume: MEDIA_VOLUME,
+            muted: false,
+            speed: 1.,
+            run: 0,
+        }
+    }
+}
+
+/// Which of the store's media player samples is meant.
+pub type MediaOf = fn(&mut Store) -> &mut Media;
+
+/// How long the recording and the video of the samples are, seconds, and how loud they start.
+const AUDIO_LENGTH: f32 = 200.;
+const VIDEO_LENGTH: f32 = 95.;
+const MEDIA_VOLUME: f32 = 0.8;
+/// How often a playing sample's clock moves it on.
+const MEDIA_TICK: Duration = Duration::from_millis(50);
+/// The recording's waveform: how many columns, from how many samples of a made-up voice; how long its syllables are
+/// and how many make a phrase, in samples; how fast its tone swings, radians a sample.
+const WAVE_COLUMNS: usize = 160;
+const WAVE_SAMPLES: usize = 16_000;
+const SYLLABLE: f32 = 900.;
+const PHRASE: f32 = 7.;
+const TONE: f32 = 0.3;
 
 /// A message of the conversation sample: whose it is, its words, its files.
 pub struct Said {
@@ -313,6 +362,9 @@ impl Store {
             chat_busy: false,
             chat_turn: 0,
             chat_said: SharedString::default(),
+            audio: Media::new(AUDIO_LENGTH),
+            video: Media::new(VIDEO_LENGTH),
+            peaks: made_up_voice().into(),
             files: vec![
                 Node::folder(
                     "Projekte",
@@ -384,6 +436,70 @@ pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
                 cx.notify();
             })
             .ok();
+    })
+    .detach();
+}
+
+/// The waveform of a made-up voice: syllables that swell and fade, some louder, with pauses between phrases.
+fn made_up_voice() -> Vec<f32> {
+    let samples: Vec<f32> = (0..WAVE_SAMPLES)
+        .map(|index| {
+            let at = index as f32;
+            let syllable = (at / SYLLABLE * std::f32::consts::PI).sin().abs();
+            // A phrase swells from silence and back: its sine moved to 0 … 1, squared so the pauses are long.
+            let phrase = ((at / (SYLLABLE * PHRASE)).sin() * 0.5 + 0.5).powi(2);
+            let tone = (at * TONE).sin();
+            syllable * phrase * tone
+        })
+        .collect();
+    schimmer::audio::peaks(&samples, WAVE_COLUMNS)
+}
+
+/// Plays or pauses the sample `which`: while it plays, its clock moves it on at its speed until its end, a pause, or
+/// a new run.
+pub fn play(catalog: &WeakEntity<Catalog>, which: MediaOf, playing: bool, cx: &mut App) {
+    let Some(run) = catalog
+        .update(cx, |catalog, cx| {
+            let media = which(&mut catalog.store);
+            media.playing = playing;
+            if playing && media.at >= media.length {
+                media.at = 0.;
+            }
+            media.run += 1;
+            cx.notify();
+            media.run
+        })
+        .ok()
+    else {
+        return;
+    };
+    if !playing {
+        return;
+    }
+    let catalog = catalog.clone();
+    cx.spawn(async move |cx| {
+        // The time that really passed, not the ticks counted: a busy machine fires them late.
+        let mut last = Instant::now();
+        loop {
+            cx.background_executor().timer(MEDIA_TICK).await;
+            let passed = last.elapsed().as_secs_f32();
+            last = Instant::now();
+            let going = catalog.update(cx, |catalog, cx| {
+                let media = which(&mut catalog.store);
+                if media.run != run || !media.playing {
+                    return false;
+                }
+                media.at = (media.at + passed * media.speed).min(media.length);
+                if media.at >= media.length {
+                    media.playing = false;
+                }
+                cx.notify();
+                media.playing
+            });
+            if !matches!(going, Ok(true)) {
+                return;
+            }
+        }
     })
     .detach();
 }
