@@ -89,6 +89,8 @@ pub struct Store {
     pub choice: usize,
     pub tab: usize,
     pub picked: Option<usize>,
+    /// The stars the rating sample was given.
+    pub stars: u8,
     pub marks: Vec<bool>,
     pub day: Option<NaiveDate>,
     pub span: (Option<NaiveDate>, Option<NaiveDate>),
@@ -100,6 +102,9 @@ pub struct Store {
     pub colour: Hsla,
     /// The things chosen on the plane, by their place among `PLANE_THINGS`.
     pub plane_chosen: Vec<usize>,
+    /// The frames over the pictures to crop, freely and square, in shares of the picture.
+    pub crop: Bounds<f32>,
+    pub crop_square: Bounds<f32>,
     pub slide: usize,
     pub popover: bool,
     pub disclosure: bool,
@@ -107,6 +112,8 @@ pub struct Store {
     pub dialog: bool,
     pub palette: bool,
     pub volume: Entity<SliderState>,
+    /// The span of the slider with two thumbs.
+    pub price: Entity<SliderState>,
     pub name: Entity<InputState>,
     pub search: Entity<InputState>,
     pub mail: Entity<InputState>,
@@ -297,12 +304,28 @@ impl Store {
             list_row: Some(3),
             colour: hsla(0.56, 0.62, 0.5, 1.),
             plane_chosen: Vec::new(),
+            crop: Bounds {
+                origin: point(0.15, 0.2),
+                size: size(0.6, 0.55),
+            },
+            crop_square: Bounds {
+                origin: point(0.3, 0.1),
+                size: size(0.4, 0.6),
+            },
             slide: 0,
             popover: false,
             disclosure: false,
             section: Some(0),
             dialog: false,
             palette: false,
+            stars: 4,
+            price: cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(100.)
+                    .step(5.)
+                    .default_value((20., 65.))
+            }),
             volume: cx.new(|_| {
                 SliderState::new()
                     .min(0.)

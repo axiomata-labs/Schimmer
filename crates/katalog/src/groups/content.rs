@@ -6,7 +6,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
     BarChart, Carousel, ChatAttachment, ChatInput, ChatLog, ChatMessage, CodeView, CopyKey, Gauge,
-    LineChart, Markdown, MediaNames, MediaPlayer, PieChart, ScrollArea, Series, Sparkline,
+    Heatmap, LineChart, Markdown, MediaNames, MediaPlayer, PieChart, Points, ScatterChart,
+    ScrollArea, Series, Sparkline,
 };
 use schimmer::shell::Palette;
 
@@ -50,11 +51,14 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Diagramme",
-                about: "Linien und Flächen, Balken, Anteile; ← → und der Zeiger lesen einen Wert vor.",
+                about: "Linien und Flächen, Balken, Anteile, Punkte, eine Heatmap; ← → und der Zeiger lesen einen \
+                        Wert vor, in der Heatmap auch ↑ ↓.",
                 states: vec![
                     state!("Linien", lines),
                     state!("Balken", bars),
                     state!("Anteile", pie),
+                    state!("Streuung", scatter),
+                    state!("Heatmap", heatmap),
                     state!("Sparkline", sparkline),
                 ],
             },
@@ -338,6 +342,55 @@ fn bars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 [12., 18., 9., 22.],
             )
             .height(140.),
+        )
+        .into_any_element()
+}
+
+fn scatter(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    div()
+        .w(px(520.))
+        .child(
+            ScatterChart::new(
+                "takes-scatter",
+                "Länge und Wörter je Aufnahme",
+                [
+                    Points::new(
+                        "Aurora",
+                        [(12., 30.), (25., 64.), (40., 95.), (55., 150.), (70., 172.)],
+                    ),
+                    Points::new("Ben", [(18., 70.), (30., 82.), (48., 120.), (62., 210.)]),
+                ],
+            )
+            .axes("Länge", "Wörter")
+            .format(
+                |seconds| format!("{seconds} s").into(),
+                |words| format!("{words}").into(),
+            )
+            .height(160.),
+        )
+        .into_any_element()
+}
+
+fn heatmap(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let hours = ["8", "10", "12", "14", "16", "18"];
+    let values = [
+        [2., 5., 3., 6., 4., 1.],
+        [3., 7., 4., 8., 6., 2.],
+        [1., 4., 6., 9., 7., 3.],
+        [2., 6., 5., 7., 9., 4.],
+        [0., 2., 3., 4., 3., 1.],
+    ];
+    div()
+        .w(px(420.))
+        .child(
+            Heatmap::new(
+                "busy",
+                "Aufnahmen je Wochentag und Stunde",
+                ["Mo", "Di", "Mi", "Do", "Fr"],
+                hours.map(|hour| format!("{hour} Uhr")),
+                values,
+            )
+            .format(|count| format!("{count}").into()),
         )
         .into_any_element()
 }

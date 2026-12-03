@@ -5,8 +5,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, Plane, ScrollArea,
-    SortBoard, SortItem, SortLane, SortMove,
+    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ImageCrop, Plane,
+    ScrollArea, SortBoard, SortItem, SortLane, SortMove,
 };
 
 use schimmer::grid::Columns;
@@ -51,6 +51,12 @@ pub fn group() -> Group {
                 about: "Ziehen sortiert um, eine Linie zeigt wohin; Leertaste nimmt auf, ↑ ↓ ← → tragen, \
                         Leertaste legt ab, Esc legt zurück.",
                 states: vec![state!("Liste", sort_list), state!("Brett", sort_board)],
+            },
+            Entry {
+                title: "Bild zuschneiden",
+                about: "Ecken und Kanten ziehen, den Rahmen verschieben; ← → ↑ ↓ verschieben, mit ⇧ weiter, \
+                        mit ⌥ wächst und schrumpft er. Mit fester Form nur an den Ecken.",
+                states: vec![state!("Frei", crop), state!("Quadrat", crop_square)],
             },
             Entry {
                 title: "Seitenverhältnis",
@@ -186,6 +192,50 @@ fn plane(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .w(px(560.))
         .h(px(320.))
         .child(plane)
+        .into_any_element()
+}
+
+/// The picture to crop, and how much wider it is than high.
+const CROPPED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../schimmer/examples/pictures/dunes.png"
+);
+const CROPPED_RATIO: f32 = 480. / 320.;
+
+fn crop(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, frame| store.crop = frame);
+    let picture = std::path::PathBuf::from(CROPPED);
+    div()
+        .w(px(420.))
+        .child(
+            ImageCrop::new(
+                "crop",
+                "Ausschnitt der Dünen",
+                picture,
+                CROPPED_RATIO,
+                ctx.store.crop,
+            )
+            .on_change(move |frame, _, cx| set(frame, cx)),
+        )
+        .into_any_element()
+}
+
+fn crop_square(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, frame| store.crop_square = frame);
+    let picture = std::path::PathBuf::from(CROPPED);
+    div()
+        .w(px(420.))
+        .child(
+            ImageCrop::new(
+                "crop-square",
+                "Profilbild",
+                picture,
+                CROPPED_RATIO,
+                ctx.store.crop_square,
+            )
+            .shape(1.)
+            .on_change(move |frame, _, cx| set(frame, cx)),
+        )
         .into_any_element()
 }
 

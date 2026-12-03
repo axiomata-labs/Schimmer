@@ -3,7 +3,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
-use schimmer::parts::{Check, Choice, Key, Picker, Radio, Radios, Slider, Switch, Tabs, TabsLook};
+use schimmer::parts::{
+    Check, Choice, Key, Picker, Radio, Radios, Rating, Slider, Switch, Tabs, TabsLook,
+};
 
 use super::{Ctx, Entry, Group};
 use crate::state;
@@ -55,8 +57,16 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Regler",
-                about: "Ein Wert auf einer Spur, mit der Maus oder den Pfeiltasten.",
-                states: vec![state!("Regler", slider)],
+                about: "Ein Wert auf einer Spur, mit der Maus oder den Pfeiltasten; mit zwei Griffen eine Spanne, \
+                        jeder Griff ein Halt für die Tab-Taste.",
+                states: vec![state!("Regler", slider), state!("Spanne", price)],
+            },
+            Entry {
+                title: "Bewertung",
+                about: "Sterne: ← → nehmen und geben einen, eine Ziffer setzt so viele, ein Klick auf die \
+                        Bewertung, die schon steht, nimmt sie zurück. Nur zum Zeigen auch mit einem Teil eines \
+                        Sterns.",
+                states: vec![state!("Setzen", rating), state!("Anzeigen", rating_shown)],
             },
             Entry {
                 title: "Auswahlliste",
@@ -182,6 +192,28 @@ fn slider(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
         .w(px(260.))
         .child(Slider::new("volume", &ctx.store.volume, "Lautstärke"))
+        .into_any_element()
+}
+
+fn price(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    h_flex()
+        .w(px(260.))
+        .child(Slider::new("price", &ctx.store.price, "Preis").ends("von", "bis"))
+        .into_any_element()
+}
+
+fn rating(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, stars| store.stars = stars);
+    Rating::new("rating", "Bewertung", f32::from(ctx.store.stars))
+        .spoken(format!("{} von 5 Sternen", ctx.store.stars))
+        .on_rate(move |stars, _, cx| set(stars, cx))
+        .into_any_element()
+}
+
+fn rating_shown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    Rating::new("rating-shown", "Bewertung im Mittel", 4.3)
+        .spoken("4,3 von 5 Sternen")
+        .side(16.)
         .into_any_element()
 }
 

@@ -27,6 +27,11 @@ const AVATAR: f32 = 32.;
 const INITIALS: f32 = 0.4;
 /// How many letters an avatar's initials have at most.
 const INITIALS_COUNT: usize = 2;
+/// How much of an avatar in a stack the next one covers, of its side, and the rim that parts them, px.
+const STACK_OVERLAP: f32 = 0.22;
+const STACK_RIM: f32 = 2.;
+/// How many avatars a stack shows unless told otherwise, before "+3" stands for the rest.
+const STACK_SHOWN: usize = 4;
 /// A divider's thickness, px.
 const HAIRLINE: f32 = 1.;
 /// The level a section's heading has under the page's statement.
@@ -237,6 +242,108 @@ impl Avatar {
     }
 }
 
+/// Avatars stacked, each covering the edge of the one before, and "+3" for those past the ones shown. To a screen
+/// reader it is one picture, named by the app ("Ada, Ben, Cem und 3 weitere").
+#[derive(IntoElement)]
+pub struct AvatarStack {
+    id: ElementId,
+    name: SharedString,
+    avatars: Vec<Avatar>,
+    shown: usize,
+    side: f32,
+}
+
+impl AvatarStack {
+    /// A stack of `avatars` from the left, named `name` for a screen reader.
+    pub fn new(
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        avatars: impl IntoIterator<Item = Avatar>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            avatars: avatars.into_iter().collect(),
+            shown: STACK_SHOWN,
+            side: AVATAR,
+        }
+    }
+
+    /// How many it shows before "+3" stands for the rest.
+    pub fn shown(mut self, shown: usize) -> Self {
+        self.shown = shown.max(1);
+        self
+    }
+
+    /// The side of each, px.
+    pub fn side(mut self, side: f32) -> Self {
+        self.side = side;
+        self
+    }
+}
+
+/// How many of `count` avatars a stack that shows `shown` draws, and how many "+3" stands for: where only one would
+/// be left over, it is drawn in place of a "+1".
+fn stacked(count: usize, shown: usize) -> (usize, usize) {
+    if count <= shown.saturating_add(1) {
+        (count, 0)
+    } else {
+        (shown, count - shown)
+    }
+}
+
+impl RenderOnce for AvatarStack {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::of(cx);
+        let side = self.side;
+        let (drawn, rest) = stacked(self.avatars.len(), self.shown);
+        // Each after the first sits in a rim of the card's colour, so where it overlaps the one before a gap parts
+        // them; on the card's colour too, as a face's well is not opaque and would let the one before show through.
+        let rimmed = move |index: usize, face: AnyElement| {
+            div()
+                .flex_none()
+                .rounded_full()
+                .bg(palette.card)
+                .when(index > 0, |rim| {
+                    rim.border(px(STACK_RIM))
+                        .border_color(palette.card)
+                        .ml(px(-side * STACK_OVERLAP - STACK_RIM))
+                })
+                .child(face)
+        };
+        let more = (rest > 0).then(|| {
+            div()
+                .size(px(side))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(palette.well)
+                .text_color(palette.quiet)
+                .text_size(px(side * INITIALS))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(format!("+{rest}"))
+                .into_any_element()
+        });
+        div()
+            .id(self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .role(Role::Image)
+            .aria_label(self.name)
+            .children(
+                self.avatars
+                    .into_iter()
+                    .take(drawn)
+                    .map(|avatar| avatar.side(side).into_any_element())
+                    .chain(more)
+                    .enumerate()
+                    .map(|(index, face)| rimmed(index, face)),
+            )
+    }
+}
+
 /// The initials of `name`: the first letters of its first words, as capitals.
 fn initials(name: &str) -> String {
     name.split_whitespace()
@@ -289,7 +396,15 @@ impl RenderOnce for Avatar {
 
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use super::{initials, stacked};
+
+    #[test]
+    fn a_stack_draws_one_more_in_place_of_a_plus_one() {
+        assert_eq!(stacked(3, 4), (3, 0));
+        assert_eq!(stacked(5, 4), (5, 0));
+        assert_eq!(stacked(6, 4), (4, 2));
+        assert_eq!(stacked(0, 4), (0, 0));
+    }
 
     #[test]
     fn initials_are_the_first_two_words_first_letters_in_capitals() {

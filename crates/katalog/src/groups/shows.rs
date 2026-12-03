@@ -7,9 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    Avatar, Badge, BadgeTone, Chip, Column, DataGrid, Divider, EmptyState, Facts, Figure,
-    GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress, Row, SectionHeading, Skeleton,
-    Spinner, Table, Trend,
+    ActivityEntry, ActivityFeed, Avatar, AvatarStack, Badge, BadgeTone, Chip, Column, DataGrid,
+    Divider, EmptyState, Facts, Figure, GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress,
+    Row, SectionHeading, Skeleton, Spinner, Table, Trend,
 };
 
 use super::{Ctx, Entry, Group};
@@ -74,8 +74,15 @@ pub fn group() -> Group {
                 states: vec![
                     state!("Überschrift", heading),
                     state!("Avatar", avatars),
+                    state!("Stapel", avatar_stack),
                     state!("Leer", empty),
                 ],
+            },
+            Entry {
+                title: "Aktivität",
+                about: "Was geschah, untereinander an einer Linie: ein Punkt oder ein Zeichen, wann, und was \
+                        mehr zu sagen ist.",
+                states: vec![state!("Verlauf", activity)],
             },
             Entry {
                 title: "Fakten und Tasten",
@@ -229,6 +236,50 @@ fn avatars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .gap(px(8.))
         .child(Avatar::new("Ada Lovelace"))
         .child(Avatar::new("Ben Kessler").side(40.))
+        .into_any_element()
+}
+
+fn avatar_stack(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let names = [
+        "Ada Lovelace",
+        "Ben Kessler",
+        "Clara Weiß",
+        "David Ohm",
+        "Eva Lind",
+        "Frank Moll",
+        "Gina Roth",
+    ];
+    v_flex()
+        .gap(px(12.))
+        .child(AvatarStack::new(
+            "team",
+            "Ada, Ben, Clara, David und 3 weitere",
+            names.map(Avatar::new),
+        ))
+        .child(
+            AvatarStack::new(
+                "pair",
+                "Ada und Ben",
+                names[..2].iter().map(|name| Avatar::new(*name)),
+            )
+            .side(24.),
+        )
+        .into_any_element()
+}
+
+fn activity(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let entries = [
+        ActivityEntry::new("Ada hat die Aufnahme geschnitten")
+            .time("vor 5 Minuten")
+            .icon(IconName::Check),
+        ActivityEntry::new("Ben hat einen Satz geändert")
+            .time("vor 2 Stunden")
+            .detail("„Die Stimme klingt jetzt ruhiger.“"),
+        ActivityEntry::new("Clara hat das Projekt angelegt").time("gestern"),
+    ];
+    div()
+        .w(px(420.))
+        .child(ActivityFeed::new("activity", "Verlauf", entries))
         .into_any_element()
 }
 

@@ -1,7 +1,9 @@
 //! The parts' keyboard, through GPUI's test windows: the Tab key reaches a group once, the arrows step along it and
 //! choose, Enter never chooses twice; a slider's thumbs are stops of their own, moved by the keys; a split's seam,
 //! a link and a code field are stops too, and answer their keys; a field with suggestions, a field of chips and a
-//! shortcut field take what is typed and pressed; a media player's timeline goes where it is pressed and dragged.
+//! shortcut field take what is typed and pressed; a media player's timeline goes where it is pressed and dragged; a
+//! rating takes its stars from the keys; a crop's frame is dragged by its corner and its middle, and moved by the
+//! keys.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1668,4 +1670,172 @@ fn the_timeline_goes_where_it_is_pressed_and_dragged_and_its_keys_step_it(cx: &m
     assert!(visual.update(|_, cx| tune.read(cx).playing));
     visual.simulate_click(key, Modifiers::none());
     assert!(!visual.update(|_, cx| tune.read(cx).playing));
+}
+
+/// A rating that keeps the stars it is given — or, while it does not `follow`, only notes them, as an app that
+/// answers late.
+struct Stars {
+    stars: u8,
+    follow: bool,
+    asked: Vec<u8>,
+}
+
+impl Render for Stars {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rate = cx.entity().downgrade();
+        div().child(
+            super::Rating::new("rating", "Bewertung", f32::from(self.stars)).on_rate(
+                move |stars, _, cx| {
+                    rate.update(cx, |rating, cx| {
+                        rating.asked.push(stars);
+                        if rating.follow {
+                            rating.stars = stars;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                },
+            ),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_rating_is_a_stop_whose_keys_give_take_and_set_stars(cx: &mut TestAppContext) {
+    let (window, stars) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut stars = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            let made = cx.new(|_| Stars {
+                stars: 3,
+                follow: true,
+                asked: Vec::new(),
+            });
+            stars = Some(made.clone());
+            made
+        })
+        .expect("a test window opens")
+        .0;
+        (window, stars.expect("the rating is made"))
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let now =
+        |visual: &mut gpui_kit::VisualTestContext| visual.update(|_, cx| stars.read(cx).stars);
+    visual.simulate_keystrokes("tab right");
+    assert_eq!(now(&mut visual), 4);
+    visual.simulate_keystrokes("end right");
+    assert_eq!(now(&mut visual), 5, "never past the most");
+    visual.simulate_keystrokes("2");
+    assert_eq!(now(&mut visual), 2);
+    visual.simulate_keystrokes("home");
+    assert_eq!(now(&mut visual), 0);
+    visual.simulate_keystrokes("9");
+    assert_eq!(
+        now(&mut visual),
+        0,
+        "more stars than it has are no key of its"
+    );
+    // Keys faster than the app answers go on from what they asked for.
+    visual.update(|_, cx| stars.update(cx, |rating, _| rating.follow = false));
+    visual.simulate_keystrokes("right right");
+    let asked = visual.update(|_, cx| stars.read(cx).asked.clone());
+    assert!(asked.ends_with(&[1, 2]), "{asked:?}");
+}
+
+/// A picture twice as wide as high to crop, keeping the frames it is given.
+struct Cut {
+    frames: Rc<RefCell<Vec<gpui_kit::Bounds<f32>>>>,
+    frame: gpui_kit::Bounds<f32>,
+}
+
+impl Render for Cut {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let cut = cx.entity().downgrade();
+        let picture = std::path::PathBuf::from("missing.png");
+        div().w(px(400.)).child(
+            super::ImageCrop::new("crop", "Ausschnitt", picture, 2., self.frame).on_change(
+                move |frame, _, cx| {
+                    cut.update(cx, |cut, cx| {
+                        cut.frames.borrow_mut().push(frame);
+                        cut.frame = frame;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+            ),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_crops_frame_grows_by_its_corner_moves_by_its_middle_and_by_the_keys(cx: &mut TestAppContext) {
+    let frames = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&frames);
+    let start = gpui_kit::Bounds {
+        origin: point(0.25, 0.25),
+        size: gpui_kit::size(0.5, 0.5),
+    };
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| Cut {
+                frames: kept,
+                frame: start,
+            })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let near = |frame: gpui_kit::Bounds<f32>, x: f32, y: f32, width: f32, height: f32| {
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        close(frame.origin.x, x)
+            && close(frame.origin.y, y)
+            && close(frame.size.width, width)
+            && close(frame.size.height, height)
+    };
+    let last = |frames: &Rc<RefCell<Vec<gpui_kit::Bounds<f32>>>>| {
+        *frames.borrow().last().expect("a frame was told")
+    };
+    // The picture stands 14 px in from the crop's edge — room for half a handle —, 372 × 186: a place on it is told
+    // as shares of it. The frame stands from a quarter to three quarters either way.
+    let (inset, width, height) = (14., 372., 186.);
+    let on = |x: f32, y: f32| point(px(inset + width * x), px(inset + height * y));
+    let drag = |visual: &mut gpui_kit::VisualTestContext, from: (f32, f32), to: (f32, f32)| {
+        let (from, to) = (on(from.0, from.1), on(to.0, to.1));
+        visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        visual.simulate_mouse_move(
+            from + point(px(5.), px(0.)),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        visual.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        visual.run_until_parked();
+    };
+    // Its lower right corner is taken.
+    drag(&mut visual, (0.75, 0.75), (0.85, 0.85));
+    assert!(
+        near(last(&frames), 0.25, 0.25, 0.6, 0.6),
+        "{:?}",
+        last(&frames)
+    );
+    // Its middle moves it; the picture's border stops it.
+    drag(&mut visual, (0.5, 0.5), (1.1, 0.5));
+    assert!(
+        near(last(&frames), 0.4, 0.25, 0.6, 0.6),
+        "{:?}",
+        last(&frames)
+    );
+    // The press gave it the focus: the arrows move it, with ⌥ it shrinks.
+    visual.simulate_keystrokes("left alt-up");
+    assert!(
+        near(last(&frames), 0.39, 0.25, 0.6, 0.59),
+        "{:?}",
+        last(&frames)
+    );
 }

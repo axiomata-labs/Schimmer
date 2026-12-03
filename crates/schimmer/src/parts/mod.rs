@@ -4,21 +4,23 @@
 //! what lives; fields and tracks are wells. Their behaviour — focus, Enter and Space, what a screen reader hears — is
 //! gpui-base's unstyled primitives'; their motion follows reduced motion.
 //!
-//! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words —
-//! sliders and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars,
-//! the table —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints
-//! and room — the tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves;
-//! then forms — a field with its label, help and fault, a form, a link, a list of facts, a one-time code; then more
-//! input — a field with suggestions, chips in a field, a password, a place for files, a shortcut; then commands and
-//! tools — a command palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover card; then
-//! days and times — a calendar, a date field for a day or a span, a time field; then structure and ways — a
-//! breadcrumb, pages, a stepper, a tree, a long list that draws only what is in sight; then room — a scroll area with
-//! Schimmer's scrollbar, a dock of areas with tabs, a frame of a fixed shape; then colour — a picker and a field that
-//! opens it; then text and what shows more — Markdown, code with its words told apart, a key that copies, a gauge,
-//! a carousel; and charts — lines and areas, bars, a pie, a sparkline; a conversation's messages and its field; a
-//! media player's controls and a video's surface.
+//! They come in groups (Q21 step 3): the page's sentence, then keys, choices and tabs, then values and words — sliders
+//! and fields, then what shows — chips, badges, progress, figures, rows, headings, empty states and avatars, the table
+//! —, what lies over the page — menus, popovers, dialogs, toasts, disclosures — and pictures; then hints and room — the
+//! tooltip, a notice, placeholders while something loads, keys shown, a split with a seam that moves; then forms — a
+//! field with its label, help and fault, a form, a link, a list of facts, a one-time code; then more input — a field
+//! with suggestions, chips in a field, a password, a place for files, a shortcut; then commands and tools — a command
+//! palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover card; then days and times — a
+//! calendar, a date field for a day or a span, a time field; then structure and ways — a breadcrumb, pages, a stepper,
+//! a tree, a long list that draws only what is in sight; then room — a scroll area with Schimmer's scrollbar, a dock of
+//! areas with tabs, a frame of a fixed shape; then colour — a picker and a field that opens it; then text and what
+//! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
+//! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; a media player's
+//! controls and a video's surface; and small ones — a rating of stars, an activity feed, a stack of avatars, a picture
+//! to crop.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
+mod activity;
 mod card;
 mod chart;
 mod chat;
@@ -30,6 +32,7 @@ mod color;
 mod combo;
 mod command;
 mod content;
+mod crop;
 mod datagrid;
 mod date;
 mod disclosure;
@@ -57,6 +60,7 @@ mod picture;
 mod plane;
 mod popover;
 mod progress;
+mod rating;
 mod setting;
 mod sheet;
 mod shortcut;
@@ -75,8 +79,9 @@ mod tip;
 mod toast;
 mod toolbar;
 
+pub use activity::{ActivityEntry, ActivityFeed};
 pub use card::{CARD_CORNER, Card};
-pub use chart::{BarChart, LineChart, PieChart, Series, Sparkline};
+pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
 pub use chat::{ChatAttachment, ChatInput, ChatLog, ChatMessage, INPUT_ROWS};
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
@@ -89,6 +94,7 @@ pub use color::{ColorField, ColorNames, ColorPicker};
 pub use combo::Combobox;
 pub use command::{Command, CommandPalette};
 pub use content::{Carousel, Gauge};
+pub use crop::ImageCrop;
 pub use datagrid::{ColumnLayout, DataGrid, GridColumn};
 pub use date::{Calendar, CalendarNames, DateField, TimeField};
 pub use disclosure::{Accordion, Disclosure};
@@ -98,7 +104,7 @@ pub use facts::Facts;
 pub use field::{NumberField, PasswordField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use form::{Form, FormField};
-pub use heading::{Avatar, Divider, EmptyState, SectionHeading};
+pub use heading::{Avatar, AvatarStack, Divider, EmptyState, SectionHeading};
 pub use hover::HoverCard;
 pub use kbd::Kbd;
 pub use key::Key;
@@ -114,6 +120,7 @@ pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use plane::{Plane, PlaneView};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
+pub use rating::Rating;
 pub use setting::SettingRow;
 pub use sheet::Sheet;
 pub use shortcut::ShortcutField;

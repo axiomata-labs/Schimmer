@@ -160,6 +160,9 @@ pub struct Catalog {
     shown: HashMap<(usize, usize), usize>,
     trying: Trying,
     desk: bool,
+    /// The one entry the page shows, by its title (`--entry`): a picture of one part where the page runs longer than
+    /// a window.
+    only: Option<String>,
     focus: FocusHandle,
 }
 
@@ -237,6 +240,9 @@ impl Catalog {
             .gap(px(PAGE_GAP))
             .child(Statement::new(group.title).lead(group.lead));
         for (at, entry) in group.entries.iter().enumerate() {
+            if self.only.as_deref().is_some_and(|only| only != entry.title) {
+                continue;
+            }
             let chosen = self
                 .shown
                 .get(&(index, at))
@@ -510,8 +516,30 @@ fn main() {
         },
     };
     let shot = value("--shot").map(PathBuf::from);
+    let only = value("--entry");
+    if flag("--entry") && only.is_none() {
+        eprintln!("--entry wants the title of an entry");
+        std::process::exit(2);
+    }
+    // The page an entry asked for stands on: that title must be one of the catalog's.
+    let entry_page = only.as_deref().map(|title| {
+        let pages = groups::all();
+        pages
+            .iter()
+            .position(|group| group.entries.iter().any(|entry| entry.title == title))
+            .unwrap_or_else(|| {
+                eprintln!("no entry is called \"{title}\"; the entries are:");
+                for group in &pages {
+                    for entry in &group.entries {
+                        eprintln!("  {}: {}", group.title, entry.title);
+                    }
+                }
+                std::process::exit(2);
+            })
+    });
     let first_page = value("--page")
         .and_then(|page| page.parse().ok())
+        .or(entry_page)
         .unwrap_or(0usize);
     let (width, height) = value("--window")
         .and_then(|size| {
@@ -546,6 +574,7 @@ fn main() {
                     shown: HashMap::new(),
                     trying: Trying::default(),
                     desk,
+                    only: only.clone(),
                     focus,
                 }
             })
