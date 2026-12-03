@@ -1,16 +1,17 @@
-//! What a developer's tools show: a file's changes, a plan's steps as a graph.
+//! What a developer's tools show: a file's changes, a plan's steps as a graph, a terminal.
 
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
+use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
     GraphTone, GraphView, GraphWords, HunkAction, Span, Token, Unfold,
 };
 use schimmer::shell::Palette;
 
-use super::{Ctx, Entry, Group};
+use super::{Ctx, Entry, Group, screens};
 use crate::state;
 
 /// How wide and high a diff sample is, px.
@@ -29,6 +30,15 @@ const BROAD: [u64; 6] = [3, 4, 3, 4, 3, 3];
 /// The ids of the plan's start and goal: no card has them.
 const START: u64 = 0;
 const GOAL: u64 = u64::MAX;
+/// How wide and high a terminal sample is, and one showing a cursor, px.
+const TERMINAL_WIDTH: f32 = 740.;
+const TERMINAL_HEIGHT: f32 = 300.;
+const CURSOR_WIDTH: f32 = 240.;
+const CURSOR_HEIGHT: f32 = 64.;
+/// The room between the cursor samples, px.
+const CURSOR_GAP: f32 = 12.;
+/// The row the shell's prompt waits on.
+const PROMPT_ROW: u16 = 13;
 /// How many unchanged lines stand round a change before the rest is folded.
 const CONTEXT: usize = 2;
 /// How many lines the large diff has, and every how many lines one changed.
@@ -68,8 +78,113 @@ pub fn group() -> Group {
                     state!("Mit Einschub", diff_insert),
                 ],
             },
+            Entry {
+                title: "Terminal",
+                about: "Der Bildschirm eines Programms: Zellen in den 16, 256 oder beliebigen Farben, Rahmen, \
+                    Blöcke und die Pfeile einer Eingabezeile an die Zelle gezeichnet, der Cursor in seiner Form. \
+                    Tippen geht ans Programm, ziehen wählt (doppelt ein Wort, dreifach die Zeile), ⌘C kopiert, \
+                    ⌘V fügt ein, ⌘-Klick öffnet einen Link, das Rad blättert im Verlauf.",
+                states: vec![
+                    state!("Shell", terminal),
+                    state!("Farben", terminal_colours),
+                    state!("Vollbild", terminal_full),
+                    state!("Auswahl", terminal_chosen),
+                    state!("Cursor", terminal_cursors),
+                ],
+            },
         ],
     }
+}
+
+/// The screen is held (`TerminalScreen`) and updated by the app; here a stand-in echoes what is typed, and the
+/// history is made up on asking (`screens.rs`).
+fn terminal(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let screen = window.use_keyed_state("terminal-shell", cx, |_, cx| {
+        screens::screen(screens::shell(), cx)
+    });
+    let typed = window.use_keyed_state("terminal-typed", cx, |_, _| String::new());
+    let (echoed, asked) = (screen.clone(), screen.clone());
+    terminal_framed(
+        TerminalView::new("terminal-shell", screens::name("Shell"), &screen)
+            .on_input(move |input, _, cx| {
+                let update = typed.update(cx, |typed, _| screens::echo(typed, input, PROMPT_ROW));
+                if let Some(update) = update {
+                    echoed.update(cx, |screen, cx| screen.apply(update, cx));
+                }
+            })
+            .on_history(move |ask, _, cx| {
+                let lines = screens::history(&ask);
+                asked.update(cx, |screen, cx| {
+                    screen.give_history(ask.serial, ask.lines.start, lines, cx)
+                });
+            }),
+    )
+}
+
+fn terminal_colours(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let screen = window.use_keyed_state("terminal-colours", cx, |_, cx| {
+        screens::screen(screens::colours(), cx)
+    });
+    terminal_framed(TerminalView::new(
+        "terminal-colours",
+        screens::name("Farben"),
+        &screen,
+    ))
+}
+
+fn terminal_full(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let screen = window.use_keyed_state("terminal-full", cx, |_, cx| {
+        screens::screen(screens::full_screen(), cx)
+    });
+    terminal_framed(TerminalView::new(
+        "terminal-full",
+        screens::name("Prozesse"),
+        &screen,
+    ))
+}
+
+fn terminal_chosen(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let screen = window.use_keyed_state("terminal-chosen", cx, |_, cx| {
+        let mut screen = screens::screen(screens::shell(), cx);
+        // From the listing's third line into its fifth, as a drag would choose it.
+        screen.choose(Some(((3, 34), (5, 48))), cx);
+        screen
+    });
+    terminal_framed(TerminalView::new(
+        "terminal-chosen",
+        screens::name("Auswahl"),
+        &screen,
+    ))
+}
+
+fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let shapes = [
+        ("Block", CursorShape::Block, "ls"),
+        ("Strich", CursorShape::Underline, "cd .."),
+        ("Balken", CursorShape::Bar, "git status"),
+    ];
+    let mut row = div().flex().gap(px(CURSOR_GAP));
+    for (name, shape, command) in shapes {
+        let id = SharedString::from(format!("terminal-cursor-{name}"));
+        let screen: Entity<TerminalScreen> = window.use_keyed_state(id.clone(), cx, |_, cx| {
+            screens::screen(screens::cursor(shape, command), cx)
+        });
+        row = row.child(
+            div()
+                .w(px(CURSOR_WIDTH))
+                .h(px(CURSOR_HEIGHT))
+                .child(TerminalView::new(id, screens::name(name), &screen)),
+        );
+    }
+    row.into_any_element()
+}
+
+fn terminal_framed(view: TerminalView) -> AnyElement {
+    div()
+        .w(px(TERMINAL_WIDTH))
+        .h(px(TERMINAL_HEIGHT))
+        .child(view)
+        .into_any_element()
 }
 
 /// The plan's nodes and edges are the app's data, made once (`Plan::small` below); the graph lays them out.

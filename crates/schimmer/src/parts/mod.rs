@@ -17,8 +17,9 @@
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
 //! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; a media player's
 //! controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
-//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, and a
-//! graph of what comes after what, laid out in columns on a plane.
+//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, a
+//! graph of what comes after what, laid out in columns on a plane, and a terminal's screen ([`terminal`], feature
+//! `terminal`).
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -79,6 +80,8 @@ mod switch;
 mod table;
 mod tabs;
 mod tags;
+#[cfg(feature = "terminal")]
+pub mod terminal;
 mod tip;
 mod toast;
 mod toolbar;

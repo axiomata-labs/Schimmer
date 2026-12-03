@@ -19,7 +19,7 @@ use gpui_kit::{App, Hsla, Pixels, Window, WindowBackgroundAppearance, px};
 use serde::{Deserialize, Serialize};
 
 /// The two themes as gpui-kit reads them.
-const THEMES: &str = include_str!("theme.json");
+pub(crate) const THEMES: &str = include_str!("theme.json");
 
 /// An icon in a list or a button (Axiomata's `--ax-icon-md`): larger than Zed's, which the owner finds too small.
 pub const ICON: Pixels = px(16.);

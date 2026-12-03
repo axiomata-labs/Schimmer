@@ -81,6 +81,26 @@
         "drag_border": "#ff7a1a",
         "drop_target.background": "#ff7a1a19",
         "overlay": "#00000066"
+      },
+      "terminal": {
+        "ansi": [
+          "#2c2c32",
+          "#f26d6d",
+          "#4fd67f",
+          "#e6b45f",
+          "#6ea8fe",
+          "#c58af9",
+          "#56c7d6",
+          "#c8c8ce",
+          "#5a5a64",
+          "#ff8f8f",
+          "#7ae39e",
+          "#f2cb85",
+          "#93bfff",
+          "#d8a9ff",
+          "#7fdae6",
+          "#f2f2f5"
+        ]
       }
     },
     {
@@ -162,6 +182,26 @@
         "drag_border": "#d0642c",
         "drop_target.background": "#d0642c19",
         "overlay": "#1f1b1733"
+      },
+      "terminal": {
+        "ansi": [
+          "#1f1b17",
+          "#b23a3a",
+          "#3f7d4e",
+          "#9a6a12",
+          "#2f5fa8",
+          "#86449e",
+          "#1f7a80",
+          "#8a8178",
+          "#63594e",
+          "#c94b4b",
+          "#4f9a62",
+          "#b58220",
+          "#3f74c4",
+          "#a057b8",
+          "#2a949b",
+          "#cac2b4"
+        ]
       }
     }
   ]

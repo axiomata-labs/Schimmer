@@ -11,6 +11,8 @@ publish = false
 # Draws a window into a picture without a screen (`look::shoot`): GPUI's off-screen drawing, which it keeps behind
 # its `test-support`. Only an app's sample mode asks for it; a release build does not.
 shots = ["gpui-kit/test-support"]
+# A terminal's screen, drawn and listened to (`parts::terminal`): only an app with a terminal pays for it.
+terminal = []
 
 [dependencies]
 chrono.workspace = true

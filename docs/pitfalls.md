@@ -73,6 +73,10 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 - **Bound actions run before key listeners.** gpui-kit's input takes Enter and Escape as actions — and sends them on
   to a form or a dialog around it — before a part's `on_key_down` sees them. A part that must answer them first takes
   them in a keystroke interceptor (`parts/intercept.rs`).
+- **A terminal takes text as text.** Its keys (Enter, Tab, Esc, ⌃C) are taken in the interceptor, but a key that
+  types a character is left to the system's input (`EntityInputHandler`): only so does a dead key (´ then e) give é
+  and an input method compose. Taking every key in the interceptor would break both. A test window hands a key it
+  did not dispatch to the input handler as its `key_char` (`simulate_input`).
 - **A key or a link answers when the key comes up.** In a test window `simulate_keystrokes("enter")` reaches a
   gpui-base button only half; send the key down and up (`press` in `parts/keys.rs`).
 - **`uniform_list` lays each row out on its own**, as a root. A row's `w_full()` works (the list hands it the width),
