@@ -3,7 +3,8 @@
 //! a link and a code field are stops too, and answer their keys; a field with suggestions, a field of chips and a
 //! shortcut field take what is typed and pressed; a media player's timeline goes where it is pressed and dragged; a
 //! rating takes its stars from the keys; a crop's frame is dragged by its corner and its middle, and moved by the
-//! keys; a diff steps from row to row and change to change, tells its clicks and copies the text dragged over.
+//! keys; a diff steps from row to row and change to change, tells its clicks and copies the text dragged over;
+//! a graph goes from node to node by the arrows.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1954,4 +1955,80 @@ fn a_diff_steps_by_its_keys_tells_its_clicks_and_copies_what_is_chosen(cx: &mut 
     });
     let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(copied.as_deref(), Some("beta\nBETA\ngamma"));
+}
+
+/// A graph of three nodes, keeping what it was told.
+struct Steps {
+    told: Rc<RefCell<Vec<String>>>,
+    chosen: Option<u64>,
+}
+
+impl Render for Steps {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use super::{GraphEdge, GraphNode, GraphView};
+        let moved = cx.entity().downgrade();
+        let opened = self.told.clone();
+        let nodes = [
+            GraphNode::pill(1, "Start"),
+            GraphNode::card(2, "Oben"),
+            GraphNode::card(3, "Unten"),
+        ];
+        let edges = [GraphEdge::new(1, 2), GraphEdge::new(1, 3).dashed()];
+        div().size_full().child(
+            GraphView::new("graph", "Plan", nodes, edges)
+                .chosen(self.chosen)
+                .on_choose(move |id, _, cx| {
+                    moved
+                        .update(cx, |steps, cx| {
+                            steps.told.borrow_mut().push(format!("choose {id:?}"));
+                            steps.chosen = id;
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .on_open(move |id, _, _| opened.borrow_mut().push(format!("open {id}"))),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_graph_goes_from_node_to_node_by_its_keys_and_opens_one(cx: &mut TestAppContext) {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let told = told.clone();
+        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Steps { told, chosen: None })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
+
+    visual.simulate_keystrokes("tab right");
+    assert_eq!(
+        last(&told),
+        "choose Some(1)",
+        "the first arrow chooses the first node"
+    );
+    visual.simulate_keystrokes("right");
+    assert_eq!(
+        last(&told),
+        "choose Some(2)",
+        "the node beside, nearest in height"
+    );
+    visual.simulate_keystrokes("down enter");
+    assert_eq!(last(&told), "open 3");
+    let before = told.borrow().len();
+    visual.simulate_keystrokes("shift-left");
+    assert_eq!(
+        told.borrow().len(),
+        before,
+        "with ⇧ the arrows move the plane"
+    );
+    visual.simulate_keystrokes("escape");
+    assert_eq!(last(&told), "choose None");
 }

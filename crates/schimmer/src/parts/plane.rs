@@ -160,6 +160,7 @@ pub struct Plane {
     rulers: bool,
     on_view: Option<Viewed>,
     on_select: Option<Selected>,
+    focus: Option<FocusHandle>,
 }
 
 impl Plane {
@@ -180,7 +181,14 @@ impl Plane {
             rulers: false,
             on_view: None,
             on_select: None,
+            focus: None,
         }
+    }
+
+    /// Takes the focus of the part it lies in, so that part's keys and the plane's answer the same focus.
+    pub(crate) fn focus(mut self, focus: FocusHandle) -> Self {
+        self.focus = Some(focus);
+        self
     }
 
     /// Shows the plane as `view` says, whenever the app gives a view other than the last one it gave; between, the
@@ -298,7 +306,11 @@ impl RenderOnce for Plane {
                 seen.given = Some(view);
             });
         }
-        let focus = focus_of(&self.id, window, cx).tab_stop(true);
+        let focus = match self.focus.clone() {
+            Some(focus) => focus,
+            None => focus_of(&self.id, window, cx),
+        }
+        .tab_stop(true);
         let focused = focus.is_focused(window);
         // Space let go while the focus was elsewhere never comes up here: the hand is let go with the focus.
         if !focused && state.read(cx).grabbing {

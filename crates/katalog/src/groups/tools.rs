@@ -1,12 +1,12 @@
-//! What a developer's tools show: a file's changes.
+//! What a developer's tools show: a file's changes, a plan's steps as a graph.
 
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::{
-    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, HunkAction, Span, Token,
-    Unfold,
+    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
+    GraphTone, GraphView, GraphWords, HunkAction, Span, Token, Unfold,
 };
 use schimmer::shell::Palette;
 
@@ -21,6 +21,15 @@ const SAID_GAP: f32 = 8.;
 const COMMENT_ROOM: f32 = 8.;
 const COMMENT_PAD: f32 = 10.;
 const COMMENT_CORNER: f32 = 12.;
+/// How wide and high a graph sample is, px.
+const GRAPH_WIDTH: f32 = 760.;
+const GRAPH_HEIGHT: f32 = 360.;
+/// The large graph: how many columns of how many cards.
+const LARGE_COLUMNS: u64 = 10;
+const LARGE_ROWS: u64 = 6;
+/// The ids of the plan's start and goal: no card has them.
+const START: u64 = 0;
+const GOAL: u64 = u64::MAX;
 /// How many unchanged lines stand round a change before the rest is folded.
 const CONTEXT: usize = 2;
 /// How many lines the large diff has, and every how many lines one changed.
@@ -33,20 +42,252 @@ pub fn group() -> Group {
         icon: IconName::SquareTerminal,
         lead: "Was die Werkzeuge eines Entwicklers zeigen.",
         source: include_str!("tools.rs"),
-        entries: vec![Entry {
-            title: "Diff",
-            about: "Die Änderungen einer Datei, untereinander oder nebeneinander; geänderte Wörter markiert, \
+        entries: vec![
+            Entry {
+                title: "Graph",
+                about: "Was nach was kommt: Knoten in Spalten, je nachdem, wie viel vor ihnen liegt; der Zustand \
+                        als Farbe. ← → von Spalte zu Spalte, ↑ ↓ in einer, Enter oder Doppelklick öffnet, Esc \
+                        lässt los; ⇧ mit den Pfeilen verschiebt, + und − zoomen.",
+                states: vec![
+                    state!("Plan", graph),
+                    state!("Gewählt", graph_chosen),
+                    state!("Groß", graph_large),
+                ],
+            },
+            Entry {
+                title: "Diff",
+                about: "Die Änderungen einer Datei, untereinander oder nebeneinander; geänderte Wörter markiert, \
                     Lücken gefaltet. ↑ ↓ wandern, ⌥↑ ⌥↓ von Änderung zu Änderung, Enter öffnet die Zeile, \
                     ⇧⌘D wechselt die Ansicht, ziehen wählt Text, ⌘C kopiert.",
-            states: vec![
-                state!("Untereinander", diff),
-                state!("Nebeneinander", diff_split),
-                state!("Gefaltet", diff_folded),
-                state!("Mit Knöpfen", diff_hunks),
-                state!("Groß", diff_large),
-                state!("Mit Einschub", diff_insert),
-            ],
-        }],
+                states: vec![
+                    state!("Untereinander", diff),
+                    state!("Nebeneinander", diff_split),
+                    state!("Gefaltet", diff_folded),
+                    state!("Mit Knöpfen", diff_hunks),
+                    state!("Groß", diff_large),
+                    state!("Mit Einschub", diff_insert),
+                ],
+            },
+        ],
+    }
+}
+
+/// The plan's nodes and edges are the app's data, made once (`Plan::small` below); the graph lays them out.
+fn graph(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (chose, opened) = (
+        ctx.set(|store, id| store.graph_chosen = id),
+        ctx.set(|store, said: SharedString| store.graph_said = said),
+    );
+    let plan = &ctx.store.plan;
+    let named = plan.nodes.clone();
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(SAID_GAP))
+        .child(graph_framed(
+            GraphView::new("graph", "Plan", plan.nodes.clone(), plan.edges.clone())
+                .chosen(ctx.store.graph_chosen)
+                .words(graph_german())
+                .on_choose(move |id, _, cx| chose(id, cx))
+                .on_open(move |id, _, cx| {
+                    let title = named
+                        .iter()
+                        .find(|node| node.id == id)
+                        .map(|node| node.title.clone());
+                    opened(
+                        format!("Geöffnet: {}", title.unwrap_or_default()).into(),
+                        cx,
+                    )
+                }),
+        ))
+        .child(ctx.store.graph_said.clone())
+        .into_any_element()
+}
+
+fn graph_chosen(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let plan = &ctx.store.plan;
+    graph_framed(
+        GraphView::new(
+            "graph-chosen",
+            "Plan",
+            plan.nodes.clone(),
+            plan.edges.clone(),
+        )
+        .chosen(Some(3))
+        .words(graph_german()),
+    )
+}
+
+fn graph_large(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let large = &ctx.store.large_plan;
+    graph_framed(
+        GraphView::new(
+            "graph-large",
+            "Großer Plan",
+            large.nodes.clone(),
+            large.edges.clone(),
+        )
+        .words(graph_german()),
+    )
+}
+
+fn graph_framed(view: GraphView) -> AnyElement {
+    div()
+        .w(px(GRAPH_WIDTH))
+        .h(px(GRAPH_HEIGHT))
+        .child(view)
+        .into_any_element()
+}
+
+/// What the graph says of its states, in German.
+fn graph_german() -> GraphWords {
+    GraphWords {
+        neutral: "nicht begonnen".into(),
+        live: "läuft".into(),
+        attention: "braucht Aufmerksamkeit".into(),
+        waiting: "wartet".into(),
+        done: "fertig".into(),
+        failed: "gescheitert".into(),
+    }
+}
+
+/// A plan's steps as nodes and edges.
+pub struct Plan {
+    pub nodes: Arc<[GraphNode]>,
+    pub edges: Arc<[GraphEdge]>,
+}
+
+impl Plan {
+    /// A plan of six cards, two reviews, a start and a goal.
+    pub fn small() -> Self {
+        let card = |id: u64, kind: &str, title: &str, foot: &str, tone: GraphTone| {
+            GraphNode::card(id, title)
+                .badge(format!("#{id} · {kind}"))
+                .subtitle(foot)
+                .tone(tone)
+        };
+        let nodes = vec![
+            GraphNode::pill(START, "Start"),
+            card(
+                1,
+                "Schema",
+                "Karten um Abhängigkeiten erweitern",
+                "Worker · integriert",
+                GraphTone::Done,
+            ),
+            card(
+                2,
+                "Ansicht",
+                "Den Plan als Graph zeigen",
+                "Worker · arbeitet",
+                GraphTone::Live,
+            ),
+            card(
+                3,
+                "Prüfung",
+                "Kreise in Abhängigkeiten ablehnen",
+                "Worker · fragt nach",
+                GraphTone::Attention,
+            ),
+            card(
+                4,
+                "Text",
+                "Dokumentation des Ablaufs",
+                "Writer · offen",
+                GraphTone::Neutral,
+            ),
+            card(
+                5,
+                "Tests",
+                "Tests für das Layout",
+                "Tester · offen",
+                GraphTone::Neutral,
+            ),
+            card(
+                6,
+                "Daten",
+                "Alte Pläne übernehmen",
+                "Worker · gescheitert",
+                GraphTone::Failed,
+            ),
+            card(
+                101,
+                "Review",
+                "Review von #1",
+                "Reviewer · abgenommen",
+                GraphTone::Done,
+            ),
+            card(
+                102,
+                "Review",
+                "Review von #2",
+                "Reviewer · wartet",
+                GraphTone::Waiting,
+            ),
+            GraphNode::pill(GOAL, "Ziel").subtitle("Offen"),
+        ];
+        let edges = vec![
+            GraphEdge::new(START, 1),
+            GraphEdge::new(START, 2),
+            GraphEdge::new(START, 6),
+            GraphEdge::new(1, 101),
+            GraphEdge::new(101, 3),
+            GraphEdge::new(2, 102).dashed(),
+            GraphEdge::new(102, 4).dashed(),
+            GraphEdge::new(3, 5),
+            GraphEdge::new(4, GOAL),
+            GraphEdge::new(5, GOAL),
+            GraphEdge::new(6, GOAL),
+        ];
+        Self {
+            nodes: nodes.into(),
+            edges: edges.into(),
+        }
+    }
+
+    /// A plan of many cards in columns, each following two of the column before.
+    pub fn large() -> Self {
+        let tones = [
+            GraphTone::Done,
+            GraphTone::Live,
+            GraphTone::Neutral,
+            GraphTone::Waiting,
+            GraphTone::Attention,
+            GraphTone::Neutral,
+        ];
+        let id = |column: u64, row: u64| 1 + column * LARGE_ROWS + row;
+        let mut nodes = vec![GraphNode::pill(START, "Start")];
+        let mut edges = Vec::new();
+        for column in 0..LARGE_COLUMNS {
+            for row in 0..LARGE_ROWS {
+                let at = id(column, row);
+                let tone = if column < 3 {
+                    GraphTone::Done
+                } else {
+                    tones[((column + row) % 6) as usize]
+                };
+                nodes.push(
+                    GraphNode::card(at, format!("Schritt {} der Stufe {}", row + 1, column + 1))
+                        .badge(format!("#{at}"))
+                        .subtitle("Worker")
+                        .tone(tone),
+                );
+                if column == 0 {
+                    edges.push(GraphEdge::new(START, at));
+                } else {
+                    edges.push(GraphEdge::new(id(column - 1, row), at));
+                    edges.push(GraphEdge::new(id(column - 1, (row + 1) % LARGE_ROWS), at));
+                }
+                if column + 1 == LARGE_COLUMNS {
+                    edges.push(GraphEdge::new(at, GOAL));
+                }
+            }
+        }
+        nodes.push(GraphNode::pill(GOAL, "Ziel").subtitle("Offen"));
+        Self {
+            nodes: nodes.into(),
+            edges: edges.into(),
+        }
     }
 }
 

@@ -17,7 +17,8 @@
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
 //! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; a media player's
 //! controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
-//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share.
+//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, and a
+//! graph of what comes after what, laid out in columns on a plane.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -43,6 +44,7 @@ mod facts;
 mod field;
 mod figure;
 mod form;
+mod graph;
 mod heading;
 mod hover;
 mod intercept;
@@ -110,6 +112,7 @@ pub use facts::Facts;
 pub use field::{NumberField, PasswordField, SearchField, TextArea, TextField};
 pub use figure::{Figure, Row, Trend};
 pub use form::{Form, FormField};
+pub use graph::{EdgeStyle, GraphEdge, GraphNode, GraphNodeKind, GraphTone, GraphView, GraphWords};
 pub use heading::{Avatar, AvatarStack, Divider, EmptyState, SectionHeading};
 pub use hover::HoverCard;
 pub use kbd::Kbd;

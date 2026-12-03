@@ -29,14 +29,14 @@ shows every part in its states with its code — each sample's body is the code 
   messages and the field they are written in (`ChatMessage`, `ChatInput`), a media player's controls and a video's
   surface (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a picture to crop (`ImageCrop`),
   scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor
-  will share) — and `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its
-  own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and
-  forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's own history comes first; an app calls
-  `undo::init` once), `window` (an app's windows in the floating look — `window::open`, and `open_once` for its
-  settings, which comes to the front when asked again), `files` (the system's dialogs to open files, choose a folder and
-  save as; the answer comes back later, on the main thread), `menus` (the app's menus described once: the keys bound in
-  the shell's context, the system's menu bar on macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint
-  shows read back with `menus::keys_of`).
+  will share), a graph of what comes after what (`GraphView`, laid out in columns on a `Plane`) — and `parts::page`),
+  `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
+  ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
+  shell's context so a focused field's own history comes first; an app calls `undo::init` once), `window` (an app's
+  windows in the floating look — `window::open`, and `open_once` for its settings, which comes to the front when asked
+  again), `files` (the system's dialogs to open files, choose a folder and save as; the answer comes back later, on the
+  main thread), `menus` (the app's menus described once: the keys bound in the shell's context, the system's menu bar on
+  macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).
