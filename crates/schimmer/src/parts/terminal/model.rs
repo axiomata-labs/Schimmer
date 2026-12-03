@@ -229,7 +229,14 @@ pub struct TermUpdate {
     pub cursor: TermCursor,
     /// How many lines the history holds now.
     pub scrollback: u64,
-    /// The links that came new, in order: a cell's `link` counts every link given since the first update.
+    /// How many lines went up into the history since the last update — also when the history is full and its
+    /// length stays. The history given and a view scrolled back move with them. Not read with `whole`: then the
+    /// history is new.
+    pub pushed: u64,
+    /// Where in the table of links `new_links` begin: the table is cut there, then they are added. A whole update
+    /// begins at 0.
+    pub links_from: u64,
+    /// The links that came new, in order: a cell's `link` `n` is the table's entry `n − 1`, 0 none.
     pub new_links: Vec<SharedString>,
     /// What the program wants told of the mouse.
     pub mouse: MouseMode,
@@ -464,10 +471,10 @@ impl TerminalScreen {
         }
     }
 
-    /// Takes `update`. While the view is scrolled back it keeps its distance from the screen; when the screen's top
-    /// line changes — its text ran up into the history — the history given is dropped and asked for anew.
+    /// Takes `update`. Lines that went up into the history (`pushed`) move what was given of it, and a view scrolled
+    /// back, with them; a whole update starts the history anew.
     pub fn apply(&mut self, update: TermUpdate, cx: &mut Context<Self>) {
-        let scrollback_changed = update.scrollback != self.scrollback;
+        let pushed = if update.whole { 0 } else { update.pushed };
         if update.whole {
             self.rows.truncate(update.rows.len());
             self.versions.resize(update.rows.len(), 0);
@@ -487,39 +494,60 @@ impl TerminalScreen {
                 changed.push(at as i64);
             }
         }
-        let moved = scrollback_changed || changed.first() == Some(&0);
         self.cursor = update.cursor;
+        self.links
+            .truncate(usize::try_from(update.links_from).unwrap_or(usize::MAX));
         self.links.extend(update.new_links);
         self.mouse = update.mouse;
         self.alt_screen = update.alt_screen;
         if update.bell {
             self.bell_at = Some(Instant::now());
         }
-        let grown = update.scrollback.saturating_sub(self.scrollback);
+        let shrunk = update.scrollback < self.scrollback;
         self.scrollback = update.scrollback;
         // A program that shows its own screen, or reads the mouse, is shown as it is, not the history above it.
         if self.alt_screen || self.mouse != MouseMode::Off {
             self.scrolled = 0;
         } else if self.scrolled > 0 {
-            self.scrolled = (self.scrolled + grown).min(self.scrollback);
+            // Scrolled back, the view stays on the lines it shows while new ones go up under it.
+            self.scrolled = (self.scrolled + pushed).min(self.scrollback);
         }
-        if moved {
+        if update.whole {
             self.history.clear();
-            self.history_from = self.serial + 1;
-            self.asked = None;
+            self.forget_asks();
+        } else if pushed > 0 {
+            let scrollback = self.scrollback;
+            self.history = std::mem::take(&mut self.history)
+                .into_iter()
+                .map(|(back, line)| (back + pushed, line))
+                .filter(|(back, _)| *back <= scrollback)
+                .collect();
+            // An answer to an ask from before counts its lines from where they were.
+            self.forget_asks();
+        } else if shrunk {
+            let scrollback = self.scrollback;
+            self.history.retain(|back, _| *back <= scrollback);
         }
-        // A choice whose text changed under it is no longer what was chosen.
-        if let Some(selection) = self.selection {
+        if let Some(selection) = self.selection.as_mut() {
+            let shift = i64::try_from(pushed).unwrap_or(i64::MAX);
+            selection.anchor.line = selection.anchor.line.saturating_sub(shift);
+            selection.head.line = selection.head.line.saturating_sub(shift);
+            // A choice whose text changed under it is no longer what was chosen.
             let lines = selection.anchor.line.min(selection.head.line)
                 ..=selection.anchor.line.max(selection.head.line);
-            let touched =
-                changed.iter().any(|line| lines.contains(line)) || (moved && *lines.start() < 0);
+            let touched = update.whole || changed.iter().any(|line| lines.contains(line));
             if touched && !self.choosing {
                 self.selection = None;
             }
         }
         self.blink_on = true;
         cx.notify();
+    }
+
+    /// Lets the asks made so far go: their answers are dropped, and what is shown is asked for anew.
+    fn forget_asks(&mut self) {
+        self.history_from = self.serial + 1;
+        self.asked = None;
     }
 
     /// Takes the history's lines from `first` back (1 the line just above the screen), the nearest first, in answer
@@ -672,7 +700,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn updates_replace_rows_and_moving_text_drops_the_history(cx: &mut TestAppContext) {
+    fn updates_replace_rows_and_the_history_moves_with_what_is_pushed(cx: &mut TestAppContext) {
         let screen = cx.new(TerminalScreen::new);
         screen.update(cx, |screen, cx| {
             screen.apply(
@@ -703,25 +731,58 @@ mod tests {
                 cx,
             );
             assert!(screen.line(-1).is_some());
-            // The text runs up: the history moved, and an answer to the old ask is dropped.
+            // A line runs up into a full history: what was given moves one back, the view stays on its lines, and
+            // an answer to the old ask is dropped.
             screen.apply(
                 TermUpdate {
                     rows: vec![Some(row("ce")), Some(row("  "))],
-                    scrollback: 4,
+                    scrollback: 3,
+                    pushed: 1,
                     ..TermUpdate::default()
                 },
                 cx,
             );
-            assert_eq!(
-                screen.scrolled, 3,
-                "the view keeps its distance from the screen"
-            );
-            assert!(screen.line(-1).is_none());
-            screen.give_history(ask.serial, 1, vec![row("y")], cx);
+            assert_eq!(screen.scrolled, 3, "the view keeps its lines");
+            assert_eq!(screen.line(-2).map(|cells| cells[0].ch), Some('y'));
+            assert_eq!(screen.line(-3).map(|cells| cells[0].ch), Some('x'));
+            assert!(screen.line(-1).is_none(), "the line pushed is asked for");
+            screen.give_history(ask.serial, 1, vec![row("q")], cx);
             assert!(
                 screen.line(-1).is_none(),
-                "an answer from before the move is dropped"
+                "an answer from before the push is dropped"
             );
+            // A whole update starts the history anew.
+            screen.apply(
+                TermUpdate {
+                    whole: true,
+                    rows: vec![Some(row("ce")), Some(row("  "))],
+                    scrollback: 3,
+                    pushed: 5,
+                    ..TermUpdate::default()
+                },
+                cx,
+            );
+            assert!(screen.line(-2).is_none());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn the_links_are_cut_where_new_ones_begin(cx: &mut TestAppContext) {
+        let screen = cx.new(TerminalScreen::new);
+        screen.update(cx, |screen, cx| {
+            let links = |from: u64, new: &[&'static str]| TermUpdate {
+                links_from: from,
+                new_links: new.iter().map(|link| (*link).into()).collect(),
+                ..TermUpdate::default()
+            };
+            screen.apply(links(0, &["a", "b"]), cx);
+            screen.apply(links(2, &["c"]), cx);
+            assert_eq!(screen.link(3).map(|link| link.as_ref()), Some("c"));
+            screen.apply(links(1, &["d"]), cx);
+            assert_eq!(screen.link(1).map(|link| link.as_ref()), Some("a"));
+            assert_eq!(screen.link(2).map(|link| link.as_ref()), Some("d"));
+            assert!(screen.link(3).is_none(), "cut where the new ones begin");
+            assert!(screen.link(0).is_none(), "0 is no link");
         });
     }
 

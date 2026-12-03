@@ -9,6 +9,8 @@ use schimmer::parts::terminal::{
 
 /// How many columns the sample screens are wide.
 pub const COLS: usize = 88;
+/// The shell's one link.
+const LINK: &str = "https://example.org/schimmer/terminal";
 /// How many lines the shell's history holds.
 const HISTORY: u64 = 120;
 /// How many columns a colour of the sixteen, and a grey, take.
@@ -183,13 +185,7 @@ pub fn shell() -> TermUpdate {
             ("ok", fg(2)),
             (". 224 passed; 0 failed", PLAIN),
         ]),
-        line(&[
-            ("Anleitung: ", PLAIN),
-            (
-                "https://example.org/schimmer/terminal",
-                Ink { link: 1, ..fg(4) },
-            ),
-        ]),
+        line(&[("Anleitung: ", PLAIN), (LINK, Ink { link: 1, ..fg(4) })]),
         prompt(""),
     ];
     let cursor = TermCursor {
@@ -199,7 +195,7 @@ pub fn shell() -> TermUpdate {
     };
     TermUpdate {
         scrollback: HISTORY,
-        new_links: vec!["https://example.org/schimmer/terminal".into()],
+        new_links: vec![LINK.into()],
         ..whole(lines, cursor)
     }
 }
@@ -472,6 +468,8 @@ pub fn echo(typed: &mut String, input: &TermInput, row: u16) -> Option<TermUpdat
             ..TermCursor::default()
         },
         scrollback: HISTORY,
+        // The shell's link stays: the table goes on after it.
+        links_from: 1,
         ..TermUpdate::default()
     })
 }
