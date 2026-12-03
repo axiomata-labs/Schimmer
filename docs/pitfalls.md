@@ -14,6 +14,13 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   light and a soft shadow under it.
 - There are linear gradients with two stops, drop and inset box shadows, springs, and a canvas to paint on. There are
   no radial gradients and no noise; a "pool of light" is an element that is nothing but a very blurred box shadow.
+- **A field of several lines that sends on Enter** is gpui-base's own: `TextareaState::submit_on_enter(true)` (hidden
+  from its docs in 0.12, but public) lets Enter send and ⇧Enter break the line, and `auto_grow(min, max)` grows it
+  with its words; `ChatInput::state` makes such a state. GPUI marks nothing live by itself: gpui-component's
+  `LiveRegion` writes AccessKit's `live` on its own node, so a screen reader hears it (`ChatLog::announce`).
+- **A scroll area follows its end** with `ScrollHandle::scroll_to_bottom`, applied in the same frame's layout. Whether
+  the reader stands at the end is read at render from the offset as the reader left it and the end as last laid out,
+  so a reader who scrolled away is never pulled back (`ScrollArea::follow_end`).
 
 ## 2. Looking at a page without a screen
 

@@ -2,9 +2,11 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    BarChart, Carousel, CodeView, CopyKey, Gauge, LineChart, Markdown, PieChart, Series, Sparkline,
+    BarChart, Carousel, ChatAttachment, ChatInput, ChatLog, ChatMessage, CodeView, CopyKey, Gauge,
+    LineChart, Markdown, PieChart, ScrollArea, Series, Sparkline,
 };
 
 use super::{Ctx, Entry, Group};
@@ -21,6 +23,13 @@ pub fn group() -> Group {
                 title: "Markdown",
                 about: "GFM, von Schimmer gezeichnet; Links mit der Tab-Taste, ← → und Enter.",
                 states: vec![state!("Text", markdown)],
+            },
+            Entry {
+                title: "Gespräch",
+                about: "Nachrichten beider Seiten in Markdown, mit Code und Anhängen; eine Antwort kommt Stück \
+                        für Stück, der Verlauf folgt ihr, solange man unten liest. Enter sendet, ⇧Enter bricht \
+                        die Zeile, das Feld wächst mit; während geschrieben wird, hält die Taste an.",
+                states: vec![state!("Verlauf", chat)],
             },
             Entry {
                 title: "Code und Kopieren",
@@ -56,6 +65,79 @@ fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 "[einem Link](https://example.org).\n\n- schwebende Platten\n- Teile, die ganz sind",
             ),
         ))
+        .into_any_element()
+}
+
+fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let writing = store.chat_busy;
+    let last = store.chat.len().saturating_sub(1);
+    let messages = store.chat.iter().enumerate().map(|(index, said)| {
+        let id = ("said", index);
+        let message = if said.mine {
+            ChatMessage::mine(id, "Du", said.words.clone())
+        } else {
+            ChatMessage::theirs(id, "Aurora", said.words.clone()).copy("Kopieren", "Kopiert")
+        };
+        let files = said.files.iter().enumerate().map(|(place, &name)| {
+            ChatAttachment::new(SharedString::from(format!("file-{index}-{place}")), name)
+                .detail("PNG, 240 KB")
+                .on_open(|_, _| {})
+        });
+        files
+            .fold(message, ChatMessage::attachment)
+            .when(writing && index == last, |message| {
+                message.writing("Schreibt")
+            })
+    });
+    let log = ChatLog::new("log", "Verlauf")
+        .messages(messages)
+        .announce(store.chat_said.clone());
+    let send = ctx.catalog.clone();
+    let attach = ctx.set(|store, name| store.chat_files.push(name));
+    let stop = ctx.set(|store, ()| {
+        store.chat_busy = false;
+        // Stopped before a word came, the answer was nothing: it goes.
+        if store
+            .chat
+            .last()
+            .is_some_and(|said| !said.mine && said.words.is_empty())
+        {
+            store.chat.pop();
+        }
+    });
+    let waiting = store.chat_files.iter().enumerate().map(|(index, &name)| {
+        let remove = ctx.set(|store, index: usize| {
+            store.chat_files.remove(index);
+        });
+        ChatAttachment::new(("waiting", index), name)
+            .detail("PNG, 240 KB")
+            .on_remove("Anhang entfernen", move |_, cx| remove(index, cx))
+    });
+    let input = ChatInput::new(
+        "message",
+        &store.chat_input,
+        "Nachricht",
+        "Senden",
+        "Anhalten",
+    )
+    .busy(writing)
+    .on_send(move |words, _, cx| super::chat(&send, words, cx))
+    .on_stop(move |_, cx| stop((), cx))
+    .on_attach("Datei anhängen", move |_, cx| attach("Skizze.png", cx));
+    div()
+        .w(px(560.))
+        .h(px(440.))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(ScrollArea::new("chat", "Gespräch", log).follow_end("Zum Neuesten")),
+        )
+        .child(waiting.fold(input, ChatInput::attachment))
         .into_any_element()
 }
 

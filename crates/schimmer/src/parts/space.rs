@@ -5,12 +5,18 @@
 //! area moves there, and from the keys ⌥← ⌥→ move the tab with the focus to the area before or after. Each area keeps
 //! at least [`AREA_LEAST`] of the width: a dock is given room for all its areas. A frame of a
 //! fixed shape (aspect ratio): what it holds keeps its width to its height however wide it is drawn.
+//!
+//! A scroll area may follow its end ([`ScrollArea::follow_end`]), as a chat or a log does: while the reader stands at
+//! the end, what is added below comes into view; scrolled away, the reader stays where they are and a key brings
+//! the end back.
 
 use std::rc::Rc;
 
 use gpui_kit::base::{Scrollbar, ScrollbarMode};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+use gpui_kit::assets::IconName;
 
 use super::{Key, Split, line};
 use crate::ring::KeyedRing as _;
@@ -33,6 +39,10 @@ pub const AREA_LEAST: f32 = 160.;
 const SCROLL_STEP: f32 = 40.;
 /// The room round the name of a tab being dragged, px.
 const DRAG_PAD: f32 = 8.;
+/// How near the end a reader still stands at it, px: the layout rounds, so the end is a little wide.
+const END_SLACK: f32 = 1.;
+/// How far over the bottom the key that brings the end back stands, px.
+const END_KEY_INSET: f32 = 12.;
 
 type Moved = Rc<dyn Fn(usize, usize, usize, &mut Window, &mut App)>;
 type Picked = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
@@ -45,6 +55,13 @@ pub struct ScrollArea {
     across: bool,
     height: Option<f32>,
     name: SharedString,
+    follow_end: Option<SharedString>,
+}
+
+/// Whether a reader at `offset` (GPUI's: zero at the top, more negative further down) stands at the end, where the
+/// area could scroll as far as `most`.
+fn at_end(offset: Pixels, most: Pixels) -> bool {
+    most + offset <= px(END_SLACK)
 }
 
 impl ScrollArea {
@@ -61,7 +78,16 @@ impl ScrollArea {
             across: false,
             height: None,
             name: name.into(),
+            follow_end: None,
         }
+    }
+
+    /// It follows its end, as a chat or a log does: it opens at the end, and while the reader stands there, what is
+    /// added below — a message, the words of an answer as they come — comes into view. Scrolled away, the reader stays
+    /// where they are, and a key named `end_name` ("Zum Neuesten") brings the end back. Up and down only.
+    pub fn follow_end(mut self, end_name: impl Into<SharedString>) -> Self {
+        self.follow_end = Some(end_name.into());
+        self
     }
 
     /// Its height, px; unless told, as high as what holds it.
@@ -115,6 +141,36 @@ impl RenderOnce for ScrollArea {
                             .radius(px(THUMB_HELD / 2.))
                     })
             });
+        // Whether the reader stood at the end: the offset as the reader left it, against the end as it was last laid
+        // out. Content added since is beyond that end, so a reader there is taken along to the new one, before this
+        // frame's layout.
+        let follow_end = self.follow_end.filter(|_| !self.across);
+        let away = follow_end.and_then(|end_name| {
+            if at_end(handle.offset().y, handle.max_offset().y) {
+                handle.scroll_to_bottom();
+                None
+            } else {
+                Some(end_name)
+            }
+        });
+        let end_key = away.map(|end_name| {
+            let back = handle.clone();
+            div()
+                .absolute()
+                .bottom(px(END_KEY_INSET))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    Key::icon_only((self.id.clone(), "end"), IconName::ArrowDown, end_name)
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            back.scroll_to_bottom();
+                            window.refresh();
+                        }),
+                )
+        });
         let focus = super::focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);
         let (scrolled, across) = (handle.clone(), self.across);
@@ -179,6 +235,7 @@ impl RenderOnce for ScrollArea {
                     .child(self.content),
             )
             .child(div().absolute().inset_0().child(bar))
+            .children(end_key)
     }
 }
 
@@ -514,7 +571,24 @@ impl RenderOnce for Dock {
 
 #[cfg(test)]
 mod tests {
-    use super::moved_to;
+    use gpui_kit::px;
+
+    use super::{at_end, moved_to};
+
+    #[test]
+    fn a_reader_stands_at_the_end_where_the_offset_reaches_it_or_nothing_scrolls() {
+        assert!(
+            at_end(px(0.), px(0.)),
+            "an area that does not scroll is at its end"
+        );
+        assert!(at_end(px(-200.), px(200.)));
+        assert!(
+            at_end(px(-199.5), px(200.)),
+            "the layout's rounding still counts"
+        );
+        assert!(!at_end(px(-150.), px(200.)), "scrolled away");
+        assert!(at_end(px(-200.), px(120.)), "past an end that shrank");
+    }
 
     #[test]
     fn the_keys_move_a_tab_to_the_area_beside_but_not_past_the_ends() {

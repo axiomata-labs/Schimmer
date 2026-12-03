@@ -7,10 +7,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::base::slider::{SliderState, SliderValue};
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, Modifiers,
-    MouseButton, ParentElement as _, Render, Styled as _, TestAppContext, Window, WindowOptions,
-    div, point, px,
+    AppContext as _, Context, Entity, FocusHandle, Focusable as _, InteractiveElement as _,
+    IntoElement, Modifiers, MouseButton, ParentElement as _, Render, Styled as _, TestAppContext,
+    Window, WindowOptions, div, point, px,
 };
 
 use super::{Choice, Column, Dialog, Picker, Radio, Radios, Slider, Table, Tabs};
@@ -1405,5 +1406,132 @@ fn the_plane_zooms_and_moves_by_its_keys_and_a_drag_draws_a_frame_that_chooses(
         frames.borrow().len(),
         1,
         "a drag of the plane draws no frame"
+    );
+}
+
+/// A conversation: lines in an area that follows its end, and a field that sends.
+struct Talk {
+    lines: usize,
+    busy: bool,
+    input: Entity<TextareaState>,
+    sent: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Talk {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let sent = Rc::clone(&self.sent);
+        let lines = div()
+            .flex()
+            .flex_col()
+            .children((0..self.lines).map(|line| {
+                div()
+                    .h(px(20.))
+                    .debug_selector(move || format!("line-{line}"))
+                    .child(format!("Zeile {line}"))
+            }));
+        div()
+            .w(px(400.))
+            .h(px(400.))
+            .flex()
+            .flex_col()
+            .child(
+                div().h(px(100.)).child(
+                    super::ScrollArea::new("log", "Verlauf", lines).follow_end("Zum Neuesten"),
+                ),
+            )
+            .child(
+                super::ChatInput::new("input", &self.input, "Nachricht", "Senden", "Anhalten")
+                    .busy(self.busy)
+                    .on_send(move |words, _, _| sent.borrow_mut().push(words.to_string())),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn the_log_follows_its_end_until_scrolled_away_and_enter_sends_what_is_written(
+    cx: &mut TestAppContext,
+) {
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&sent);
+    let (window, talk) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let mut talk = None;
+        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let input = cx.new(|cx| super::ChatInput::state("Nachricht schreiben", window, cx));
+            let made = cx.new(|_| Talk {
+                lines: 10,
+                busy: false,
+                input,
+                sent: kept,
+            });
+            talk = Some(made.clone());
+            made
+        })
+        .expect("a test window opens")
+        .0;
+        (window, talk.expect("the talk is made"))
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let bottom = |visual: &mut gpui_kit::VisualTestContext, line: &'static str| {
+        visual
+            .debug_bounds(line)
+            .expect("the line is drawn")
+            .bottom()
+    };
+    // It opens at its end, and what is added comes into view while the reader stands there.
+    assert_eq!(bottom(&mut visual, "line-9"), px(100.));
+    let more = |visual: &mut gpui_kit::VisualTestContext| {
+        visual.update(|_, cx| {
+            talk.update(cx, |talk, cx| {
+                talk.lines += 5;
+                cx.notify();
+            })
+        });
+        visual.run_until_parked();
+    };
+    more(&mut visual);
+    assert_eq!(bottom(&mut visual, "line-14"), px(100.));
+    // Scrolled away, the reader stays where they are.
+    visual.simulate_event(gpui_kit::ScrollEvent {
+        position: point(px(50.), px(50.)),
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(60.))),
+        ..Default::default()
+    });
+    visual.run_until_parked();
+    assert_eq!(bottom(&mut visual, "line-14"), px(160.));
+    more(&mut visual);
+    assert_eq!(bottom(&mut visual, "line-14"), px(160.), "not taken along");
+
+    // Enter sends what is written, without the room round it, and empties the field; ⇧Enter breaks the line.
+    let input = visual.update(|_, cx| talk.read(cx).input.clone());
+    visual.update(|window, cx| input.focus_handle(cx).focus(window, cx));
+    visual.simulate_input("Hallo");
+    visual.simulate_keystrokes("shift-enter");
+    visual.simulate_input("Welt ");
+    visual.simulate_keystrokes("enter");
+    assert_eq!(*sent.borrow(), vec!["Hallo\nWelt".to_owned()]);
+    assert_eq!(
+        visual.update(|_, cx| input.read(cx).value().to_string()),
+        ""
+    );
+    // Only room is never sent; while an answer is being written, Enter keeps what is written.
+    visual.simulate_input("  ");
+    visual.simulate_keystrokes("enter");
+    assert_eq!(sent.borrow().len(), 1);
+    visual.update(|_, cx| {
+        talk.update(cx, |talk, cx| {
+            talk.busy = true;
+            cx.notify();
+        })
+    });
+    visual.run_until_parked();
+    visual.simulate_input("Noch");
+    visual.simulate_keystrokes("enter");
+    assert_eq!(sent.borrow().len(), 1);
+    assert_eq!(
+        visual.update(|_, cx| input.read(cx).value().trim().to_owned()),
+        "Noch"
     );
 }

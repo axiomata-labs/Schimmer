@@ -14,13 +14,14 @@ pub mod windows;
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
-use schimmer::parts::{ColumnLayout, NaiveDate, Order, SortMove};
+use schimmer::parts::{ChatInput, ColumnLayout, NaiveDate, Order, SortMove};
 
 use crate::Catalog;
 
@@ -139,7 +140,31 @@ pub struct Store {
     /// Whether the sheet sample stands open, and what the file dialogs answered last.
     pub sheet: bool,
     pub chosen_paths: Vec<SharedString>,
+    /// The conversation sample: what was said, the field, the files waiting in it, whether an answer is being
+    /// written — `chat_turn` counts the answers begun, so a stopped one stops coming —, and what a screen reader says.
+    pub chat: Vec<Said>,
+    pub chat_input: Entity<TextareaState>,
+    pub chat_files: Vec<&'static str>,
+    pub chat_busy: bool,
+    pub chat_turn: usize,
+    pub chat_said: SharedString,
 }
+
+/// A message of the conversation sample: whose it is, its words, its files.
+pub struct Said {
+    pub mine: bool,
+    pub words: String,
+    pub files: Vec<&'static str>,
+}
+
+/// The answer the conversation sample writes, in Markdown.
+const ANSWER: &str = "Gern. Ein Teil liest seine Farben aus der **Palette**:\n\n```rust\nlet palette = \
+                      Palette::of(cx);\n```\n\nSo gelten die Rollen auf jeder Platte, hell wie dunkel.";
+/// The answer as a screen reader says it.
+const ANSWER_SAID: &str = "Gern. Ein Teil liest seine Farben aus der Palette, mit Palette of cx. So gelten die \
+                           Rollen auf jeder Platte, hell wie dunkel.";
+/// How long the sample waits between the pieces of its answer.
+const ANSWER_STEP: Duration = Duration::from_millis(60);
 
 /// A file or a folder of the tree sample.
 pub struct Node {
@@ -271,6 +296,23 @@ impl Store {
             count: 3,
             sheet: false,
             chosen_paths: Vec::new(),
+            chat: vec![
+                Said {
+                    mine: true,
+                    words: "Wie findet ein Teil seine Farben?".into(),
+                    files: vec!["Skizze.png"],
+                },
+                Said {
+                    mine: false,
+                    words: ANSWER.into(),
+                    files: Vec::new(),
+                },
+            ],
+            chat_input: cx.new(|cx| ChatInput::state("Nachricht schreiben", window, cx)),
+            chat_files: Vec::new(),
+            chat_busy: false,
+            chat_turn: 0,
+            chat_said: SharedString::default(),
             files: vec![
                 Node::folder(
                     "Projekte",
@@ -286,6 +328,64 @@ impl Store {
             ],
         }
     }
+}
+
+/// Sends `words` with the files waiting in the field, and writes the sample's answer piece by piece, as a model's
+/// answer comes, until it is whole or stopped.
+pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
+    let Some(turn) = catalog
+        .update(cx, |catalog, cx| {
+            let store = &mut catalog.store;
+            let files = std::mem::take(&mut store.chat_files);
+            store.chat.push(Said {
+                mine: true,
+                words: words.to_string(),
+                files,
+            });
+            store.chat.push(Said {
+                mine: false,
+                words: String::new(),
+                files: Vec::new(),
+            });
+            store.chat_busy = true;
+            store.chat_turn += 1;
+            cx.notify();
+            store.chat_turn
+        })
+        .ok()
+    else {
+        return;
+    };
+    let catalog = catalog.clone();
+    cx.spawn(async move |cx| {
+        for piece in ANSWER.split_inclusive(' ') {
+            cx.background_executor().timer(ANSWER_STEP).await;
+            let going = catalog.update(cx, |catalog, cx| {
+                let store = &mut catalog.store;
+                if store.chat_turn != turn || !store.chat_busy {
+                    return false;
+                }
+                if let Some(said) = store.chat.last_mut() {
+                    said.words.push_str(piece);
+                }
+                cx.notify();
+                true
+            });
+            if !matches!(going, Ok(true)) {
+                return;
+            }
+        }
+        catalog
+            .update(cx, |catalog, cx| {
+                catalog.store.chat_busy = false;
+                // Said in words, not in Markdown; numbered, as a reader hears only what changed.
+                catalog.store.chat_said =
+                    format!("Antwort {turn} von Aurora: {ANSWER_SAID}").into();
+                cx.notify();
+            })
+            .ok();
+    })
+    .detach();
 }
 
 /// `lanes` with what moved where: the item leaves its lane and stands at its place in the other.

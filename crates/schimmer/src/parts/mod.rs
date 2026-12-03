@@ -20,6 +20,7 @@
 
 mod card;
 mod chart;
+mod chat;
 mod check;
 mod chip;
 mod choice;
@@ -74,6 +75,7 @@ mod toolbar;
 
 pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, LineChart, PieChart, Series, Sparkline};
+pub use chat::{ChatAttachment, ChatInput, ChatLog, ChatMessage, INPUT_ROWS};
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
