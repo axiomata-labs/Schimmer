@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use gpui_kit::{Pixels, point, px};
 use schimmer::parts::editor::{
-    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorRow, FoldMark,
-    ImeContext, InkRun, MarkKind, Minimap, Stretch,
+    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorNote, EditorRow,
+    FoldMark, ImeContext, InkRun, MarkKind, Minimap, Severity, Stretch,
 };
 use schimmer::parts::{Span, Token};
 
@@ -263,6 +263,10 @@ pub struct Sample {
     pub trail: Vec<(usize, f32)>,
     /// The line the agent's flag stands at the end of, and its name.
     pub flag: Option<(usize, &'static str)>,
+    /// Problems: their line, how grave, and the message shown after the line.
+    pub problems: Vec<(usize, Severity, &'static str)>,
+    /// Whether the pointer is a hand: ⌘ is held over a symbol.
+    pub pointer_link: bool,
 }
 
 /// The minimap's runs of one row: each word a run of its kind's colour.
@@ -313,6 +317,17 @@ pub fn frame(
             .flag
             .filter(|(flagged, _)| flagged == line && last)
             .map(|(_, name)| name.into());
+        let problem = sample.problems.iter().find(|(at, _, _)| at == line);
+        // The sign on a line's first row, the message after its last.
+        row.diagnostic = problem
+            .filter(|_| row.gutter.is_some())
+            .map(|(_, severity, _)| *severity);
+        row.note = problem
+            .filter(|_| last)
+            .map(|(_, severity, text)| EditorNote {
+                text: (*text).into(),
+                severity: *severity,
+            });
     }
     let line = SOURCE[sample.current];
     let top_line = all.get(first_row).map_or(0, |(_, line, _)| *line);
@@ -346,6 +361,8 @@ pub fn frame(
             .collect(),
         gutter_cells: GUTTER,
         folding: true,
+        signs: !sample.problems.is_empty(),
+        pointer_link: sample.pointer_link,
         sticky: sticky.into(),
         minimap,
         glide: sample.glide.map(|(head, tail)| CursorGlide {
@@ -376,6 +393,11 @@ pub fn find(line: usize, needle: &str, nth: usize) -> (usize, Range<u32>) {
     let cell = (at % WRAP) as u32;
     let len = needle.chars().count() as u32;
     (first + at / WRAP, cell..cell + len)
+}
+
+/// The kinds of the words of line `line` of the sample.
+pub fn spans_of(line: usize) -> Vec<Span> {
+    highlight(&SOURCE).swap_remove(line)
 }
 
 /// Marks of `kind` over the whole of line `line` of the sample, a mark on each row it is wrapped into.

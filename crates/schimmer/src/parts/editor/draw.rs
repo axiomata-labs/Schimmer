@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::model::{EditorRow, MarkKind, Stretch};
+use super::model::{EditorRow, MarkKind, Severity, Stretch};
 use crate::parts::lines::{Token, code_colours, kept};
 use crate::shell::Palette;
 
@@ -200,10 +200,12 @@ pub(crate) enum Look {
     FramedGround(Hsla, Hsla),
     /// A frame round its cells, or a thin upright line at its cell where it takes none.
     Stop(Hsla),
+    /// A straight line under its cells, as under a link.
+    Underline(Hsla),
 }
 
 /// Which marks lie over which: the room a search looks in lowest, then the cursor's word, the matches, the one the
-/// search stands on, what is chosen, a bracket pair, a snippet's stops; the waves go over the text anyway.
+/// search stands on, what is chosen, a bracket pair, a snippet's stops; waves and a link's line go over the text.
 pub(crate) fn layer_of(kind: MarkKind) -> u8 {
     match kind {
         MarkKind::FindScope => 0,
@@ -213,7 +215,7 @@ pub(crate) fn layer_of(kind: MarkKind) -> u8 {
         MarkKind::Selection => 4,
         MarkKind::BracketPair => 5,
         MarkKind::SnippetStop => 6,
-        MarkKind::Error | MarkKind::Warning | MarkKind::Info | MarkKind::Hint => 7,
+        MarkKind::Error | MarkKind::Warning | MarkKind::Info | MarkKind::Hint | MarkKind::Link => 7,
     }
 }
 
@@ -230,10 +232,21 @@ pub(crate) fn look_of(kind: MarkKind, palette: &Palette) -> Look {
         MarkKind::SnippetStop => Look::Stop(palette.ink.opacity(SNIPPET_STOP)),
         MarkKind::WordHighlight => Look::Ground(palette.ink.opacity(WORD)),
         MarkKind::BracketPair => Look::Frame(palette.ink.opacity(BRACKET_FRAME)),
-        MarkKind::Error => Look::Wave(palette.danger),
-        MarkKind::Warning => Look::Wave(palette.warning),
-        MarkKind::Info => Look::Wave(code_colours(palette.dark).info),
-        MarkKind::Hint => Look::Wave(palette.quiet.opacity(HINT)),
+        MarkKind::Error => Look::Wave(severity_colour(Severity::Error, palette)),
+        MarkKind::Warning => Look::Wave(severity_colour(Severity::Warning, palette)),
+        MarkKind::Info => Look::Wave(severity_colour(Severity::Info, palette)),
+        MarkKind::Hint => Look::Wave(severity_colour(Severity::Hint, palette)),
+        MarkKind::Link => Look::Underline(palette.ink),
+    }
+}
+
+/// The colour of a problem of `severity`: the roles of danger and warning, the code's information, a hint quieter.
+pub(crate) fn severity_colour(severity: Severity, palette: &Palette) -> Hsla {
+    match severity {
+        Severity::Error => palette.danger,
+        Severity::Warning => palette.warning,
+        Severity::Info => code_colours(palette.dark).info,
+        Severity::Hint => palette.quiet.opacity(HINT),
     }
 }
 

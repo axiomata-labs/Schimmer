@@ -1,10 +1,11 @@
 //! What an editor hears from the pointer: a press on a pinned head, the minimap, the gutter (its number or a fold's
 //! chevron), a fold's pill, or the text; a drag from the text or the minimap wherever it goes — from the text told
-//! again while held still outside, so the view scrolls on —; the pointer over the text, cell by cell; the wheel.
+//! again while held still outside, so the view scrolls on —; the pointer over the text, cell by cell, and its
+//! leaving; the wheel.
 
 use gpui_kit::{
-    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
-    ScrollEvent, Window, px,
+    Bounds, Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Point, ScrollDelta, ScrollEvent, Window, px,
 };
 
 use super::DRAG_REPEAT;
@@ -75,11 +76,15 @@ impl EditorScreen {
         }
         let (row, cell) = geometry.spot(&self.frame, position);
         if position.x < geometry.text_left {
-            let hit = if geometry
-                .folds
-                .is_some_and(|folds| position.x >= folds.left() && position.x < folds.right())
-            {
+            let within = |column: Option<Bounds<Pixels>>| {
+                column.is_some_and(|column| {
+                    position.x >= column.left() && position.x < column.right()
+                })
+            };
+            let hit = if within(geometry.folds) {
                 GutterHit::Fold
+            } else if within(geometry.signs) {
+                GutterHit::Sign
             } else {
                 GutterHit::Number
             };
@@ -104,6 +109,8 @@ impl EditorScreen {
         }
         self.pressed = Some(event.button);
         self.pressed_minimap = false;
+        // From a press on, the pointer is told by its drag: once it lets go, a move over the text is new.
+        self.last_move = None;
         self.blink_on = true;
         let said = EditorMouse {
             kind: MouseKind::Down,
@@ -203,7 +210,7 @@ impl EditorScreen {
             && position.x < geometry.text_right
             && geometry.inner.contains(&position);
         if !on_text {
-            self.last_move = None;
+            self.pointer_gone(event.modifiers, window, cx);
             return;
         }
         let (row, cell) = geometry.spot(&self.frame, position);
@@ -220,6 +227,35 @@ impl EditorScreen {
                 cell,
                 click_count: 0,
                 modifiers: event.modifiers,
+                button: None,
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// The pointer is no longer over the text: told once, at the last row and cell it was over.
+    pub(super) fn pointer_gone(
+        &mut self,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A drag is told as a drag, wherever it goes.
+        if self.pressed.is_some() {
+            return;
+        }
+        let Some((row, cell)) = self.last_move.take() else {
+            return;
+        };
+        self.tell_mouse(
+            EditorMouse {
+                kind: MouseKind::Exit,
+                row,
+                // A cell's count is far inside what a float keeps.
+                cell: cell as f32,
+                click_count: 0,
+                modifiers,
                 button: None,
             },
             window,

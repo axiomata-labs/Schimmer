@@ -10,16 +10,23 @@
 //! the right (a minimap), and the main cursor gliding from one place to the next — frame by frame as the core gives
 //! them; nothing in the part moves by itself.
 //!
-//! What the app lays over the text — a completion's list, a search's bar — is placed at a cell
-//! ([`EditorView::overlay`], [`EditorScreen::cell_bounds`]).
+//! For a language server it draws problems' signs beside the numbers and their messages after a line, and a
+//! link's line under a symbol with a hand for the pointer.
+//!
+//! What the app lays over the text — a completion's list, a search's bar, a hover — is placed at a cell
+//! ([`EditorView::overlay`], [`EditorView::overlay_above`], [`EditorScreen::cell_bounds`]). For a completion and
+//! code actions there is [`SuggestionList`], for a hover and a signature [`CodeCard`]: both leave the keys and the
+//! focus to the editor.
 //!
 //! Feature `editor`.
 
+mod card;
 mod draw;
 mod input;
 mod model;
 mod paint;
 mod pointer;
+mod suggest;
 #[cfg(test)]
 mod tests;
 
@@ -30,11 +37,13 @@ use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
+pub use card::CodeCard;
 pub use model::{
     CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMetrics, EditorMouse,
-    EditorRow, EditorScreen, EditorText, EditorWords, FoldMark, GutterHit, ImeContext, InkRun,
-    MarkKind, Minimap, MinimapPointer, MouseKind, Stretch,
+    EditorNote, EditorRow, EditorScreen, EditorText, EditorWords, FoldMark, GutterHit, ImeContext,
+    InkRun, MarkKind, Minimap, MinimapPointer, MouseKind, Severity, Stretch,
 };
+pub use suggest::{Suggestion, SuggestionList, SymbolKind};
 
 use self::model::{
     Mirror, OnFocus, OnGutter, OnIndex, OnKey, OnMinimap, OnMouse, OnResize, OnScroll, OnScrollTo,
@@ -61,6 +70,12 @@ const BLINK: Duration = Duration::from_millis(530);
 /// How often a drag held still outside the text is told again, so the view scrolls on.
 pub(crate) const DRAG_REPEAT: Duration = Duration::from_millis(50);
 
+/// Where an overlay hangs from its cell.
+enum Hangs {
+    Below,
+    Above,
+}
+
 /// An editor's surface: the part of [`EditorScreen`].
 #[derive(IntoElement)]
 pub struct EditorView {
@@ -75,7 +90,7 @@ pub struct EditorView {
     current_line: bool,
     glow: bool,
     words: EditorWords,
-    overlays: Vec<(usize, u32, AnyElement)>,
+    overlays: Vec<(usize, u32, Hangs, AnyElement)>,
     wiring: Wiring,
 }
 
@@ -143,7 +158,17 @@ impl EditorView {
     /// Lays `element` over the text below cell `cell` of row `row` — above it where there is no room below; not at
     /// all while the row is out of view.
     pub fn overlay(mut self, row: usize, cell: u32, element: impl IntoElement) -> Self {
-        self.overlays.push((row, cell, element.into_any_element()));
+        self.overlays
+            .push((row, cell, Hangs::Below, element.into_any_element()));
+        self
+    }
+
+    /// Lays `element` over the text above the cell `cell` of the document's row `row`, its bottom on the row's top
+    /// — a hover card, a signature — flipped below the row where the window has no room above. Like
+    /// [`Self::overlay`], it is the app's, its keys and its focus too.
+    pub fn overlay_above(mut self, row: usize, cell: u32, element: impl IntoElement) -> Self {
+        self.overlays
+            .push((row, cell, Hangs::Above, element.into_any_element()));
         self
     }
 
@@ -391,6 +416,7 @@ impl RenderOnce for EditorView {
                     state.frame.clone(),
                 )
             });
+        let pointer_link = frame_rows.pointer_link;
         if let Some(wanted) = mirror.wanted.take()
             && let Some(on_scroll_to) = self.wiring.on_scroll_to.clone()
         {
@@ -425,6 +451,14 @@ impl RenderOnce for EditorView {
                         moving.update(cx, |screen, cx| screen.moved(event, over, window, cx));
                     }
                 });
+                let gone = paint_screen.clone();
+                window.on_mouse_event(move |event: &MouseExitEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        gone.update(cx, |screen, cx| {
+                            screen.pointer_gone(event.modifiers, window, cx)
+                        });
+                    }
+                });
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble {
                         lifting.update(cx, |screen, cx| screen.lifted(event, window, cx));
@@ -442,12 +476,16 @@ impl RenderOnce for EditorView {
         let overlays = self
             .overlays
             .into_iter()
-            .filter_map(|(row, cell, element)| {
+            .filter_map(|(row, cell, hangs, element)| {
                 let place = geometry?.cells(&frame_rows, row, cell, 1)?;
-                Some(
-                    deferred(anchored().position(place.bottom_left()).child(element))
-                        .into_any_element(),
-                )
+                let hung = match hangs {
+                    // Attached to the cell: where the window has no room, it flips to the cell's other side.
+                    Hangs::Below => anchored().attach(place, Anchor::BottomLeft),
+                    Hangs::Above => anchored()
+                        .anchor(Anchor::BottomLeft)
+                        .attach(place, Anchor::TopLeft),
+                };
+                Some(deferred(hung.child(element)).into_any_element())
             });
         let (down, other_down, wheel) = (screen.clone(), screen.clone(), screen);
         let (down_focus, other_focus) = (focus.clone(), focus.clone());
@@ -465,7 +503,11 @@ impl RenderOnce for EditorView {
             .rounded(px(CORNER))
             .bg(palette.well)
             .p(px(PAD))
-            .cursor(CursorStyle::IBeam)
+            .cursor(if pointer_link {
+                CursorStyle::PointingHand
+            } else {
+                CursorStyle::IBeam
+            })
             .keyed_ring(focused, window, cx)
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 hold_still(cx);

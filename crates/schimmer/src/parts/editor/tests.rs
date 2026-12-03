@@ -14,7 +14,7 @@ use gpui_kit::{
 
 use super::{
     EditorCursor, EditorFrame, EditorRow, EditorScreen, EditorView, FoldMark, InkRun, Minimap,
-    Stretch,
+    Stretch, Suggestion, SuggestionList,
 };
 use crate::parts::Token;
 
@@ -292,5 +292,87 @@ fn folds_pinned_heads_and_the_minimap_tell_their_clicks(cx: &mut TestAppContext)
     assert!(
         !said.contains("Down 1"),
         "no press reached the text: {said}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_pointer_leaving_the_text_is_told_once(cx: &mut TestAppContext) {
+    let (mut visual, screen, told) = opened(cx, frame());
+    let geometry = visual
+        .update(|_, cx| screen.read(cx).geometry)
+        .expect("laid out");
+    let on_text = visual
+        .update(|_, cx| screen.read(cx).cell_bounds(11, 2))
+        .expect("in view")
+        .center();
+    visual.simulate_mouse_move(on_text, None, Modifiers::none());
+    let gutter = point(geometry.inner.left() + px(2.), on_text.y);
+    visual.simulate_mouse_move(gutter, None, Modifiers::none());
+    visual.simulate_mouse_move(point(gutter.x, gutter.y + px(1.)), None, Modifiers::none());
+    visual.run_until_parked();
+    let said = told.borrow().join(" | ");
+    assert!(said.contains("Move 11 2"), "{said}");
+    assert_eq!(said.matches("Exit 11 2").count(), 1, "{said}");
+}
+
+/// A window with an editor and a list of suggestions over its text, keeping what was picked.
+struct Listed {
+    screen: Entity<EditorScreen>,
+    picked: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Render for Listed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let picked = self.picked.clone();
+        let items = [
+            Suggestion::new("get"),
+            Suggestion::new("get_mut"),
+            Suggestion::new("entry").disabled("not here"),
+        ];
+        let list = SuggestionList::new("list", "Vorschläge", items)
+            .lit(Some(0))
+            .on_pick(move |index, _, _| picked.borrow_mut().push(index));
+        div()
+            .size_full()
+            .child(EditorView::new("editor", "main.rs", &self.screen).overlay(11, 0, list))
+    }
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_suggestion_is_told_and_the_editor_keeps_the_focus(cx: &mut TestAppContext) {
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let screen = cx.new(EditorScreen::new);
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let (picked, screen) = (picked.clone(), screen.clone());
+        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Listed { screen, picked })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = VisualTestContext::from_window(window, cx);
+    visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame(), cx)));
+    visual.run_until_parked();
+    let focus = visual.update(|_, cx| screen.read(cx).focus.clone());
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.focus(&focus, cx);
+    });
+    visual.run_until_parked();
+    let below = visual
+        .update(|_, cx| screen.read(cx).cell_bounds(11, 0))
+        .expect("in view");
+    // The second item, and the disabled third: an item is 24 px high, the list 5 px inside its sheet.
+    let second = point(below.left() + px(40.), below.bottom() + px(6. + 24. * 1.5));
+    let third = point(second.x, second.y + px(24.));
+    visual.simulate_click(second, Modifiers::none());
+    visual.simulate_click(third, Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(*picked.borrow(), [1], "the disabled item is not told");
+    assert!(
+        visual.update(|window, _| focus.is_focused(window)),
+        "the editor keeps the focus"
     );
 }

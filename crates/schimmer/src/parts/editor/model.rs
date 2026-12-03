@@ -79,6 +79,28 @@ pub struct EditorRow {
     /// The agent that changed it, its name (one line) in a small pill at the row's right end, over the end of a
     /// long line's text. It shows only with a `trail`, and fades with it.
     pub flag: Option<SharedString>,
+    /// The gravest problem on its line: a small sign beside the number, where the frame has
+    /// [`EditorFrame::signs`]. The app gives it on a line's first row only.
+    pub diagnostic: Option<Severity>,
+    /// A problem's message after the row's text, two cells on, quiet in its severity's colour and cut at the right
+    /// edge: the first line of it. The app gives it on a line's last row, where it shows messages at all.
+    pub note: Option<EditorNote>,
+}
+
+/// How grave a problem is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Severity {
+    Error,
+    Warning,
+    Info,
+    Hint,
+}
+
+/// A problem's message shown in its line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditorNote {
+    pub text: SharedString,
+    pub severity: Severity,
 }
 
 /// Whether a fold is open or closed.
@@ -93,6 +115,8 @@ pub enum FoldMark {
 pub enum GutterHit {
     /// On a fold's chevron.
     Fold,
+    /// In the column of problems' signs.
+    Sign,
     /// Anywhere else: the number.
     Number,
 }
@@ -204,6 +228,9 @@ pub enum MarkKind {
     /// A snippet's stop the cursor is not on: a thin frame round its cells, a thin upright line where it takes
     /// none.
     SnippetStop,
+    /// A symbol that leads somewhere while a modifier is held (⌘-click goes to its definition): underlined in the
+    /// ink, as a link is.
+    Link,
 }
 
 /// A mark over cells of a row.
@@ -247,6 +274,10 @@ pub struct EditorFrame {
     pub status: SharedString,
     /// Whether the gutter has a column for folds' chevrons: kept while the view moves, so the text does not.
     pub folding: bool,
+    /// Whether the gutter has a column for problems' signs, before the numbers: kept, so the text does not move.
+    pub signs: bool,
+    /// Whether the pointer is a hand over the editor, not the text's beam: while a symbol under it leads somewhere.
+    pub pointer_link: bool,
     /// The heads of the blocks the view is inside, pinned at the top, the outermost first: their first rows.
     pub sticky: Arc<[EditorRow]>,
     /// How far the innermost head is pushed up by the block's end coming: none or less.
@@ -277,6 +308,9 @@ pub enum MouseKind {
     Up,
     /// The pointer moved over the text, no button held.
     Move,
+    /// The pointer left the text — for the gutter, the minimap, a pinned head, what lies over the text (a hover
+    /// card) or the window's rest — no button held: told once, at the last row and cell it was over.
+    Exit,
 }
 
 /// The mouse over the text, or dragging from it.
@@ -345,6 +379,10 @@ pub(crate) struct Geometry {
     pub text_left: Pixels,
     /// Where the text ends across: left of the minimap and the scrollbar.
     pub text_right: Pixels,
+    /// Where the column of problems' signs is, when there is one.
+    pub signs: Option<Bounds<Pixels>>,
+    /// Where the numbers end across: they stand right-aligned against it.
+    pub numbers_right: Pixels,
     /// Where the column of folds' chevrons is, when there is one.
     pub folds: Option<Bounds<Pixels>>,
     /// Where the minimap is, when there is one.
@@ -449,6 +487,22 @@ impl Geometry {
         Some(self.cells_at(top, end.saturating_add(PILL_GAP), PILL_CELLS))
     }
 
+    /// The cell a row's note begins at: two cells after its text, or after its pill where lines are folded.
+    pub fn note_cell(row: &EditorRow) -> u32 {
+        let end = row
+            .stretches
+            .iter()
+            .map(super::draw::end_of)
+            .max()
+            .unwrap_or(0);
+        let past_pill = if row.folded.is_some() {
+            PILL_GAP + PILL_CELLS
+        } else {
+            0
+        };
+        end.saturating_add(past_pill).saturating_add(NOTE_GAP)
+    }
+
     /// The row and the cell (with its fraction) under `position`, for `frame`.
     pub fn spot(&self, frame: &EditorFrame, position: Point<Pixels>) -> (usize, f32) {
         let height = f32::from(self.cell.height).max(1.);
@@ -468,6 +522,8 @@ impl Geometry {
 /// How many cells a fold's pill is wide, and how many stand between it and the text.
 pub(crate) const PILL_CELLS: u32 = 3;
 pub(crate) const PILL_GAP: u32 = 1;
+/// How many cells lie between a row's text and its note.
+pub(crate) const NOTE_GAP: u32 = 2;
 
 /// The scrollbar's view of an editor, kept apart so the bar can read it without the app.
 #[derive(Default)]

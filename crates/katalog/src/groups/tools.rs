@@ -5,7 +5,8 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::editor::{
-    CursorShape as EditorCursorShape, EditorCursor, EditorMark, EditorScreen, EditorView, MarkKind,
+    CodeCard, CursorShape as EditorCursorShape, EditorCursor, EditorMark, EditorScreen, EditorView,
+    MarkKind, Severity, Suggestion, SuggestionList, SymbolKind,
 };
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
@@ -118,6 +119,21 @@ pub fn group() -> Group {
                     state!("Gleiten", editor_glide),
                     state!("Snippet", editor_snippet),
                     state!("Spur", editor_trail),
+                ],
+            },
+            Entry {
+                title: "Sprachserver",
+                about: "Was ein Editor von einem Sprachserver zeigt: Zeichen der Probleme neben den Nummern und \
+                    ihre Meldung hinter der Zeile, ein Symbol als Verweis, solange ⌘ gehalten wird, die Liste \
+                    einer Vervollständigung und der Code-Aktionen (SuggestionList) und die Karte einer \
+                    Dokumentation oder Signatur (CodeCard). Liste und Karte lassen Tasten und Fokus beim Editor: \
+                    der Kern der App bewegt das Licht.",
+                states: vec![
+                    state!("Probleme", editor_problems),
+                    state!("Vervollständigung", editor_completion),
+                    state!("Code-Aktionen", editor_actions),
+                    state!("Hover", editor_hover),
+                    state!("Signatur", editor_signature),
                 ],
             },
         ],
@@ -321,11 +337,162 @@ fn editor_trail(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-trail", sample, 0., window, cx)
 }
 
+/// A language server's problems: signs beside the numbers, each line's message after it, waves under the words;
+/// ⌘ held over the call of `count`, a link under it and a hand for the pointer.
+fn editor_problems(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let problems = vec![
+        (4, Severity::Info, "variable does not need to be mutable"),
+        (13, Severity::Error, "cannot add `&str` to `u8`"),
+        (
+            14,
+            Severity::Warning,
+            "`unwrap_or_default` hides a missing word",
+        ),
+        (15, Severity::Hint, "`found` could be inlined"),
+    ];
+    let mut marks: Vec<EditorMark> = [
+        (4, "mut", MarkKind::Info),
+        (13, "\"1\"", MarkKind::Error),
+        (14, "unwrap_or_default", MarkKind::Warning),
+        (15, "found", MarkKind::Hint),
+    ]
+    .into_iter()
+    .map(|(line, needle, kind)| {
+        let (row, cells) = editing::find(line, needle, 0);
+        editing::mark(row, cells, kind)
+    })
+    .collect();
+    let (row, cells) = editing::find(12, "count", 0);
+    marks.push(editing::mark(row, cells, MarkKind::Link));
+    let sample = Sample {
+        current: 13,
+        cursors: vec![editing::cursor(14, 4, EditorCursorShape::Bar)],
+        marks,
+        problems,
+        pointer_link: true,
+        ..Sample::default()
+    };
+    editor_sample("editor-problems", sample, 0., window, cx)
+}
+
+/// A completion after „words.ge“: what matched firmer, the kinds as badges, the types at the right; the core moves
+/// the light, the editor keeps the keys.
+fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, cells) = editing::find(14, "get", 0);
+    let items = [
+        ("get", SymbolKind::Method, "fn(&self, &Q) -> Option<&V>"),
+        (
+            "get_mut",
+            SymbolKind::Method,
+            "fn(&mut self, &Q) -> Option<&mut V>",
+        ),
+        (
+            "get_key_value",
+            SymbolKind::Method,
+            "fn(&self, &Q) -> Option<(&K, &V)>",
+        ),
+        ("hasher", SymbolKind::Method, "fn(&self) -> &S"),
+        ("GREETING", SymbolKind::Constant, "&str"),
+        ("generic", SymbolKind::Snippet, "fn …<T>() {}"),
+    ]
+    .map(|(label, kind, detail)| {
+        let matched = if label.starts_with("ge") { 0..2 } else { 0..0 };
+        Suggestion::new(label)
+            .kind(kind)
+            .matched([matched])
+            .detail(detail)
+    });
+    let list = SuggestionList::new("editor-completion-list", "Vorschläge", items).lit(Some(0));
+    let sample = Sample {
+        current: 14,
+        cursors: vec![editing::cursor(
+            row,
+            cells.start + 2,
+            EditorCursorShape::Bar,
+        )],
+        ..Sample::default()
+    };
+    let laid = vec![(row, cells.start, false, list.into_any_element())];
+    editor_with("editor-completion", sample, 0., laid, window, cx)
+}
+
+/// What can be done at „mut“, numbered as the keys that take it; what cannot is greyed, its reason a tooltip.
+fn editor_actions(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, cells) = editing::find(4, "mut", 0);
+    let items = [
+        Suggestion::new("Remove `mut`"),
+        Suggestion::new("Rename `seen`"),
+        Suggestion::new("Inline `seen`"),
+        Suggestion::new("Extract into function").disabled("Select an expression first"),
+    ];
+    let list = SuggestionList::new("editor-actions-list", "Aktionen", items)
+        .numbered(true)
+        .width(280.)
+        .lit(Some(0));
+    let sample = Sample {
+        current: 4,
+        cursors: vec![editing::cursor(row, cells.start, EditorCursorShape::Bar)],
+        marks: vec![editing::mark(row, cells.clone(), MarkKind::Info)],
+        ..Sample::default()
+    };
+    let laid = vec![(row, cells.start, false, list.into_any_element())];
+    editor_with("editor-actions", sample, 0., laid, window, cx)
+}
+
+/// The pointer rests on the call of `count`: its documentation on a card above it.
+fn editor_hover(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, cells) = editing::find(12, "count", 0);
+    let card = CodeCard::new("editor-hover-card", "Dokumentation").markdown(
+        "```rust\nfn count(text: &str) -> HashMap<&str, usize>\n```\n\nCounts how often each word occurs — \
+         ideographs as well. Words are split at **white space**.",
+    );
+    let sample = Sample {
+        current: 14,
+        cursors: vec![editing::cursor(14, 4, EditorCursorShape::Bar)],
+        marks: vec![editing::mark(row, cells.clone(), MarkKind::WordHighlight)],
+        ..Sample::default()
+    };
+    let laid = vec![(row, cells.start, true, card.into_any_element())];
+    editor_with("editor-hover", sample, 0., laid, window, cx)
+}
+
+/// Writing the call of `count`: its signature above, the parameter being written firmer, its words below.
+fn editor_signature(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, cells) = editing::find(12, "count(", 0);
+    let code = "fn count(text: &str) -> HashMap<&str, usize>";
+    let spans = editing::spans_of(3);
+    let card = CodeCard::new("editor-signature-card", "Signatur")
+        .signature(code, spans, Some(9..19))
+        .markdown("`text` — the words to count, split at white space.");
+    let sample = Sample {
+        current: 12,
+        cursors: vec![editing::cursor(row, cells.end, EditorCursorShape::Bar)],
+        ..Sample::default()
+    };
+    let laid = vec![(row, cells.start, true, card.into_any_element())];
+    editor_with("editor-signature", sample, 0., laid, window, cx)
+}
+
 /// An editor on the sample from the row the wheel and the scrollbar moved it to.
 fn editor_sample(
     id: &'static str,
     sample: Sample,
     top: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    editor_with(id, sample, top, Vec::new(), window, cx)
+}
+
+/// Where a sample's overlay is laid: its row, its cell, and whether it hangs above the row.
+type Laid = (usize, u32, bool, AnyElement);
+
+/// An editor on the sample, with what the app lays over its text.
+fn editor_with(
+    id: &'static str,
+    sample: Sample,
+    top: f32,
+    overlays: Vec<Laid>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -351,8 +518,18 @@ fn editor_sample(
         .w(px(EDITOR_WIDTH))
         .h(px(EDITOR_HEIGHT))
         .child(
-            EditorView::new(id, "main.rs", &screen)
-                .glow(sample.glide.is_some())
+            overlays
+                .into_iter()
+                .fold(
+                    EditorView::new(id, "main.rs", &screen).glow(sample.glide.is_some()),
+                    |view, (row, cell, above, element)| {
+                        if above {
+                            view.overlay_above(row, cell, element)
+                        } else {
+                            view.overlay(row, cell, element)
+                        }
+                    },
+                )
                 .on_scroll(move |delta, _, _, cx| {
                     scrolled.update(cx, |(top, _, height, _), cx| {
                         *top = (*top - f32::from(delta.y) / f32::from(*height)).clamp(0., last);

@@ -5,9 +5,12 @@
 
 use gpui_kit::*;
 
-use super::draw::{Look, char_at, layer_of, look_of, paint_row, paint_wave, row_of};
+use super::draw::{
+    Look, char_at, layer_of, look_of, paint_row, paint_wave, row_of, severity_colour,
+};
 use super::model::{
     CursorShape, EditorFrame, EditorMetrics, EditorRow, EditorScreen, FoldMark, Geometry, Minimap,
+    Severity,
 };
 use crate::parts::lines::Token;
 use crate::shell::Palette;
@@ -43,6 +46,17 @@ const PILL: f32 = 0.10;
 const PILL_INSET: f32 = 3.;
 /// What a pill says: the lines are there, folded away.
 const PILL_TEXT: &str = "⋯";
+/// The column of problems' signs before the numbers, px; a sign's half size, a hint's dot's, px; how far a warning's
+/// triangle reaches below its middle, of its half size.
+const SIGN_COLUMN: f32 = 14.;
+const SIGN: f32 = 3.5;
+const HINT_DOT: f32 = 2.;
+const TRIANGLE_FOOT: f32 = 0.8;
+/// How strongly a problem's message shows after its line, of its severity's colour.
+const NOTE: f32 = 0.75;
+/// A link's line under a symbol: its thickness, and its room above the row's bottom, px.
+const LINK_LINE: f32 = 1.;
+const LINK_DROP: f32 = 2.;
 /// How thick a snippet's stop that takes no cell is drawn, px.
 const STOP_LINE: f32 = 1.5;
 /// How strongly an agent's trail tints its rows at its strongest, of the accent: about as present as the cursor's
@@ -167,10 +181,11 @@ impl Drawing {
         } else {
             0.
         };
-        if frame.gutter_cells == 0 && !frame.folding {
+        let signs = if frame.signs { SIGN_COLUMN } else { 0. };
+        if frame.gutter_cells == 0 && !frame.folding && !frame.signs {
             return Pixels::ZERO;
         }
-        (self.cell.width * f32::from(frame.gutter_cells) + px(folds + GUTTER_GAP)).round()
+        (self.cell.width * f32::from(frame.gutter_cells) + px(signs + folds + GUTTER_GAP)).round()
     }
 
     /// Lays out and tells: where the rows, the folds and the minimap are, how many rows and cells fit, the focus.
@@ -183,7 +198,12 @@ impl Drawing {
     ) {
         let frame = &screen.frame;
         let text_left = inner.left() + self.gutter_width(frame);
-        let numbers_right = inner.left() + self.cell.width * f32::from(frame.gutter_cells);
+        let signs = frame
+            .signs
+            .then(|| Bounds::new(inner.origin, size(px(SIGN_COLUMN), inner.size.height)));
+        let numbers_right = inner.left()
+            + signs.map_or(Pixels::ZERO, |signs| signs.size.width)
+            + self.cell.width * f32::from(frame.gutter_cells);
         let folds = frame.folding.then(|| {
             Bounds::new(
                 point(numbers_right + px(FOLD_GAP), inner.top()),
@@ -202,6 +222,8 @@ impl Drawing {
             inner,
             text_left,
             text_right,
+            signs,
+            numbers_right,
             folds,
             minimap,
             cell: self.cell,
@@ -316,7 +338,7 @@ impl Drawing {
         for (_, top, row) in shown() {
             self.paint_trail(row, top, geometry, window);
         }
-        let mut waves = Vec::new();
+        let (mut waves, mut lines) = (Vec::new(), Vec::new());
         let mut marks: Vec<_> = frame.marks.iter().collect();
         marks.sort_by_key(|mark| layer_of(mark.kind));
         for mark in marks {
@@ -354,17 +376,26 @@ impl Drawing {
                     window.paint_quad(outline(bounds, colour, BorderStyle::Solid))
                 }
                 Look::Wave(colour) => waves.push((bounds, colour)),
+                Look::Underline(colour) => lines.push((bounds, colour)),
             }
         }
         for (at, top, row) in shown() {
-            self.paint_row(row, top, geometry, frame, screen.gutter_hovered, window, cx);
+            self.paint_row(row, top, geometry, screen.gutter_hovered, window, cx);
             if let Some(pill) = geometry.pill(frame, at, row) {
                 self.paint_pill(pill, window, cx);
             }
+            self.paint_note(row, top, geometry, window, cx);
             self.paint_flag(row, top, geometry, window, cx);
         }
         for (bounds, colour) in waves {
             paint_wave(bounds, colour, window);
+        }
+        for (bounds, colour) in lines {
+            let line = Bounds::new(
+                point(bounds.left(), bounds.bottom() - px(LINK_LINE + LINK_DROP)),
+                size(bounds.size.width, px(LINK_LINE)),
+            );
+            window.paint_quad(fill(line, colour));
         }
     }
 
@@ -375,7 +406,6 @@ impl Drawing {
         row: &EditorRow,
         top: Pixels,
         geometry: &Geometry,
-        frame: &EditorFrame,
         gutter_hovered: bool,
         window: &mut Window,
         cx: &mut App,
@@ -411,7 +441,11 @@ impl Drawing {
             cx,
         );
         if let Some(label) = &row.gutter {
-            self.paint_number(label, row.current, top, geometry, frame, window, cx);
+            self.paint_number(label, row.current, top, geometry, window, cx);
+        }
+        if let (Some(severity), Some(signs)) = (row.diagnostic, geometry.signs) {
+            let middle = point(signs.center().x, top + self.cell.height / 2.);
+            self.paint_sign(severity, middle, window);
         }
         if let (Some(mark), Some(folds)) = (row.fold, geometry.folds)
             && (mark == FoldMark::Closed || gutter_hovered)
@@ -429,7 +463,6 @@ impl Drawing {
         current: bool,
         top: Pixels,
         geometry: &Geometry,
-        frame: &EditorFrame,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -449,14 +482,90 @@ impl Drawing {
         let shaped = window
             .text_system()
             .shape_line(label.clone(), self.font_size, &[run], None);
-        let right = geometry.inner.left() + self.cell.width * f32::from(frame.gutter_cells);
-        let at = point(right - shaped.width, top);
+        let at = point(geometry.numbers_right - shaped.width, top);
         if current && self.glow {
             self.paint_glow(
                 Bounds::new(at, size(shaped.width, self.cell.height)),
                 window,
             );
         }
+        let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
+    }
+
+    /// A problem's sign centred on `middle`, its shape telling as much as its colour: a disc for an error, a
+    /// triangle for a warning, a diamond for information, a small dot for a hint.
+    fn paint_sign(&self, severity: Severity, middle: Point<Pixels>, window: &mut Window) {
+        let colour = severity_colour(severity, &self.palette);
+        let r = px(SIGN);
+        match severity {
+            Severity::Error => {
+                let disc = Bounds::new(middle - point(r, r), size(r * 2., r * 2.));
+                window.paint_quad(fill(disc, colour).corner_radii(r));
+            }
+            Severity::Warning => fill_polygon(
+                &[
+                    point(middle.x, middle.y - r),
+                    point(middle.x + r, middle.y + r * TRIANGLE_FOOT),
+                    point(middle.x - r, middle.y + r * TRIANGLE_FOOT),
+                ],
+                colour,
+                window,
+            ),
+            Severity::Info => fill_polygon(
+                &[
+                    point(middle.x, middle.y - r),
+                    point(middle.x + r, middle.y),
+                    point(middle.x, middle.y + r),
+                    point(middle.x - r, middle.y),
+                ],
+                colour,
+                window,
+            ),
+            Severity::Hint => {
+                let dot = px(HINT_DOT);
+                let bounds = Bounds::new(middle - point(dot, dot), size(dot * 2., dot * 2.));
+                window.paint_quad(fill(bounds, colour).corner_radii(dot));
+            }
+        }
+    }
+
+    /// A problem's message after `row`'s text, its first line, quiet in its severity's colour.
+    fn paint_note(
+        &self,
+        row: &EditorRow,
+        top: Pixels,
+        geometry: &Geometry,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(note) = &row.note else {
+            return;
+        };
+        let text: SharedString = note
+            .text
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+            .into();
+        if text.is_empty() {
+            return;
+        }
+        let at = geometry.cells_at(top, Geometry::note_cell(row), 1).origin;
+        if at.x >= geometry.text_right {
+            return;
+        }
+        let run = TextRun {
+            len: text.len(),
+            font: self.font.clone(),
+            color: severity_colour(note.severity, &self.palette).opacity(NOTE),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let shaped = window
+            .text_system()
+            .shape_line(text, self.font_size, &[run], None);
         let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
     }
 
@@ -763,7 +872,7 @@ impl Drawing {
                 if self.current_line && row.current {
                     window.paint_quad(fill(room, self.palette.ink.opacity(CURRENT_LINE)));
                 }
-                self.paint_row(row, top, geometry, frame, screen.gutter_hovered, window, cx);
+                self.paint_row(row, top, geometry, screen.gutter_hovered, window, cx);
             });
         }
         window.paint_quad(fill(
@@ -851,6 +960,8 @@ mod tests {
             inner: Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.))),
             text_left: px(40.),
             text_right: px(380.),
+            signs: None,
+            numbers_right: px(30.),
             folds: None,
             minimap: None,
             cell: size(px(8.), px(20.)),
