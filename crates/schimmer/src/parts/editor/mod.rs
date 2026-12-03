@@ -10,6 +10,9 @@
 //! the right (a minimap), and the main cursor gliding from one place to the next — frame by frame as the core gives
 //! them; nothing in the part moves by itself.
 //!
+//! For a modal editor (Vi) it draws the mode in a small pill and keeps a row at the bottom for a command line with
+//! its own cursor or a message; dead keys can be told at once instead of composed ([`EditorView::compose`]).
+//!
 //! For a language server it draws problems' signs beside the numbers and their messages after a line, and a
 //! link's line under a symbol with a hand for the pointer.
 //!
@@ -39,9 +42,10 @@ use gpui_kit::*;
 
 pub use card::CodeCard;
 pub use model::{
-    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMetrics, EditorMouse,
-    EditorNote, EditorRow, EditorScreen, EditorText, EditorWords, FoldMark, GutterHit, ImeContext,
-    InkRun, MarkKind, Minimap, MinimapPointer, MouseKind, Severity, Stretch,
+    CommandLine, CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMessage,
+    EditorMetrics, EditorMode, EditorMouse, EditorNote, EditorRow, EditorScreen, EditorText,
+    EditorWords, FoldMark, GutterHit, ImeContext, InkRun, MarkKind, Minimap, MinimapPointer,
+    ModeTone, MouseKind, Severity, Stretch,
 };
 pub use suggest::{Suggestion, SuggestionList, SymbolKind};
 
@@ -89,6 +93,7 @@ pub struct EditorView {
     ligatures: bool,
     current_line: bool,
     glow: bool,
+    compose: bool,
     words: EditorWords,
     overlays: Vec<(usize, u32, Hangs, AnyElement)>,
     wiring: Wiring,
@@ -112,6 +117,7 @@ impl EditorView {
             ligatures: true,
             current_line: true,
             glow: false,
+            compose: true,
             words: EditorWords::default(),
             overlays: Vec::new(),
             wiring: Wiring::default(),
@@ -232,6 +238,15 @@ impl EditorView {
         on_minimap: impl Fn(&MinimapPointer, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.wiring.on_minimap = Some(Rc::new(on_minimap) as OnMinimap);
+        self
+    }
+
+    /// Whether dead keys and input methods compose: on unless said otherwise. Off — a modal editor's commands —,
+    /// a dead key (`^` on a German keyboard) is told at once as its character through `on_text`, nothing is marked,
+    /// and the key after it goes to the system, which ends the dead key there, and comes as its own character
+    /// through `on_text` too, not to `on_key`.
+    pub fn compose(mut self, on: bool) -> Self {
+        self.compose = on;
         self
     }
 
@@ -400,9 +415,16 @@ impl RenderOnce for EditorView {
         });
         let screen = self.screen.clone();
         let wiring = self.wiring.clone();
+        let compose = self.compose;
         let (focus, focused, mirror, status, line, geometry, frame_rows) =
             screen.update(cx, |state, cx| {
                 state.wiring = wiring;
+                if !compose {
+                    // What was being composed when composing was turned off is taken as it stands. A dead key told
+                    // at once stays pending even as composing comes back on: the system still holds it.
+                    state.finish_composing(window, cx);
+                }
+                state.compose = compose;
                 let focused = state.focus.is_focused(window) && window.is_window_active();
                 let may_blink = focused && !reduce_motion && !state.frame.cursors.is_empty();
                 state.keep_blinking(may_blink, cx);
@@ -428,10 +450,35 @@ impl RenderOnce for EditorView {
             .iter()
             .find(|row| row.current)
             .and_then(|row| row.folded);
-        let spoken_status: SharedString = match folded {
-            Some(count) => format!("{status}, {}", (self.words.folded)(count)).into(),
-            None => status,
-        };
+        // Then the mode, a macro recorded, and a message, in the app's words.
+        let mut spoken = vec![status.to_string()];
+        spoken.extend(folded.map(|count| (self.words.folded)(count).to_string()));
+        if let Some(mode) = &frame_rows.mode {
+            spoken.push(mode.label.to_string());
+            spoken.extend(
+                mode.recording
+                    .as_ref()
+                    .map(|register| format!("@{register}")),
+            );
+        }
+        if frame_rows.command_line.is_none() {
+            spoken.extend(
+                frame_rows
+                    .message
+                    .as_ref()
+                    .map(|message| message.text.to_string()),
+            );
+        }
+        let spoken_status: SharedString = spoken
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+            .into();
+        // A command being written is what the editor holds for a screen reader.
+        let line = frame_rows.command_line.as_ref().map_or(line, |command| {
+            format!("{}{}", command.prompt, command.text).into()
+        });
         let (prepaint_screen, paint_screen) = (screen.clone(), screen.clone());
         let (prepaint_drawing, paint_drawing) = (drawing.clone(), drawing.clone());
         let input_focus = focus.clone();

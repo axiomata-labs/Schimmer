@@ -285,6 +285,59 @@ pub struct EditorFrame {
     pub minimap: Option<Minimap>,
     /// Where the main cursor is drawn while it glides; none: at its cell.
     pub glide: Option<CursorGlide>,
+    /// Whether a row at the bottom is kept for a command line and messages: kept, so the text does not move —
+    /// [`EditorMetrics::rows`] is one fewer while it is. Without it, a command line or a message is laid over the
+    /// last row.
+    pub command_row: bool,
+    /// The mode a modal editor is in (Vi's): a small pill at the bottom right.
+    pub mode: Option<EditorMode>,
+    /// A command being written (`:`, `/`, `?`) in the bottom row, with a cursor of its own; the keys still go to the
+    /// app.
+    pub command_line: Option<CommandLine>,
+    /// A message in the bottom row while no command is written: `3 lines yanked`, `E492: Not an editor command`.
+    pub message: Option<EditorMessage>,
+}
+
+/// What a mode is for, and so its colour: the accent where the editor writes, quiet where it waits for a command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ModeTone {
+    #[default]
+    Normal,
+    Insert,
+    Replace,
+    Visual,
+}
+
+/// The mode a modal editor is in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EditorMode {
+    /// The app's words for it: `NORMAL`, `INSERT`, `VISUAL BLOCK`.
+    pub label: SharedString,
+    /// A command half typed (`2d`): quiet, before the pill.
+    pub pending: SharedString,
+    /// The register a macro is being recorded into (`q`): a red dot and its name.
+    pub recording: Option<SharedString>,
+    pub tone: ModeTone,
+}
+
+/// A command being written in the bottom row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    /// What it begins with: `:`, `/`, `?`.
+    pub prompt: SharedString,
+    pub text: SharedString,
+    /// Where its cursor stands: bytes of `text`.
+    pub cursor: usize,
+    /// Whether a register's name is awaited (after Ctrl-R): a `"` where the cursor stands.
+    pub waiting_register: bool,
+}
+
+/// A message in the bottom row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EditorMessage {
+    pub text: SharedString,
+    /// Whether it says something went wrong: in the colour of danger.
+    pub error: bool,
 }
 
 /// Text typed, or finished by an input method.
@@ -379,6 +432,8 @@ pub(crate) struct Geometry {
     pub text_left: Pixels,
     /// Where the text ends across: left of the minimap and the scrollbar.
     pub text_right: Pixels,
+    /// Where the bottom row of a command line and messages is: kept below the rows, or laid over the last.
+    pub command: Option<Bounds<Pixels>>,
     /// Where the column of problems' signs is, when there is one.
     pub signs: Option<Bounds<Pixels>>,
     /// Where the numbers end across: they stand right-aligned against it.
@@ -574,6 +629,14 @@ pub struct EditorScreen {
     pub(crate) last_move: Option<(usize, i64)>,
     pub(crate) blink_on: bool,
     pub(crate) blink: Option<Task<()>>,
+    /// Whether dead keys and input methods compose, as the view was last drawn.
+    pub(crate) compose: bool,
+    /// A dead key told at once while composing is off: the system still holds it and gives it with the next key.
+    pub(crate) dead: Option<String>,
+    /// The character of the key that came after such a dead key, as typed.
+    pub(crate) after_dead: Option<SharedString>,
+    /// Where a command line's cursor was last drawn: the input method's window goes there.
+    pub(crate) command_cursor: Cell<Option<Bounds<Pixels>>>,
 }
 
 impl EditorScreen {
@@ -598,6 +661,10 @@ impl EditorScreen {
             last_move: None,
             blink_on: true,
             blink: None,
+            compose: true,
+            dead: None,
+            after_dead: None,
+            command_cursor: Cell::new(None),
         }
     }
 

@@ -5,8 +5,9 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::editor::{
-    CodeCard, CursorShape as EditorCursorShape, EditorCursor, EditorMark, EditorScreen, EditorView,
-    MarkKind, Severity, Suggestion, SuggestionList, SymbolKind,
+    CodeCard, CommandLine, CursorShape as EditorCursorShape, EditorCursor, EditorMark,
+    EditorMessage, EditorMode, EditorScreen, EditorView, MarkKind, ModeTone, Severity, Suggestion,
+    SuggestionList, SymbolKind,
 };
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
@@ -119,6 +120,21 @@ pub fn group() -> Group {
                     state!("Gleiten", editor_glide),
                     state!("Snippet", editor_snippet),
                     state!("Spur", editor_trail),
+                ],
+            },
+            Entry {
+                title: "Vi",
+                about: "Ein Editor mit Modi: die Pille des Modus unten rechts — ruhig im Normalmodus, im Akzent, \
+                    wo er schreibt —, davor ein halb getippter Befehl und das Register eines Makros; die \
+                    unterste Reihe für die Befehlszeile mit eigenem Cursor oder eine Meldung, Fehler in Rot. Die \
+                    Tasten gehen an den Kern der App; tote Tasten kommen außerhalb des Schreibens sofort als ihr \
+                    Zeichen (compose).",
+                states: vec![
+                    state!("Normal", vi_normal),
+                    state!("Einfügen", vi_insert),
+                    state!("Visuell", vi_visual),
+                    state!("Befehl", vi_command),
+                    state!("Meldung", vi_message),
                 ],
             },
             Entry {
@@ -471,6 +487,89 @@ fn editor_signature(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     };
     let laid = vec![(row, cells.start, true, card.into_any_element())];
     editor_with("editor-signature", sample, 0., laid, window, cx)
+}
+
+/// Vi waiting for a command: a block cursor, „2d“ half typed before the quiet pill.
+fn vi_normal(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 5,
+        cursors: vec![editing::cursor(5, 8, EditorCursorShape::Block)],
+        mode: Some(EditorMode {
+            pending: "2d".into(),
+            ..editing::mode("NORMAL", ModeTone::Normal)
+        }),
+        ..Sample::default()
+    };
+    editor_sample("vi-normal", sample, 0., window, cx)
+}
+
+/// Vi writing, while a macro is recorded into `q`: a bar for the cursor, the pill in the accent.
+fn vi_insert(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 8,
+        cursors: vec![editing::cursor(8, 8, EditorCursorShape::Bar)],
+        mode: Some(EditorMode {
+            recording: Some("q".into()),
+            ..editing::mode("INSERT", ModeTone::Insert)
+        }),
+        ..Sample::default()
+    };
+    editor_sample("vi-insert", sample, 0., window, cx)
+}
+
+/// A block chosen across three lines: a selection on each of its rows, the pill neutral as a selection is.
+fn vi_visual(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let marks = (4..7)
+        .map(|row| editing::mark(row, 4..12, MarkKind::Selection))
+        .collect();
+    let sample = Sample {
+        current: 6,
+        cursors: vec![editing::cursor(6, 11, EditorCursorShape::Block)],
+        marks,
+        mode: Some(editing::mode("VISUAL BLOCK", ModeTone::Visual)),
+        ..Sample::default()
+    };
+    editor_sample("vi-visual", sample, 0., window, cx)
+}
+
+/// A substitution being written in the bottom row, its cursor its own; the matches of „und“ in the text.
+fn vi_command(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let marks = (0..3)
+        .map(|nth| {
+            let (row, cells) = editing::find(12, "und", nth);
+            editing::mark(row, cells, MarkKind::Match)
+        })
+        .collect();
+    let text = "%s/und/oder/g";
+    let sample = Sample {
+        current: 12,
+        cursors: vec![editing::cursor(12, 4, EditorCursorShape::Block)],
+        marks,
+        mode: Some(editing::mode("COMMAND", ModeTone::Normal)),
+        command_line: Some(CommandLine {
+            prompt: ":".into(),
+            text: text.into(),
+            cursor: text.len(),
+            waiting_register: false,
+        }),
+        ..Sample::default()
+    };
+    editor_sample("vi-command", sample, 0., window, cx)
+}
+
+/// What went wrong, in the bottom row in the colour of danger.
+fn vi_message(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 0,
+        cursors: vec![editing::cursor(0, 0, EditorCursorShape::Block)],
+        mode: Some(editing::mode("NORMAL", ModeTone::Normal)),
+        message: Some(EditorMessage {
+            text: "E492: Not an editor command: wq!!".into(),
+            error: true,
+        }),
+        ..Sample::default()
+    };
+    editor_sample("vi-message", sample, 0., window, cx)
 }
 
 /// An editor on the sample from the row the wheel and the scrollbar moved it to.

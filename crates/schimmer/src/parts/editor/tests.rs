@@ -22,6 +22,7 @@ use crate::parts::Token;
 struct Shown {
     screen: Entity<EditorScreen>,
     told: Rc<RefCell<Vec<String>>>,
+    compose: bool,
 }
 
 impl Render for Shown {
@@ -39,6 +40,7 @@ impl Render for Shown {
             (say.clone(), say.clone(), say.clone(), say.clone(), say);
         div().size_full().child(
             EditorView::new("editor", "main.rs", &self.screen)
+                .compose(self.compose)
                 .on_key(move |keystroke, _, _| {
                     key(format!("key {}", keystroke.key));
                     // The core takes what types nothing.
@@ -101,7 +103,11 @@ fn an_editor_tells_what_it_hears_and_where_its_cells_are(cx: &mut TestAppContext
         crate::theme::install(cx);
         let (told, screen) = (told.clone(), screen.clone());
         gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown { screen, told })
+            cx.new(|_| Shown {
+                screen,
+                told,
+                compose: true,
+            })
         })
         .expect("a test window opens")
         .0
@@ -199,6 +205,19 @@ fn opened(
     Entity<EditorScreen>,
     Rc<RefCell<Vec<String>>>,
 ) {
+    opened_composing(cx, frame, true)
+}
+
+/// A window with an editor showing `frame`, composing or not, and what it told.
+fn opened_composing(
+    cx: &mut TestAppContext,
+    frame: EditorFrame,
+    compose: bool,
+) -> (
+    VisualTestContext,
+    Entity<EditorScreen>,
+    Rc<RefCell<Vec<String>>>,
+) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(EditorScreen::new);
     let window = cx.update(|cx| {
@@ -206,7 +225,11 @@ fn opened(
         crate::theme::install(cx);
         let (told, screen) = (told.clone(), screen.clone());
         gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown { screen, told })
+            cx.new(|_| Shown {
+                screen,
+                told,
+                compose,
+            })
         })
         .expect("a test window opens")
         .0
@@ -375,4 +398,67 @@ fn a_click_on_a_suggestion_is_told_and_the_editor_keeps_the_focus(cx: &mut TestA
         visual.update(|window, _| focus.is_focused(window)),
         "the editor keeps the focus"
     );
+}
+
+#[gpui_kit::test]
+fn a_dead_key_is_told_at_once_while_composing_is_off_and_the_command_row_is_kept(
+    cx: &mut TestAppContext,
+) {
+    let mut kept = frame();
+    kept.command_row = true;
+    kept.command_line = Some(super::CommandLine {
+        prompt: ":".into(),
+        text: "w".into(),
+        cursor: 1,
+        waiting_register: false,
+    });
+    let (mut visual, screen, told) = opened_composing(cx, kept, false);
+    let geometry = visual
+        .update(|_, cx| screen.read(cx).geometry)
+        .expect("laid out");
+    let row = geometry.command.expect("a bottom row");
+    assert!(
+        row.top() >= geometry.inner.bottom(),
+        "the rows end above it"
+    );
+    let shown = told
+        .borrow()
+        .iter()
+        .rev()
+        .find(|said| said.contains("EditorMetrics"))
+        .cloned();
+    let without = frame();
+    visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(without, cx)));
+    visual.run_until_parked();
+    let unkept = told
+        .borrow()
+        .iter()
+        .rev()
+        .find(|said| said.contains("EditorMetrics"))
+        .cloned();
+    assert_ne!(shown, unkept, "a row fewer while the bottom row is kept");
+
+    let focus = visual.update(|_, cx| screen.read(cx).focus.clone());
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.focus(&focus, cx);
+    });
+    told.borrow_mut().clear();
+    visual.update(|window, cx| {
+        screen.update(cx, |screen, cx| {
+            gpui_kit::EntityInputHandler::replace_and_mark_text_in_range(
+                screen, None, "^", None, window, cx,
+            );
+            screen.after_dead = Some("e".into());
+            gpui_kit::EntityInputHandler::replace_text_in_range(screen, None, "ê", window, cx);
+        })
+    });
+    visual.run_until_parked();
+    let said = told.borrow().join(" | ");
+    assert!(said.contains("text: \"^\""), "{said}");
+    assert!(
+        said.contains("text: \"e\""),
+        "the next key as its own character: {said}"
+    );
+    assert!(visual.update(|_, cx| screen.read(cx).marked.is_none()));
 }

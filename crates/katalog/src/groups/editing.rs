@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use gpui_kit::{Pixels, point, px};
 use schimmer::parts::editor::{
-    CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorNote, EditorRow,
-    FoldMark, ImeContext, InkRun, MarkKind, Minimap, Severity, Stretch,
+    CommandLine, CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMessage,
+    EditorMode, EditorNote, EditorRow, FoldMark, ImeContext, InkRun, MarkKind, Minimap, ModeTone,
+    Severity, Stretch,
 };
 use schimmer::parts::{Span, Token};
 
@@ -267,6 +268,10 @@ pub struct Sample {
     pub problems: Vec<(usize, Severity, &'static str)>,
     /// Whether the pointer is a hand: ⌘ is held over a symbol.
     pub pointer_link: bool,
+    /// A modal editor's mode; with one, the bottom row is kept for its command line and messages.
+    pub mode: Option<EditorMode>,
+    pub command_line: Option<CommandLine>,
+    pub message: Option<EditorMessage>,
 }
 
 /// The minimap's runs of one row: each word a run of its kind's colour.
@@ -363,6 +368,10 @@ pub fn frame(
         folding: true,
         signs: !sample.problems.is_empty(),
         pointer_link: sample.pointer_link,
+        command_row: sample.mode.is_some(),
+        mode: sample.mode.clone(),
+        command_line: sample.command_line.clone(),
+        message: sample.message.clone(),
         sticky: sticky.into(),
         minimap,
         glide: sample.glide.map(|(head, tail)| CursorGlide {
@@ -420,6 +429,15 @@ pub fn whole_line(line: usize, kind: MarkKind) -> Vec<EditorMark> {
             mark(row, start..end, kind)
         })
         .collect()
+}
+
+/// A mode called `label` of `tone`.
+pub fn mode(label: &'static str, tone: ModeTone) -> EditorMode {
+    EditorMode {
+        label: label.into(),
+        tone,
+        ..EditorMode::default()
+    }
 }
 
 /// A cursor of `shape` at `cell` of row `row`.

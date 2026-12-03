@@ -155,3 +155,8 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   for the stable toolchain, then `cargo clippy --target x86_64-pc-windows-msvc` with rustup's toolchain first on
   the `PATH` and `llvm-rc` (Homebrew's `llvm`) on it: GPUI's build script embeds a manifest. Nothing runs that way;
   how a window looks and answers on Windows is seen only on Windows (2026-12-02).
+- **A dead key never reaches `on_key` on macOS.** It has no `key_char`, so GPUI hands it to the system's input
+  context first, which marks it (`replace_and_mark_text_in_range`); there is no public way to make AppKit drop it.
+  The editor's `compose(false)` tells it at once as text and lets the next printable key go to the system too, which
+  ends the dead key and gives that key back as text (`parts/editor/input.rs`). Read from GPUI's sources
+  (gpui-fast-macos 0.1.20, `window.rs`), not yet typed on a German keyboard (2026-12-03).

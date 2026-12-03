@@ -8,8 +8,8 @@
 use std::ops::Range;
 
 use gpui_kit::{
-    Bounds, ClipboardItem, Context, Entity, EntityInputHandler, Keystroke, Pixels, UTF16Selection,
-    Window,
+    Bounds, ClipboardItem, Context, Entity, EntityInputHandler, Keystroke, Pixels, SharedString,
+    UTF16Selection, Window,
 };
 
 use super::model::{EditorScreen, EditorText, Marked};
@@ -22,14 +22,24 @@ pub(crate) fn give_key(
     window: &mut Window,
     cx: &mut gpui_kit::App,
 ) -> bool {
-    let (on_key, free) = {
-        let screen = screen.read(cx);
+    let (on_key, free) = screen.update(cx, |screen, _| {
         let focused = screen.focus.is_focused(window) && window.is_window_active();
+        // The key after a dead key told at once goes to the system, which still holds the dead key and ends it
+        // there; the key comes back as its own character (`replace_text_in_range`), not to the app's keys.
+        // Enter and Tab (a control character) stay keys: the system ends the dead key before it asks for them.
+        let typed = keystroke
+            .key_char
+            .as_ref()
+            .is_some_and(|typed| typed.chars().all(|c| !c.is_control()));
+        let after_dead = focused && screen.dead.is_some() && typed;
+        if after_dead {
+            screen.after_dead = keystroke.key_char.clone().map(SharedString::from);
+        }
         (
             screen.wiring.on_key.clone(),
-            focused && screen.marked.is_none(),
+            focused && screen.marked.is_none() && !after_dead,
         )
-    };
+    });
     let Some(on_key) = on_key.filter(|_| free) else {
         return false;
     };
@@ -131,6 +141,12 @@ impl EditorScreen {
     /// places of the document it sees).
     fn ime_bounds(&self, range: &Range<usize>) -> Option<Bounds<Pixels>> {
         let geometry = self.geometry?;
+        // While a command is written, its cursor — where it was last drawn — is where text goes.
+        if self.frame.command_line.is_some()
+            && let Some(cursor) = self.command_cursor.get()
+        {
+            return Some(cursor);
+        }
         let cursor = self.frame.cursors.first()?;
         let place = geometry.cells(&self.frame, cursor.row, cursor.cell, 1)?;
         let before = self.marked.as_ref().map_or(0, |marked| {
@@ -167,6 +183,16 @@ fn line_place(marked: &Marked, at: usize) -> usize {
     } else {
         at - composed + replaced
     }
+}
+
+/// What the key after a dead key (told at once) says: its own character where it typed one; else what the system
+/// gives without the dead key it repeats (`^d` after `^`); else, given only the dead key again (Escape ended it),
+/// nothing.
+fn said_after_dead<'a>(dead: &str, after: Option<&'a str>, given: &'a str) -> &'a str {
+    if let Some(after) = after {
+        return after;
+    }
+    given.strip_prefix(dead).unwrap_or(given)
 }
 
 /// `at` cut down to a character's start in `text`.
@@ -217,6 +243,9 @@ impl EntityInputHandler for EditorScreen {
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A dead key told at once is over: the system let it go.
+        self.dead = None;
+        self.after_dead = None;
         // The app does not hold what was composed: accepted as it stands, it is told as text.
         self.finish_composing(window, cx);
         cx.notify();
@@ -235,6 +264,12 @@ impl EntityInputHandler for EditorScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(dead) = self.dead.take() {
+            let after = self.after_dead.take();
+            let text = said_after_dead(&dead, after.as_deref(), text);
+            self.type_text(text, None, window, cx);
+            return;
+        }
         let (document, _) = self.document();
         let replace = match (range, &self.marked) {
             (Some(range), _) => {
@@ -252,12 +287,24 @@ impl EntityInputHandler for EditorScreen {
         range: Option<Range<usize>>,
         new_text: &str,
         new_selected_range: Option<Range<usize>>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if new_text.is_empty() {
             self.marked = None;
+            // A dead key told at once was taken back by the system (Backspace): nothing of it is pending.
+            self.dead = None;
+            self.after_dead = None;
             cx.notify();
+            return;
+        }
+        if !self.compose {
+            // Nothing is composed: the dead key is told as its character at once, and the system, which keeps it,
+            // gives it back with the next key — taken off there.
+            self.marked = None;
+            self.dead = Some(new_text.to_owned());
+            self.after_dead = None;
+            self.type_text(new_text, None, window, cx);
             return;
         }
         let (document, chosen) = self.document();
@@ -301,7 +348,7 @@ impl EntityInputHandler for EditorScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{Marked, byte_of, line_place, utf16_of};
+    use super::{Marked, byte_of, line_place, said_after_dead, utf16_of};
 
     #[test]
     fn a_place_in_the_composed_document_is_a_place_in_the_line() {
@@ -341,5 +388,21 @@ mod tests {
         assert_eq!(byte_of(text, 3), 3, "inside 😀: its start");
         assert_eq!(byte_of(text, 4), 7);
         assert_eq!(byte_of(text, 99), 8);
+    }
+
+    #[test]
+    fn the_key_after_a_dead_key_told_at_once_is_its_own_character() {
+        assert_eq!(
+            said_after_dead("^", Some("e"), "ê"),
+            "e",
+            "not composed with the dead key"
+        );
+        assert_eq!(said_after_dead("^", Some(" "), "^"), " ");
+        assert_eq!(said_after_dead("^", None, "^d"), "d");
+        assert_eq!(
+            said_after_dead("^", None, "^"),
+            "",
+            "Escape ended it: told already"
+        );
     }
 }

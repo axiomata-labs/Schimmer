@@ -9,8 +9,8 @@ use super::draw::{
     Look, char_at, layer_of, look_of, paint_row, paint_wave, row_of, severity_colour,
 };
 use super::model::{
-    CursorShape, EditorFrame, EditorMetrics, EditorRow, EditorScreen, FoldMark, Geometry, Minimap,
-    Severity,
+    CursorShape, EditorFrame, EditorMetrics, EditorMode, EditorRow, EditorScreen, FoldMark,
+    Geometry, Minimap, ModeTone, Severity,
 };
 use crate::parts::lines::Token;
 use crate::shell::Palette;
@@ -57,6 +57,26 @@ const NOTE: f32 = 0.75;
 /// A link's line under a symbol: its thickness, and its room above the row's bottom, px.
 const LINK_LINE: f32 = 1.;
 const LINK_DROP: f32 = 2.;
+/// The room before a command line's text in the bottom row, px.
+pub(super) const COMMAND_PAD: f32 = 8.;
+/// What stands at a command line's cursor while a register's name is awaited.
+const REGISTER_QUOTE: &str = "\"";
+/// The mode's pill: its text's size, of the editor's; the room beside its words, between its pieces, and from the
+/// text's edges, px; its ground resting, tinted (replacing) and chosen (visual), of the ink, the accent and the
+/// chosen colour; a recording's dot's half size, px.
+const MODE_TEXT: f32 = 0.8;
+const MODE_PAD: f32 = 8.;
+const MODE_GAP: f32 = 6.;
+const MODE_MARGIN: f32 = 8.;
+const MODE_QUIET: f32 = 0.08;
+const MODE_TINT: f32 = 0.16;
+const MODE_CHOSEN: f32 = 0.24;
+const REC_DOT: f32 = 3.;
+/// The room between a recording's dot and its register, and round the pill's group on its well, px.
+const REC_GAP: f32 = 3.;
+const WELL_PAD: f32 = 3.;
+/// A hairline: the edge above the bottom row, a pill's border, px.
+const HAIRLINE: f32 = 1.;
 /// How thick a snippet's stop that takes no cell is drawn, px.
 const STOP_LINE: f32 = 1.5;
 /// How strongly an agent's trail tints its rows at its strongest, of the accent: about as present as the cursor's
@@ -166,6 +186,20 @@ fn fill_polygon(points: &[Point<Pixels>], colour: impl Into<Background>, window:
     }
 }
 
+/// The first line of `text`.
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or_default()
+}
+
+/// `at` cut to `text` and down to a character's start.
+fn floor_to_char(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 /// How strongly `row`'s trail shows, kept to 0…1: none where it has none or it has faded out.
 fn trail_of(row: &EditorRow) -> Option<f32> {
     row.trail
@@ -197,6 +231,28 @@ impl Drawing {
         cx: &mut Context<EditorScreen>,
     ) {
         let frame = &screen.frame;
+        // The bottom row of a command line and messages: kept below the rows, or laid over the last of them.
+        let bottom_row = Bounds::new(
+            point(inner.left(), inner.bottom() - self.cell.height),
+            size(inner.size.width, self.cell.height),
+        );
+        // An editor of less than two rows has no room for a bottom row.
+        let room_for_row = inner.size.height >= self.cell.height * 2.;
+        let (inner, command) = if !room_for_row {
+            (inner, None)
+        } else if frame.command_row {
+            let rows = Bounds::new(
+                inner.origin,
+                size(
+                    inner.size.width,
+                    (inner.size.height - self.cell.height).max(Pixels::ZERO),
+                ),
+            );
+            (rows, Some(bottom_row))
+        } else {
+            let shown = frame.command_line.is_some() || frame.message.is_some();
+            (inner, shown.then_some(bottom_row))
+        };
         let text_left = inner.left() + self.gutter_width(frame);
         let signs = frame
             .signs
@@ -222,6 +278,7 @@ impl Drawing {
             inner,
             text_left,
             text_right,
+            command,
             signs,
             numbers_right,
             folds,
@@ -263,6 +320,8 @@ impl Drawing {
                 // held while the window went to the back ends.
                 screen.finish_composing(window, cx);
                 screen.end_press(window, cx);
+                screen.dead = None;
+                screen.after_dead = None;
             }
             if let Some(on_focus) = screen.wiring.on_focus.clone() {
                 window.defer(cx, move |window, cx| on_focus(focused, window, cx));
@@ -276,12 +335,15 @@ impl Drawing {
         };
         let frame = &screen.frame;
         let inner = geometry.inner;
-        let rows_room =
-            Bounds::from_corners(inner.origin, point(geometry.text_right, inner.bottom()));
+        // The rows end above the bottom row where it is laid over them: the well's own ground shows there.
+        let rows_bottom = geometry
+            .command
+            .map_or(inner.bottom(), |row| row.top().min(inner.bottom()));
+        let rows_room = Bounds::from_corners(inner.origin, point(geometry.text_right, rows_bottom));
         // The rows end where the pinned heads do: the well's own ground shows under the heads, never a row.
         let under_heads = Bounds::from_corners(
             point(inner.left(), geometry.sticky_bottom(frame)),
-            point(geometry.text_right, inner.bottom()),
+            point(geometry.text_right, rows_bottom),
         );
         window.with_content_mask(
             Some(ContentMask {
@@ -297,8 +359,51 @@ impl Drawing {
         });
         if let (Some(minimap), Some(bounds)) = (&frame.minimap, geometry.minimap) {
             let hovered = screen.minimap_hovered || screen.pressed_minimap;
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            let shown = Bounds::from_corners(
+                bounds.origin,
+                point(bounds.right(), rows_bottom.max(bounds.top())),
+            );
+            window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
                 self.paint_minimap(minimap, bounds, hovered, window);
+            });
+        }
+        let focused = screen.focus.is_focused(window) && window.is_window_active();
+        let whole = Bounds::from_corners(
+            inner.origin,
+            point(
+                inner.right(),
+                geometry.command.map_or(inner.bottom(), |row| row.bottom()),
+            ),
+        );
+        // The mode in the bottom row where there is one; else floating at the bottom right of the text.
+        let mode_left = frame.mode.as_ref().map(|mode| {
+            let right = geometry.text_right - px(MODE_MARGIN);
+            let middle = geometry.command.map_or(
+                inner.bottom() - px(MODE_MARGIN) - self.cell.height / 2.,
+                |row| row.center().y,
+            );
+            window.with_content_mask(Some(ContentMask { bounds: whole }), |window| {
+                self.paint_mode(
+                    mode,
+                    point(right, middle),
+                    geometry.command.is_none(),
+                    window,
+                    cx,
+                )
+            })
+        });
+        screen.command_cursor.set(None);
+        if let Some(row) = geometry.command {
+            window.paint_quad(fill(
+                Bounds::new(row.origin, size(row.size.width, px(HAIRLINE))),
+                self.palette.ink.opacity(STICKY_EDGE),
+            ));
+            // What is written ends before the mode's pill.
+            let right =
+                mode_left.map_or(row.right(), |left| (left - px(MODE_GAP)).min(row.right()));
+            let room = Bounds::from_corners(row.origin, point(right.max(row.left()), row.bottom()));
+            window.with_content_mask(Some(ContentMask { bounds: room }), |window| {
+                self.paint_command_row(screen, room, focused, window, cx);
             });
         }
     }
@@ -567,6 +672,197 @@ impl Drawing {
             .text_system()
             .shape_line(text, self.font_size, &[run], None);
         let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
+    }
+
+    /// The bottom row: a command being written with its cursor, or a message.
+    fn paint_command_row(
+        &self,
+        screen: &EditorScreen,
+        row: Bounds<Pixels>,
+        focused: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let frame = &screen.frame;
+        let palette = &self.palette;
+        let left = row.left() + px(COMMAND_PAD);
+        let shape = |text: SharedString, colour: Hsla, window: &mut Window| {
+            let run = TextRun {
+                len: text.len(),
+                font: self.font.clone(),
+                color: colour,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window
+                .text_system()
+                .shape_line(text, self.font_size, &[run], None)
+        };
+        if let Some(line) = &frame.command_line {
+            let written: SharedString = format!("{}{}", line.prompt, first_line(&line.text)).into();
+            let cursor_at = line.prompt.len() + floor_to_char(first_line(&line.text), line.cursor);
+            let shaped = shape(written, palette.ink, window);
+            let cursor_x = shaped.x_for_index(cursor_at);
+            // A long command scrolls so its cursor stays in view.
+            let room = row.size.width - px(COMMAND_PAD * 2.);
+            let shift = (cursor_x + self.cell.width - room).max(Pixels::ZERO);
+            let at = point(left - shift, row.top());
+            let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
+            let x = at.x + cursor_x;
+            screen.command_cursor.set(Some(Bounds::new(
+                point(x, row.top()),
+                size(self.cell.width, self.cell.height),
+            )));
+            if line.waiting_register {
+                let quote = shape(REGISTER_QUOTE.into(), palette.accent, window);
+                let _ = quote.paint(
+                    point(x, row.top()),
+                    self.cell.height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+            }
+            let bar = Bounds::new(point(x, row.top()), size(px(CURSOR_LINE), self.cell.height));
+            if !focused {
+                window.paint_quad(fill(bar, palette.quiet));
+            } else if screen.blink_on {
+                window.paint_quad(fill(bar, palette.accent));
+            }
+        } else if let Some(message) = &frame.message {
+            let colour = if message.error {
+                palette.danger
+            } else {
+                palette.ink
+            };
+            let shaped = shape(first_line(&message.text).to_owned().into(), colour, window);
+            let _ = shaped.paint(
+                point(left, row.top()),
+                self.cell.height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+        }
+    }
+
+    /// The mode's pill with its right end at `right_middle`'s x, centred on its y; before it what is half typed,
+    /// before that the register a macro is recorded into. On a well of its own where it `floats` over the text.
+    fn paint_mode(
+        &self,
+        mode: &EditorMode,
+        right_middle: Point<Pixels>,
+        floats: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Pixels {
+        let palette = &self.palette;
+        let font = window.text_style().font();
+        let font_size = self.font_size * MODE_TEXT;
+        let shape = |text: SharedString, colour: Hsla, window: &mut Window| {
+            let run = TextRun {
+                len: text.len(),
+                font: font.clone(),
+                color: colour,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window
+                .text_system()
+                .shape_line(text, font_size, &[run], None)
+        };
+        let (ground, ink, edge) = match mode.tone {
+            ModeTone::Normal => (palette.ink.opacity(MODE_QUIET), palette.quiet, None),
+            ModeTone::Insert => (palette.accent, palette.accent_ink, None),
+            ModeTone::Replace => (
+                palette.accent.opacity(MODE_TINT),
+                palette.accent,
+                Some(palette.accent),
+            ),
+            ModeTone::Visual => (palette.chosen.opacity(MODE_CHOSEN), palette.ink, None),
+        };
+        let label = shape(mode.label.clone(), ink, window);
+        let height = self.cell.height - px(PILL_INSET * 2.);
+        let pill_width = label.width + px(MODE_PAD * 2.);
+        let top = right_middle.y - height / 2.;
+        let pill = Bounds::new(
+            point(right_middle.x - pill_width, top),
+            size(pill_width, height),
+        );
+        let pending =
+            (!mode.pending.is_empty()).then(|| shape(mode.pending.clone(), palette.quiet, window));
+        let recording = mode
+            .recording
+            .as_ref()
+            .map(|register| shape(register.clone(), palette.danger, window));
+        let mut left = pill.left();
+        let pending_at = pending.as_ref().map(|shaped| {
+            left -= shaped.width + px(MODE_GAP);
+            left
+        });
+        let recording_at = recording.as_ref().map(|shaped| {
+            left -= shaped.width + px(REC_DOT * 2. + REC_GAP + MODE_GAP);
+            left
+        });
+        if floats {
+            let well = Bounds::from_corners(
+                point(left - px(MODE_GAP), top - px(WELL_PAD)),
+                point(pill.right() + px(WELL_PAD), pill.bottom() + px(WELL_PAD)),
+            );
+            // The well's ground as it shows over its card, solid: the text under the pill does not show through.
+            let radius = well.size.height / 2.;
+            window.paint_quad(fill(well, palette.card.alpha(1.)).corner_radii(radius));
+            window.paint_quad(fill(well, palette.well).corner_radii(radius));
+        }
+        let mut quad = fill(pill, ground).corner_radii(height / 2.);
+        if let Some(edge) = edge {
+            quad = quad.border_widths(px(HAIRLINE)).border_color(edge);
+        }
+        window.paint_quad(quad);
+        let text_top = right_middle.y - self.cell.height / 2.;
+        let _ = label.paint(
+            point(pill.left() + px(MODE_PAD), text_top),
+            self.cell.height,
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
+        if let (Some(shaped), Some(x)) = (pending, pending_at) {
+            let _ = shaped.paint(
+                point(x, text_top),
+                self.cell.height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+        }
+        if let (Some(shaped), Some(x)) = (recording, recording_at) {
+            let dot = px(REC_DOT);
+            let centre = point(x + dot, right_middle.y);
+            window.paint_quad(
+                fill(
+                    Bounds::new(centre - point(dot, dot), size(dot * 2., dot * 2.)),
+                    palette.danger,
+                )
+                .corner_radii(dot),
+            );
+            let text_x = x + dot * 2. + px(REC_GAP);
+            let _ = shaped.paint(
+                point(text_x, text_top),
+                self.cell.height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+        }
+        left
     }
 
     /// A fold's chevron centred on `middle`: pointing right while closed, down while open.
@@ -960,6 +1256,7 @@ mod tests {
             inner: Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.))),
             text_left: px(40.),
             text_right: px(380.),
+            command: None,
             signs: None,
             numbers_right: px(30.),
             folds: None,

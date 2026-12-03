@@ -52,6 +52,10 @@ impl EditorScreen {
             return;
         };
         let position = event.position;
+        // The bottom row of a command line and messages takes no press.
+        if geometry.command.is_some_and(|row| row.contains(&position)) {
+            return;
+        }
         // A pinned head, the minimap and a pill answer the primary button only.
         let primary = event.button == MouseButton::Left;
         if let Some(index) = self.sticky_at(&geometry, position) {
@@ -206,6 +210,7 @@ impl EditorScreen {
         }
         let on_text = over
             && !in_sticky
+            && !geometry.command.is_some_and(|row| row.contains(&position))
             && position.x >= geometry.text_left
             && position.x < geometry.text_right
             && geometry.inner.contains(&position);
