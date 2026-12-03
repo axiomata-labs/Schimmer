@@ -212,7 +212,8 @@ pub(super) fn ordered<T>(mut looks: Vec<(Range<usize>, T)>) -> Vec<(Range<usize>
         .collect()
 }
 
-/// `looks` (ordered, apart) with `firm` over `active`: the looks it covers are cut round it, the rest kept, in order of their start.
+/// `looks` (ordered, apart) with `firm` over `active`: the looks it covers are cut round it, the rest kept, in
+/// order of their start.
 fn cut_round<T: Clone>(
     looks: Vec<(Range<usize>, T)>,
     active: Range<usize>,
