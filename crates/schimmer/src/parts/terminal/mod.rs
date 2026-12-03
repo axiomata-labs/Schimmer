@@ -772,7 +772,7 @@ impl RenderOnce for TerminalView {
                 takes_key: self.takes_key.clone(),
             });
             if let Some(wanted) = state.mirror.wanted.take().filter(|_| !state.alt_screen) {
-                state.scrolled = wanted.min(state.scrollback);
+                state.scroll_to(wanted);
             }
             let focused = state.focus.is_focused(window) && window.is_window_active();
             let cursor = state.cursor;

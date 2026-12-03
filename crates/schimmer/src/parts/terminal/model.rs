@@ -7,7 +7,7 @@
 
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     rc::Rc,
     time::{Duration, Instant},
@@ -262,7 +262,7 @@ pub enum TermInput {
     /// Text typed, or what an input method composed.
     Text(SharedString),
     /// Text pasted, as the clipboard held it: the app wraps it in the program's markers if it asked for them — and
-    /// takes the end marker (`ESC [201~`) out of the text first, so what is pasted cannot end the paste early.
+    /// takes every ESC out of the text first, so what is pasted cannot end the paste early or steer the program.
     Paste(SharedString),
     /// The mouse, where the program wants it ([`MouseMode`]); a drag with ⇧ held chooses text instead.
     Mouse {
@@ -372,6 +372,8 @@ pub struct TerminalScreen {
     pub(crate) focus: FocusHandle,
     /// The history's lines given, by how far back they are (1 the newest).
     pub(crate) history: HashMap<u64, Vec<TermCell>>,
+    /// The lines an answer left out: not asked for again until the view or the history moves.
+    pub(crate) missed: HashSet<u64>,
     /// The number of the last ask, and the lines it asked for.
     pub(crate) asked: Option<HistoryAsk>,
     /// Answers to asks before this one are of a history since moved.
@@ -447,6 +449,7 @@ impl TerminalScreen {
             alt_screen: false,
             focus: cx.focus_handle(),
             history: HashMap::new(),
+            missed: HashSet::new(),
             asked: None,
             history_from: 0,
             serial: 0,
@@ -548,6 +551,7 @@ impl TerminalScreen {
     fn forget_asks(&mut self) {
         self.history_from = self.serial + 1;
         self.asked = None;
+        self.missed.clear();
     }
 
     /// Takes the history's lines from `first` back (1 the line just above the screen), the nearest first, in answer
@@ -568,11 +572,12 @@ impl TerminalScreen {
             self.history.insert(at, line);
         }
         if let Some(asked) = self.asked.take_if(|asked| asked.serial <= serial) {
-            // Lines asked for and not given are blank: asked again, they would be asked for every frame.
+            // Lines asked for and not given are not had yet. Asked again at once, they would be asked for every
+            // frame: they wait until the view or the history moves.
             if asked.serial == serial {
-                for back in asked.lines {
-                    self.history.entry(back).or_default();
-                }
+                let given = &self.history;
+                self.missed
+                    .extend(asked.lines.filter(|back| !given.contains_key(back)));
             }
         }
         if self.history.len() > HISTORY_KEPT {
@@ -633,7 +638,7 @@ impl TerminalScreen {
         let shown = self.shown_lines();
         let wanted: Vec<u64> = (shown.start..shown.end.min(0))
             .map(i64::unsigned_abs)
-            .filter(|back| !self.history.contains_key(back))
+            .filter(|back| !self.history.contains_key(back) && !self.missed.contains(back))
             .collect();
         let (nearest, farthest) = (*wanted.iter().min()?, *wanted.iter().max()?);
         let lines = nearest..farthest + 1;
@@ -661,7 +666,16 @@ impl TerminalScreen {
         let to = i64::try_from(self.scrolled)
             .unwrap_or(i64::MAX)
             .saturating_add(lines);
-        self.scrolled = u64::try_from(to.max(0)).unwrap_or(0).min(self.scrollback);
+        self.scroll_to(u64::try_from(to.max(0)).unwrap_or(0));
+    }
+
+    /// Scrolls `back` lines into the history, within it. The lines an answer left out are asked for again.
+    pub(crate) fn scroll_to(&mut self, back: u64) {
+        let back = back.min(self.scrollback);
+        if back != self.scrolled {
+            self.scrolled = back;
+            self.missed.clear();
+        }
     }
 
     /// The link a cell belongs to, if any is: its address.
@@ -787,7 +801,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_short_answer_is_not_asked_for_again(cx: &mut TestAppContext) {
+    fn a_short_answer_is_asked_again_once_the_view_moves(cx: &mut TestAppContext) {
         let screen = cx.new(TerminalScreen::new);
         screen.update(cx, |screen, cx| {
             screen.apply(
@@ -801,12 +815,20 @@ mod tests {
             );
             screen.scroll_by(3);
             let ask = screen.next_ask().expect("asked");
-            screen.give_history(ask.serial, 1, vec![row("x")], cx);
+            screen.give_history(ask.serial, 1, vec![row("x"), Vec::new()], cx);
             assert!(
                 screen.next_ask().is_none(),
-                "the lines not given are blank, not asked again"
+                "what was left out waits for the view to move"
             );
-            assert_eq!(screen.line(-3).map(<[TermCell]>::len), Some(0));
+            assert_eq!(
+                screen.line(-2).map(<[TermCell]>::len),
+                Some(0),
+                "given blank, blank"
+            );
+            assert!(screen.line(-3).is_none(), "left out, not had");
+            screen.scroll_by(1);
+            let again = screen.next_ask().expect("the view moved: asked again");
+            assert_eq!(again.lines, 3..5);
         });
     }
 
