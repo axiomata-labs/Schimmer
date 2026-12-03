@@ -19,7 +19,7 @@
 //! controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
 //! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, a
 //! graph of what comes after what, laid out in columns on a plane, and a terminal's screen ([`terminal`], feature
-//! `terminal`).
+//! `terminal`), and an editor's surface ([`editor`], feature `editor`).
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -41,6 +41,8 @@ mod diff;
 mod disclosure;
 mod drop;
 mod dropdown;
+#[cfg(feature = "editor")]
+pub mod editor;
 mod facts;
 mod field;
 mod figure;

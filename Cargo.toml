@@ -24,6 +24,8 @@ chrono = { version = "0.4.38", default-features = false, features = ["std"] }
 markdown = { version = "1.0.0", default-features = false }
 # The system's language for an app's texts, also when started from the Finder (no LANG there).
 sys-locale = "0.3"
+# Characters as a reader sees them (an accent with its letter), each at its cell of an editor's row.
+unicode-segmentation = "1"
 # The shell reaches the native window on macOS (`shell/native.rs`): without the system's shadow, its blur masked to the
 # slabs. The versions gpui-kit already brings.
 objc2 = "0.6"

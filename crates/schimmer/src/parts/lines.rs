@@ -4,8 +4,13 @@
 //! what the line holds, never a panic.
 
 use std::ops::Range;
+use std::sync::OnceLock;
 
-use gpui_kit::{FontStyle, FontWeight, HighlightStyle, Hsla, SharedString, combine_highlights};
+use gpui_kit::{
+    FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, SharedString, UnderlineStyle,
+    combine_highlights, px,
+};
+use serde::Deserialize;
 
 use crate::shell::Palette;
 
@@ -15,6 +20,12 @@ pub(crate) const TAB: usize = 4;
 /// eye.
 const TYPE_INK: f32 = 0.86;
 const PUNCTUATION_INK: f32 = 0.62;
+/// How strongly a bit of code in prose (Markdown's `code`) is grounded, of the ink.
+const CODE_GROUND: f32 = 0.08;
+/// How thick a link's line is, px.
+const LINK_LINE: f32 = 1.;
+/// How many colours brackets go round in, deeper ones starting again.
+pub(crate) const BRACKET_COLOURS: u8 = 3;
 
 /// The kind of a word of code. An app maps its grammar's names (tree-sitter's captures, say) onto these; the colour
 /// comes from the theme.
@@ -48,6 +59,80 @@ pub enum Token {
     Attribute,
     /// A tag of markup: `<div>`.
     Tag,
+    /// A property, a key: a field after a dot, a key of JSON, YAML or TOML.
+    Property,
+    /// A heading of prose: Markdown's `# Title`.
+    Heading,
+    /// A link in prose, or an address.
+    Link,
+    /// Emphasised prose: Markdown's `*word*`.
+    Emphasis,
+    /// A bit of code in prose: Markdown's `` `code` ``.
+    Code,
+    /// A bracket, `depth` pairs deep (from 0): the depths go round in three colours.
+    Bracket(u8),
+}
+
+/// The colours of code beyond the look's own, for one theme (`theme.json`, under `code`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CodeColours {
+    /// A bracket's colour by its depth, round and round.
+    pub brackets: [Hsla; BRACKET_COLOURS as usize],
+    /// A property's colour.
+    pub property: Hsla,
+    /// What informs: a mark of the kind, a line under it.
+    #[cfg_attr(not(feature = "editor"), allow(dead_code))]
+    pub info: Hsla,
+}
+
+/// The theme file as far as code reads it.
+#[derive(Deserialize)]
+struct File {
+    themes: Vec<Theme>,
+}
+
+#[derive(Deserialize)]
+struct Theme {
+    mode: String,
+    code: Option<Colours>,
+}
+
+#[derive(Deserialize)]
+struct Colours {
+    brackets: Vec<String>,
+    property: String,
+    info: String,
+}
+
+/// The colours of code on the dark theme, or the light one: read once from the theme file.
+pub(crate) fn code_colours(dark: bool) -> &'static CodeColours {
+    static COLOURS: OnceLock<(CodeColours, CodeColours)> = OnceLock::new();
+    let (dark_colours, light_colours) = COLOURS.get_or_init(|| {
+        let file: File =
+            serde_json::from_str(crate::theme::THEMES).expect("the embedded theme file parses");
+        // The theme file is embedded: a missing or broken colour fails the first test, not an app.
+        let hex = |hex: &str| Hsla::from(Rgba::try_from(hex).expect("a code colour is #rrggbb"));
+        let of = |mode: &str| {
+            let colours = file
+                .themes
+                .iter()
+                .find(|theme| theme.mode == mode)
+                .and_then(|theme| theme.code.as_ref())
+                .filter(|colours| colours.brackets.len() == usize::from(BRACKET_COLOURS))
+                .expect("each theme has its colours of code");
+            let mut brackets = [Hsla::default(); BRACKET_COLOURS as usize];
+            for (slot, colour) in brackets.iter_mut().zip(&colours.brackets) {
+                *slot = hex(colour);
+            }
+            CodeColours {
+                brackets,
+                property: hex(&colours.property),
+                info: hex(&colours.info),
+            }
+        };
+        (of("dark"), of("light"))
+    });
+    if dark { dark_colours } else { light_colours }
 }
 
 impl Token {
@@ -86,6 +171,32 @@ impl Token {
                 font_weight: Some(FontWeight::SEMIBOLD),
                 ..Default::default()
             },
+            Token::Property => colour(code_colours(palette.dark).property),
+            Token::Heading => HighlightStyle {
+                font_weight: Some(FontWeight::BOLD),
+                ..Default::default()
+            },
+            // As a link elsewhere: the ink, underlined — never the accent.
+            Token::Link => HighlightStyle {
+                underline: Some(UnderlineStyle {
+                    thickness: px(LINK_LINE),
+                    color: None,
+                    wavy: false,
+                }),
+                ..Default::default()
+            },
+            Token::Emphasis => HighlightStyle {
+                font_style: Some(FontStyle::Italic),
+                ..Default::default()
+            },
+            Token::Code => HighlightStyle {
+                background_color: Some(palette.ink.opacity(CODE_GROUND)),
+                ..Default::default()
+            },
+            Token::Bracket(depth) => {
+                let brackets = code_colours(palette.dark).brackets;
+                colour(brackets[usize::from(depth % BRACKET_COLOURS)])
+            }
         }
     }
 }

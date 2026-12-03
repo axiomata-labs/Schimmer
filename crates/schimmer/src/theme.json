@@ -82,6 +82,11 @@
         "drop_target.background": "#ff7a1a19",
         "overlay": "#00000066"
       },
+      "code": {
+        "brackets": ["#e6b45f", "#c58af9", "#56c7d6"],
+        "property": "#93bfff",
+        "info": "#7fb4e6"
+      },
       "terminal": {
         "ansi": [
           "#2c2c32",
@@ -182,6 +187,11 @@
         "drag_border": "#d0642c",
         "drop_target.background": "#d0642c19",
         "overlay": "#1f1b1733"
+      },
+      "code": {
+        "brackets": ["#9a6a12", "#86449e", "#1f7a80"],
+        "property": "#2f5fa8",
+        "info": "#2f6f9f"
       },
       "terminal": {
         "ansi": [

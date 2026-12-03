@@ -1,9 +1,12 @@
-//! What a developer's tools show: a file's changes, a plan's steps as a graph, a terminal.
+//! What a developer's tools show: a file's changes, a plan's steps as a graph, a terminal, an editor.
 
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
+use schimmer::parts::editor::{
+    CursorShape as EditorCursorShape, EditorCursor, EditorMark, EditorScreen, EditorView, MarkKind,
+};
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
@@ -11,7 +14,7 @@ use schimmer::parts::{
 };
 use schimmer::shell::Palette;
 
-use super::{Ctx, Entry, Group, screens};
+use super::{Ctx, Entry, Group, editing, screens};
 use crate::state;
 
 /// How wide and high a diff sample is, px.
@@ -39,6 +42,9 @@ const CURSOR_HEIGHT: f32 = 64.;
 const CURSOR_GAP: f32 = 12.;
 /// The row the shell's prompt waits on.
 const PROMPT_ROW: u16 = 13;
+/// How wide and high an editor sample is, px.
+const EDITOR_WIDTH: f32 = 760.;
+const EDITOR_HEIGHT: f32 = 400.;
 /// How many unchanged lines stand round a change before the rest is folded.
 const CONTEXT: usize = 2;
 /// How many lines the large diff has, and every how many lines one changed.
@@ -90,6 +96,19 @@ pub fn group() -> Group {
                     state!("Vollbild", terminal_full),
                     state!("Auswahl", terminal_chosen),
                     state!("Cursor", terminal_cursors),
+                ],
+            },
+            Entry {
+                title: "Editor",
+                about: "Die Fläche eines Editors: Reihen mit Syntaxfarben, Zeilennummern, die Zeile des Cursors \
+                    getönt, eine Auswahl über Zeilen, Treffer einer Suche, Klammerpaare und Diagnosen als \
+                    Wellenlinie; eine umbrochene Zeile ohne Nummer, breite Zeichen auf zwei Zellen. Den Text, \
+                    das Umbrechen und was eine Taste tut rechnet der Kern der App; hier blättern Rad und \
+                    Scrollbalken, tippen geht nicht.",
+                states: vec![
+                    state!("Code", editor),
+                    state!("Suche", editor_found),
+                    state!("Cursor", editor_cursors),
                 ],
             },
         ],
@@ -184,6 +203,114 @@ fn terminal_framed(view: TerminalView) -> AnyElement {
         .w(px(TERMINAL_WIDTH))
         .h(px(TERMINAL_HEIGHT))
         .child(view)
+        .into_any_element()
+}
+
+/// The editor's frames come from the app's core; here a stand-in gives the rows in view of a fixed sample
+/// (`editing.rs`) and scrolls them. A selection over two lines, an error waved under.
+fn editor(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let chosen = editing::find(4, "seen", 0).1.start;
+    let (wrong, wrong_cells) = editing::find(13, "\"1\"", 0);
+    let cursors = vec![editing::cursor(5, 7, EditorCursorShape::Bar)];
+    let marks = vec![
+        // To the line's end and one cell past it: the line break is chosen too.
+        editing::mark(4, chosen..35, MarkKind::Selection),
+        editing::mark(5, 0..7, MarkKind::Selection),
+        editing::mark(wrong, wrong_cells, MarkKind::Error),
+    ];
+    editor_sample("editor-code", 5, cursors, marks, window, cx)
+}
+
+/// A search for „und“ standing on its second match, the cursor's word where it occurs again, a bracket pair, and
+/// the other diagnostics.
+fn editor_found(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let mut marks: Vec<EditorMark> = (0..3)
+        .map(|nth| {
+            let (row, cells) = editing::find(12, "und", nth);
+            let kind = if nth == 1 {
+                MarkKind::MatchCurrent
+            } else {
+                MarkKind::Match
+            };
+            editing::mark(row, cells, kind)
+        })
+        .collect();
+    for (line, nth) in [(4, 0), (6, 0), (8, 0)] {
+        let (row, cells) = editing::find(line, "seen", nth);
+        marks.push(editing::mark(row, cells, MarkKind::WordHighlight));
+    }
+    let (open, open_cells) = editing::find(3, "{", 0);
+    marks.push(editing::mark(open, open_cells, MarkKind::BracketPair));
+    marks.push(editing::mark(9, 0..1, MarkKind::BracketPair));
+    for (line, needle, kind) in [
+        (4, "mut", MarkKind::Info),
+        (14, "unwrap_or_default", MarkKind::Warning),
+        (14, "found", MarkKind::Hint),
+    ] {
+        let (row, cells) = editing::find(line, needle, 0);
+        marks.push(editing::mark(row, cells, kind));
+    }
+    let cursors = vec![editing::cursor(8, 4, EditorCursorShape::Block)];
+    editor_sample("editor-found", 8, cursors, marks, window, cx)
+}
+
+/// Several cursors at once, as a core gives them: one on each of three lines.
+fn editor_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let cursors: Vec<EditorCursor> = (4..7)
+        .map(|row| editing::cursor(row, 4, EditorCursorShape::Bar))
+        .collect();
+    editor_sample("editor-cursors", 5, cursors, Vec::new(), window, cx)
+}
+
+/// An editor on the sample from the row the wheel and the scrollbar moved it to.
+fn editor_sample(
+    id: &'static str,
+    current: usize,
+    cursors: Vec<EditorCursor>,
+    marks: Vec<EditorMark>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let screen = window.use_keyed_state(id, cx, |_, cx| EditorScreen::new(cx));
+    // Where the view stands, in rows and a fraction, and how many rows are shown.
+    let view = window.use_keyed_state(SharedString::from(format!("{id}-view")), cx, |_, _| {
+        (0f32, 0usize, px(1.))
+    });
+    let (top, shown, row_height) = *view.read(cx);
+    let first_row = top.floor() as usize;
+    let mut frame = editing::frame(first_row, shown, current, cursors, marks);
+    frame.offset = row_height * top.fract();
+    screen.update(cx, |screen, cx| {
+        if screen.frame() != &frame {
+            screen.show(frame, cx);
+        }
+    });
+    let last = editing::rows(current).len().saturating_sub(1) as f32;
+    let (scrolled, dragged, sized) = (view.clone(), view.clone(), view);
+    div()
+        .w(px(EDITOR_WIDTH))
+        .h(px(EDITOR_HEIGHT))
+        .child(
+            EditorView::new(id, "main.rs", &screen)
+                .on_scroll(move |delta, _, _, cx| {
+                    scrolled.update(cx, |(top, _, height), cx| {
+                        *top = (*top - f32::from(delta.y) / f32::from(*height)).clamp(0., last);
+                        cx.notify();
+                    });
+                })
+                .on_scroll_to(move |row, _, cx| {
+                    dragged.update(cx, |(top, _, _), cx| {
+                        *top = row.clamp(0., last);
+                        cx.notify();
+                    });
+                })
+                .on_resize(move |metrics, _, cx| {
+                    sized.update(cx, |(_, shown, height), cx| {
+                        (*shown, *height) = (metrics.shown, metrics.row_height);
+                        cx.notify();
+                    });
+                }),
+        )
         .into_any_element()
 }
 

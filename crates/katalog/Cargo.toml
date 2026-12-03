@@ -17,4 +17,4 @@ shots = ["schimmer/shots"]
 
 [dependencies]
 gpui-kit.workspace = true
-schimmer = { path = "../schimmer", features = ["terminal"] }
+schimmer = { path = "../schimmer", features = ["terminal", "editor"] }

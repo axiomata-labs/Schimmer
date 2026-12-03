@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod content;
 pub mod controls;
+mod editing;
 pub mod forms;
 pub mod layers;
 mod screens;

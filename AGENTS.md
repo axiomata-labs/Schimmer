@@ -31,9 +31,11 @@ shows every part in its states with its code — each sample's body is the code 
   scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor
   will share), a graph of what comes after what (`GraphView`, laid out in columns on a `Plane`), a terminal's screen
   (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no
-  process in Schimmer) — and `parts::page`),
+  process in Schimmer), an editor's surface (`parts::editor`, feature `editor`: the rows an app's core laid out,
+  drawn, and its keys, text, mouse and size told — the core, not Schimmer, changes the text) — and `parts::page`),
   `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
-  ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
+  ships `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for
+  another), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
   shell's context so a focused field's own history comes first; an app calls `undo::init` once), `window` (an app's
   windows in the floating look — `window::open`, and `open_once` for its settings, which comes to the front when asked
   again), `files` (the system's dialogs to open files, choose a folder and save as; the answer comes back later, on the

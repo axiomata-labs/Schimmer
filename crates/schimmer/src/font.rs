@@ -4,6 +4,10 @@
 //! table). An app that ships Schimmer ships `OFL.txt` with it — in its bundle's resources — since the code's licence
 //! (MIT or Apache-2.0) does not cover the font.
 //!
+//! Code — the editor, a diff, the code view, a terminal — is set in JetBrains Mono, shipped the same way in three
+//! files (regular, bold, italic) under the same licence (`fonts/jetbrains-mono/OFL.txt`, which an app ships too). An
+//! app with a monospaced face of its own, shipped or installed, says so with [`choose_mono`].
+//!
 //! The shell dresses an app in Inter ([`crate::shell::dress`]). An app with a typeface of its own says so once at the
 //! start with [`choose`], after `gpui_kit::init` and before or after dressing: its choice is kept, dressing does not
 //! undo it.
@@ -24,6 +28,23 @@ const INTER_FILES: [&[u8]; 4] = [
     include_bytes!("../fonts/inter/Inter-Bold.ttf"),
 ];
 
+/// The family the library's monospaced typeface is known by.
+pub const JETBRAINS_MONO: &str = "JetBrains Mono";
+
+/// JetBrains Mono's styles: regular, bold, italic — what code uses.
+const MONO_FILES: [&[u8]; 3] = [
+    include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-Bold.ttf"),
+    include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-Italic.ttf"),
+];
+
+/// The monospaced typeface code is set in: the library's, or one the app chose.
+struct ChosenMono {
+    family: SharedString,
+}
+
+impl Global for ChosenMono {}
+
 /// The typeface an app runs in: the library's, or one the app chose.
 struct Chosen {
     family: SharedString,
@@ -35,6 +56,7 @@ impl Global for Chosen {}
 
 /// Puts the app in the library's typeface, unless the app chose its own. Loads Inter once.
 pub fn install(cx: &mut App) {
+    install_mono(cx);
     if cx.has_global::<Chosen>() {
         let family = cx.global::<Chosen>().family.clone();
         Theme::update(cx, |theme| theme.font_family = family);
@@ -54,6 +76,46 @@ pub fn install(cx: &mut App) {
         by_app: false,
     });
     Theme::update(cx, |theme| theme.font_family = INTER.into());
+}
+
+/// Sets code in the library's monospaced typeface, unless the app chose its own. Loads JetBrains Mono once.
+fn install_mono(cx: &mut App) {
+    if let Some(chosen) = cx.try_global::<ChosenMono>() {
+        let family = chosen.family.clone();
+        Theme::update(cx, |theme| theme.mono_font_family = family);
+        return;
+    }
+    let fonts = MONO_FILES.iter().map(|file| Cow::Borrowed(*file)).collect();
+    // As with Inter: a failure is a broken build, and code goes on in the system's monospaced face.
+    if cx.text_system().add_fonts(fonts).is_err() {
+        return;
+    }
+    cx.set_global(ChosenMono {
+        family: JETBRAINS_MONO.into(),
+    });
+    Theme::update(cx, |theme| theme.mono_font_family = JETBRAINS_MONO.into());
+}
+
+/// Sets code in `family` instead of JetBrains Mono: its `files` are loaded first; none where the family is one the
+/// system has. Kept from then on, whenever the app is dressed again.
+///
+/// # Errors
+///
+/// When a file is no font the system can load.
+pub fn choose_mono(
+    family: impl Into<SharedString>,
+    files: Vec<Cow<'static, [u8]>>,
+    cx: &mut App,
+) -> gpui_kit::Result<()> {
+    if !files.is_empty() {
+        cx.text_system().add_fonts(files)?;
+    }
+    let family = family.into();
+    cx.set_global(ChosenMono {
+        family: family.clone(),
+    });
+    Theme::update(cx, |theme| theme.mono_font_family = family);
+    Ok(())
 }
 
 /// Runs the app in `family` instead of Inter: its `files` (a file per weight, TrueType or OpenType) are loaded first;
@@ -83,7 +145,7 @@ pub fn chosen(cx: &App) -> Option<(SharedString, bool)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{INTER, INTER_FILES};
+    use super::{INTER, INTER_FILES, JETBRAINS_MONO, MONO_FILES};
 
     #[test]
     fn every_weight_is_a_truetype_file_of_inter() {
@@ -95,6 +157,18 @@ mod tests {
                 .windows(wide.len())
                 .any(|window| window == wide.as_slice());
             assert!(named, "named Inter");
+        }
+    }
+
+    #[test]
+    fn every_style_is_a_truetype_file_of_jetbrains_mono() {
+        for file in MONO_FILES {
+            assert_eq!(&file[..4], &[0, 1, 0, 0], "a TrueType file");
+            let wide: Vec<u8> = JETBRAINS_MONO.bytes().flat_map(|byte| [0, byte]).collect();
+            let named = file
+                .windows(wide.len())
+                .any(|window| window == wide.as_slice());
+            assert!(named, "named JetBrains Mono");
         }
     }
 }

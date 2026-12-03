@@ -13,6 +13,8 @@ publish = false
 shots = ["gpui-kit/test-support"]
 # A terminal's screen, drawn and listened to (`parts::terminal`): only an app with a terminal pays for it.
 terminal = []
+# An editor's surface (`parts::editor`): only an app that edits code pays for it.
+editor = ["dep:unicode-segmentation"]
 
 [dependencies]
 chrono.workspace = true
@@ -21,6 +23,7 @@ markdown.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sys-locale.workspace = true
+unicode-segmentation = { workspace = true, optional = true }
 
 [dev-dependencies]
 # The parts' tests open GPUI's test windows.
