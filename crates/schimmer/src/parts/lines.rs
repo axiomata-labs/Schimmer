@@ -1,0 +1,277 @@
+//! Lines of code, as a diff, an editor and the code view draw them: the kinds of their words ([`Token`]) and where
+//! each stands ([`Span`]), told apart by the palette in one place; tabs shown as spaces; and ranges an app gives — of
+//! words, of marks — made safe before they are drawn, so a range past a line's end or inside a character is cut to
+//! what the line holds, never a panic.
+
+use std::ops::Range;
+
+use gpui_kit::{FontStyle, FontWeight, HighlightStyle, Hsla, SharedString, combine_highlights};
+
+use crate::shell::Palette;
+
+/// How many spaces a tab is shown as.
+pub(crate) const TAB: usize = 4;
+/// How strongly a type and punctuation show, of the ink: a little and much quieter, so keywords and names keep the
+/// eye.
+const TYPE_INK: f32 = 0.86;
+const PUNCTUATION_INK: f32 = 0.62;
+
+/// The kind of a word of code. An app maps its grammar's names (tree-sitter's captures, say) onto these; the colour
+/// comes from the theme.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Token {
+    /// What has no kind of its own.
+    #[default]
+    Plain,
+    /// A word of the language: `fn`, `if`, `return`.
+    Keyword,
+    /// A string, a character.
+    String,
+    /// A comment.
+    Comment,
+    /// A number.
+    Number,
+    /// The name of a type.
+    Type,
+    /// The name of a function.
+    Function,
+    /// The name of a variable, a field, a parameter.
+    Variable,
+    /// A constant: `true`, `None`, `MAX`.
+    Constant,
+    /// An operator: `+`, `=>`, `&&`.
+    Operator,
+    /// Brackets, commas and the like.
+    Punctuation,
+    /// An attribute, an annotation: `#[derive]`, `@Override`.
+    Attribute,
+    /// A tag of markup: `<div>`.
+    Tag,
+}
+
+impl Token {
+    /// How a word of this kind looks on `palette`: one table for every part that shows code.
+    pub(crate) fn look(self, palette: &Palette) -> HighlightStyle {
+        let colour = |color: Hsla| HighlightStyle {
+            color: Some(color),
+            ..Default::default()
+        };
+        match self {
+            Token::Plain | Token::Variable => HighlightStyle::default(),
+            Token::Keyword => HighlightStyle {
+                font_weight: Some(FontWeight::SEMIBOLD),
+                ..Default::default()
+            },
+            Token::String => colour(palette.success),
+            Token::Number | Token::Constant => colour(palette.warning),
+            Token::Comment => HighlightStyle {
+                color: Some(palette.quiet),
+                font_style: Some(FontStyle::Italic),
+                ..Default::default()
+            },
+            Token::Type => HighlightStyle {
+                color: Some(palette.ink.opacity(TYPE_INK)),
+                font_weight: Some(FontWeight::MEDIUM),
+                ..Default::default()
+            },
+            Token::Function => HighlightStyle {
+                font_weight: Some(FontWeight::MEDIUM),
+                ..Default::default()
+            },
+            Token::Operator | Token::Punctuation => colour(palette.ink.opacity(PUNCTUATION_INK)),
+            // Neither wears the colour of danger: in a diff it says removed.
+            Token::Attribute => colour(palette.quiet),
+            Token::Tag => HighlightStyle {
+                font_weight: Some(FontWeight::SEMIBOLD),
+                ..Default::default()
+            },
+        }
+    }
+}
+
+/// Where a word of a kind stands in its line: a range of bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// The bytes of the line it takes.
+    pub range: Range<usize>,
+    /// Its kind.
+    pub token: Token,
+}
+
+impl Span {
+    /// The bytes `range` of a line, of the kind `token`.
+    pub fn new(range: Range<usize>, token: Token) -> Self {
+        Self { range, token }
+    }
+}
+
+/// A line as it is drawn: its tabs as spaces, and where each tab stood in the line given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    pub text: SharedString,
+    /// The byte offsets of the tabs in the line as given, in order.
+    tabs: Vec<usize>,
+}
+
+impl Shown {
+    /// `line` to be drawn. An empty line is drawn as one space, so it keeps its height; a line break in it — the end
+    /// of a line as a diff library leaves it — as a space, byte for byte, so the row stays one line high.
+    pub fn new(line: &SharedString) -> Self {
+        let tabs: Vec<usize> = line.match_indices('\t').map(|(at, _)| at).collect();
+        let breaks = line.contains(['\n', '\r']);
+        let text = if line.is_empty() {
+            SharedString::new_static(" ")
+        } else if tabs.is_empty() && !breaks {
+            line.clone()
+        } else {
+            SharedString::from(
+                line.replace(['\n', '\r'], " ")
+                    .replace('\t', &" ".repeat(TAB)),
+            )
+        };
+        Self { text, tabs }
+    }
+
+    /// Where byte `at` of the line as given stands in the line drawn.
+    pub fn to_shown(&self, at: usize) -> usize {
+        at + self.tabs.iter().take_while(|tab| **tab < at).count() * (TAB - 1)
+    }
+
+    /// Which byte of the line as given byte `at` of the line drawn belongs to: a place inside a tab's spaces is the
+    /// tab's start, or its end from its middle on.
+    pub fn to_given(&self, at: usize) -> usize {
+        let mut shift = 0;
+        for &tab in &self.tabs {
+            let start = tab + shift;
+            if at < start {
+                break;
+            }
+            if at < start + TAB {
+                return if at - start >= TAB / 2 { tab + 1 } else { tab };
+            }
+            shift += TAB - 1;
+        }
+        at - shift
+    }
+}
+
+/// `range` cut to what `text` holds: within its length, its ends on the starts of characters; `None` where nothing
+/// is left of it.
+pub(crate) fn kept(range: &Range<usize>, text: &str) -> Option<Range<usize>> {
+    let floor = |at: usize| {
+        let mut at = at.min(text.len());
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
+        at
+    };
+    let (start, end) = (floor(range.start), floor(range.end));
+    (start < end).then_some(start..end)
+}
+
+/// `ranges` of the line as given, safe and in order, laid on the line drawn: each cut to the line, none reaching
+/// into the one before.
+pub(crate) fn laid<T: Clone>(
+    ranges: impl IntoIterator<Item = (Range<usize>, T)>,
+    given: &str,
+    shown: &Shown,
+) -> Vec<(Range<usize>, T)> {
+    let mut kept_ranges: Vec<(Range<usize>, T)> = ranges
+        .into_iter()
+        .filter_map(|(range, what)| kept(&range, given).map(|range| (range, what)))
+        .collect();
+    kept_ranges.sort_by_key(|(range, _)| range.start);
+    let mut reached = 0;
+    let mut out = Vec::with_capacity(kept_ranges.len());
+    for (range, what) in kept_ranges {
+        let start = range.start.max(reached);
+        if start >= range.end {
+            continue;
+        }
+        reached = range.end;
+        out.push((shown.to_shown(start)..shown.to_shown(range.end), what));
+    }
+    out
+}
+
+/// The highlights of a line drawn: its words' kinds, over them `marks` (a background each — changed words, found
+/// words), and over those the `chosen` text, each in bytes of the line as given. Three layers, so a choice reaching
+/// into a mark is drawn whole.
+pub(crate) fn highlights(
+    given: &str,
+    shown: &Shown,
+    spans: &[Span],
+    marks: impl IntoIterator<Item = (Range<usize>, Hsla)>,
+    chosen: Option<(Range<usize>, Hsla)>,
+    palette: &Palette,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    let ground = |(range, colour): (Range<usize>, Hsla)| {
+        (
+            range,
+            HighlightStyle {
+                background_color: Some(colour),
+                ..Default::default()
+            },
+        )
+    };
+    let words = laid(
+        spans
+            .iter()
+            .filter(|span| span.token != Token::Plain)
+            .map(|span| (span.range.clone(), span.token.look(palette))),
+        given,
+        shown,
+    );
+    let marks = laid(marks.into_iter().map(ground), given, shown);
+    let chosen = laid(chosen.map(ground), given, shown);
+    combine_highlights(combine_highlights(words, marks).collect::<Vec<_>>(), chosen).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ops::Range;
+
+    use super::{Shown, TAB, kept, laid};
+
+    #[test]
+    fn a_range_is_cut_to_the_line_and_to_its_characters() {
+        assert_eq!(kept(&(2..10), "abcd"), Some(2..4));
+        assert_eq!(kept(&(5..9), "abcd"), None);
+        let backwards = Range { start: 3, end: 1 };
+        assert_eq!(kept(&backwards, "abcd"), None);
+        // "ä" takes the bytes 1 and 2: a range from inside it starts at the character, one ending inside it ends
+        // before it.
+        assert_eq!(kept(&(2..4), "aäb"), Some(1..4));
+        assert_eq!(kept(&(0..2), "aäb"), Some(0..1));
+    }
+
+    #[test]
+    fn tabs_are_shown_as_spaces_and_found_again() {
+        let shown = Shown::new(&"\tx\ty".into());
+        assert_eq!(shown.text.as_ref(), format!("{0}x{0}y", " ".repeat(TAB)));
+        assert_eq!(shown.to_shown(1), TAB);
+        assert_eq!(shown.to_shown(3), 2 * TAB + 1);
+        assert_eq!(shown.to_given(TAB), 1);
+        assert_eq!(shown.to_given(1), 0, "the first half of a tab is its start");
+        assert_eq!(shown.to_given(TAB - 1), 1, "its second half its end");
+        assert_eq!(shown.to_given(2 * TAB + 1), 3);
+        assert_eq!(
+            Shown::new(&"".into()).text.as_ref(),
+            " ",
+            "an empty line keeps its height"
+        );
+        assert_eq!(
+            Shown::new(&"a\r\n".into()).text.as_ref(),
+            "a  ",
+            "a line break stays on the line"
+        );
+    }
+
+    #[test]
+    fn ranges_laid_on_a_line_never_overlap() {
+        let shown = Shown::new(&"abcdef".into());
+        let laid = laid([(3..5, 'b'), (0..4, 'a'), (9..12, 'c')], "abcdef", &shown);
+        assert_eq!(laid, vec![(0..4, 'a'), (4..5, 'b')]);
+    }
+}

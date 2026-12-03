@@ -21,6 +21,9 @@ use crate::shell::{Palette, ink_on, light_ground};
 /// The room beside a key's word, px.
 const PAD: f32 = 14.;
 const PRIMARY_PAD: f32 = 18.;
+/// A small key's height and the room beside its word, px: one that sits in a row of text, a diff's head of a change.
+const SMALL_HEIGHT: f32 = 24.;
+const SMALL_PAD: f32 = 10.;
 /// How much deeper the well under a quiet key is while pressed than while pointed at.
 const PRESS_DEEPEN: f32 = 2.;
 /// The room between a key's icon and its word, px.
@@ -66,6 +69,8 @@ pub struct Key {
     /// Whether what it opens is open, for a key that opens something.
     expanded: Option<bool>,
     half: Option<Half>,
+    /// Whether it is small, to sit in a row of text.
+    small: bool,
     /// What a screen reader hears in place of its word ("Seite 5" for a key that says "5").
     spoken: Option<SharedString>,
 }
@@ -89,6 +94,7 @@ impl Key {
             expanded: None,
             half: None,
             spoken: None,
+            small: false,
         }
     }
 
@@ -128,6 +134,12 @@ impl Key {
             tooltip_keys: None,
             ..Self::new(id, SharedString::default())
         }
+    }
+
+    /// Small: lower, its word smaller — for a key that sits in a row of text, as a diff's keys of a change do.
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
     }
 
     /// A sign before its word.
@@ -248,15 +260,10 @@ impl RenderOnce for Key {
         } else {
             (veiled(ground, HOVER_VEIL), veiled(ground, PRESS_VEIL))
         };
-        let height = if self.kind == Kind::Primary {
-            PRIMARY_HEIGHT
-        } else {
-            CONTROL_HEIGHT
-        };
-        let pad = if self.kind == Kind::Primary {
-            PRIMARY_PAD
-        } else {
-            PAD
+        let (height, pad) = match self.kind {
+            Kind::Primary => (PRIMARY_HEIGHT, PRIMARY_PAD),
+            _ if self.small => (SMALL_HEIGHT, SMALL_PAD),
+            _ => (CONTROL_HEIGHT, PAD),
         };
         BaseButton::new(self.id)
             .track_focus(&focus)
@@ -309,7 +316,13 @@ impl RenderOnce for Key {
             .bg(ground)
             .border_1()
             .border_color(edge)
-            .text_sm()
+            .map(|key| {
+                if self.small {
+                    key.text_xs()
+                } else {
+                    key.text_sm()
+                }
+            })
             .font_weight(if self.kind == Kind::Primary {
                 FontWeight::SEMIBOLD
             } else {

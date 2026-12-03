@@ -1,0 +1,539 @@
+//! What a developer's tools show: a file's changes.
+
+use std::sync::Arc;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::*;
+use schimmer::parts::{
+    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, HunkAction, Span, Token,
+    Unfold,
+};
+use schimmer::shell::Palette;
+
+use super::{Ctx, Entry, Group};
+use crate::state;
+
+/// How wide and high a diff sample is, px.
+const DIFF_WIDTH: f32 = 760.;
+const DIFF_HEIGHT: f32 = 300.;
+/// The room under the hunk sample before what its keys did, and round and inside the comment laid under a line, px.
+const SAID_GAP: f32 = 8.;
+const COMMENT_ROOM: f32 = 8.;
+const COMMENT_PAD: f32 = 10.;
+const COMMENT_CORNER: f32 = 12.;
+/// How many unchanged lines stand round a change before the rest is folded.
+const CONTEXT: usize = 2;
+/// How many lines the large diff has, and every how many lines one changed.
+const LARGE_LINES: u32 = 10_000;
+const LARGE_EVERY: u32 = 40;
+
+pub fn group() -> Group {
+    Group {
+        title: "Entwickeln",
+        icon: IconName::SquareTerminal,
+        lead: "Was die Werkzeuge eines Entwicklers zeigen.",
+        source: include_str!("tools.rs"),
+        entries: vec![Entry {
+            title: "Diff",
+            about: "Die Änderungen einer Datei, untereinander oder nebeneinander; geänderte Wörter markiert, \
+                    Lücken gefaltet. ↑ ↓ wandern, ⌥↑ ⌥↓ von Änderung zu Änderung, Enter öffnet die Zeile, \
+                    ⇧⌘D wechselt die Ansicht, ziehen wählt Text, ⌘C kopiert.",
+            states: vec![
+                state!("Untereinander", diff),
+                state!("Nebeneinander", diff_split),
+                state!("Gefaltet", diff_folded),
+                state!("Mit Knöpfen", diff_hunks),
+                state!("Groß", diff_large),
+                state!("Mit Einschub", diff_insert),
+            ],
+        }],
+    }
+}
+
+fn diff(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (row, layout) = (
+        ctx.set(|store, row| store.diff_row = Some(row)),
+        ctx.set(|store, layout| store.diff_layout = layout),
+    );
+    framed(
+        DiffView::new(
+            "diff",
+            "Änderungen in take.rs",
+            ctx.store.diffs.small.clone(),
+        )
+        .layout(ctx.store.diff_layout)
+        .current(ctx.store.diff_row)
+        .words(german())
+        .on_current(move |at, _, cx| row(at, cx))
+        .on_layout(move |to, _, cx| layout(to, cx)),
+    )
+}
+
+fn diff_split(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let row = ctx.set(|store, row| store.diff_row = Some(row));
+    framed(
+        DiffView::new(
+            "diff-split",
+            "Änderungen in take.rs",
+            ctx.store.diffs.small.clone(),
+        )
+        .layout(DiffLayout::Split)
+        .current(ctx.store.diff_row)
+        .words(german())
+        .on_current(move |at, _, cx| row(at, cx)),
+    )
+}
+
+fn diff_folded(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let open = ctx.set(|store, _: Unfold| store.diff_unfolded = true);
+    let rows = if ctx.store.diff_unfolded {
+        ctx.store.diffs.unfolded.clone()
+    } else {
+        ctx.store.diffs.folded.clone()
+    };
+    framed(
+        DiffView::new("diff-folded", "Änderungen in mixer.rs", rows)
+            .words(german())
+            .on_unfold(move |_gap, way, _, cx| open(way, cx)),
+    )
+}
+
+fn diff_hunks(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let said = ctx.set(|store, said: SharedString| store.diff_said = said);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(SAID_GAP))
+        .child(framed(
+            DiffView::new(
+                "diff-hunks",
+                "Änderungen in mixer.rs",
+                ctx.store.diffs.folded.clone(),
+            )
+            .hunk_actions([HunkAction::Stage, HunkAction::Discard])
+            .words(german())
+            .on_hunk(move |hunk, action, _, cx| {
+                let done = match action {
+                    HunkAction::Discard => "Verworfen",
+                    HunkAction::Stage => "Gestaged",
+                    HunkAction::Unstage => "Zurückgenommen",
+                };
+                said(format!("{done}: Änderung {}", hunk + 1).into(), cx)
+            }),
+        ))
+        .child(ctx.store.diff_said.clone())
+        .into_any_element()
+}
+
+fn diff_large(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let rows = cx.default_global::<LargeDiff>().0.clone();
+    framed(DiffView::new("diff-large", "Änderungen in tabelle.rs", rows).words(german()))
+}
+
+fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    framed(
+        DiffView::new(
+            "diff-insert",
+            "Änderungen in take.rs",
+            ctx.store.diffs.small.clone(),
+        )
+        .words(german())
+        .insert(5, |_, cx| {
+            let palette = Palette::of(cx);
+            div()
+                .m(px(COMMENT_ROOM))
+                .p(px(COMMENT_PAD))
+                .rounded(px(COMMENT_CORNER))
+                .bg(palette.card)
+                .border_1()
+                .border_color(schimmer::parts::line(&palette))
+                .font_family(".SystemUIFont")
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("Ada"))
+                .child("Hier lieber die Dauer selbst vergleichen, nicht die Sekunden.")
+                .into_any_element()
+        }),
+    )
+}
+
+/// A diff in a frame of its size.
+fn framed(view: DiffView) -> AnyElement {
+    div()
+        .w(px(DIFF_WIDTH))
+        .h(px(DIFF_HEIGHT))
+        .child(view)
+        .into_any_element()
+}
+
+/// What the diffs say, in German.
+fn german() -> DiffWords {
+    DiffWords {
+        added: "hinzugefügt".into(),
+        removed: "entfernt".into(),
+        unchanged: "unverändert".into(),
+        line: "Zeile".into(),
+        hidden: std::rc::Rc::new(|count| {
+            if count == 1 {
+                "1 Zeile verborgen".into()
+            } else {
+                format!("{count} Zeilen verborgen").into()
+            }
+        }),
+        unfold_up: "Zeilen darüber zeigen".into(),
+        unfold_down: "Zeilen darunter zeigen".into(),
+        unfold_all: "Alle Zeilen zeigen".into(),
+        discard: "Verwerfen".into(),
+        stage: "Stagen".into(),
+        unstage: "Unstagen".into(),
+    }
+}
+
+/// The diffs the samples show, worked out once.
+pub struct Diffs {
+    pub small: Arc<[DiffRow]>,
+    pub folded: Arc<[DiffRow]>,
+    pub unfolded: Arc<[DiffRow]>,
+}
+
+impl Diffs {
+    pub fn new() -> Self {
+        Self {
+            small: rows_of(TAKE_OLD, TAKE_NEW, false).into(),
+            folded: rows_of(MIXER_OLD, MIXER_NEW, true).into(),
+            unfolded: rows_of(MIXER_OLD, MIXER_NEW, false).into(),
+        }
+    }
+}
+
+/// The large diff, made when it is first shown.
+struct LargeDiff(Arc<[DiffRow]>);
+
+impl Default for LargeDiff {
+    fn default() -> Self {
+        let mut rows = Vec::new();
+        let (mut old, mut new) = (1, 1);
+        for at in 1..=LARGE_LINES {
+            let text = format!("    let cell_{at} = sheet.value({at}).unwrap_or_default();");
+            if at % LARGE_EVERY == 0 {
+                let changed =
+                    format!("    let cell_{at} = sheet.value({at}).unwrap_or(Cell::EMPTY);");
+                let hunk = (at / LARGE_EVERY - 1) as usize;
+                let words = changed_words(&text, &changed);
+                rows.push(DiffRow::Line(
+                    DiffLine::new(Change::Removed, Some(old), None, text.clone())
+                        .spans(spans_of(&text))
+                        .words(vec![words.0])
+                        .hunk(hunk)
+                        .head(format!("@@ −{old} +{new} @@")),
+                ));
+                rows.push(DiffRow::Line(
+                    DiffLine::new(Change::Added, None, Some(new), changed.clone())
+                        .spans(spans_of(&changed))
+                        .words(vec![words.1])
+                        .hunk(hunk),
+                ));
+            } else {
+                rows.push(DiffRow::Line(
+                    DiffLine::new(Change::Same, Some(old), Some(new), text.clone())
+                        .spans(spans_of(&text)),
+                ));
+            }
+            old += 1;
+            new += 1;
+        }
+        Self(rows.into())
+    }
+}
+
+impl Global for LargeDiff {}
+
+const TAKE_OLD: &str = "use std::time::Duration;
+
+/// How long a take may run.
+const LONGEST: u64 = 600;
+
+pub fn trim(take: &Take) -> Take {
+    let end = take.len().min(LONGEST);
+    take.cut(0, end)
+}
+
+pub fn louder(take: &mut Take, by: f32) {
+    for sample in take.samples_mut() {
+        *sample *= by;
+    }
+}";
+
+const TAKE_NEW: &str = "use std::time::Duration;
+
+/// How long a take may run, in seconds.
+const LONGEST: Duration = Duration::from_secs(600);
+
+pub fn trim(take: &Take) -> Take {
+    let end = take.length().min(LONGEST);
+    take.cut(Duration::ZERO, end)
+}
+
+pub fn louder(take: &mut Take, by: f32) {
+    for sample in take.samples_mut() {
+        *sample = (*sample * by).clamp(-1.0, 1.0);
+    }
+}";
+
+const MIXER_OLD: &str = "use crate::take::Take;
+
+/// A mixer of takes: each with its own level.
+pub struct Mixer {
+    takes: Vec<Take>,
+    levels: Vec<f32>,
+}
+
+impl Mixer {
+    pub fn new() -> Self {
+        Self { takes: Vec::new(), levels: Vec::new() }
+    }
+
+    pub fn add(&mut self, take: Take) {
+        self.takes.push(take);
+        self.levels.push(1.0);
+    }
+
+    pub fn level(&self, at: usize) -> f32 {
+        self.levels[at]
+    }
+
+    pub fn set_level(&mut self, at: usize, level: f32) {
+        self.levels[at] = level;
+    }
+
+    pub fn len(&self) -> usize {
+        self.takes.len()
+    }
+
+    pub fn mix(&self) -> Vec<f32> {
+        let mut out = Vec::new();
+        for (take, level) in self.takes.iter().zip(&self.levels) {
+            take.add_into(&mut out, *level);
+        }
+        out
+    }
+}";
+
+const MIXER_NEW: &str = "use crate::take::Take;
+
+/// A mixer of takes: each with its own level, from silent to full.
+pub struct Mixer {
+    takes: Vec<Take>,
+    levels: Vec<f32>,
+}
+
+impl Mixer {
+    pub fn new() -> Self {
+        Self { takes: Vec::new(), levels: Vec::new() }
+    }
+
+    pub fn add(&mut self, take: Take) {
+        self.takes.push(take);
+        self.levels.push(1.0);
+    }
+
+    pub fn level(&self, at: usize) -> f32 {
+        self.levels[at]
+    }
+
+    pub fn set_level(&mut self, at: usize, level: f32) {
+        self.levels[at] = level.clamp(0.0, 1.0);
+    }
+
+    pub fn len(&self) -> usize {
+        self.takes.len()
+    }
+
+    pub fn mix(&self) -> Vec<f32> {
+        let longest = self.takes.iter().map(Take::len).max().unwrap_or(0);
+        let mut out = vec![0.0; longest];
+        for (take, level) in self.takes.iter().zip(&self.levels) {
+            take.add_into(&mut out, *level);
+        }
+        out
+    }
+}";
+
+/// The words of the language the samples are in.
+const KEYWORDS: &[&str] = &[
+    "use", "const", "pub", "fn", "let", "mut", "for", "in", "impl", "struct", "self", "Self",
+    "return", "if", "else",
+];
+
+/// The kinds of the words of a line of Rust, roughly: enough for a sample.
+fn spans_of(line: &str) -> Vec<Span> {
+    let bytes = line.as_bytes();
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let rest = &line[at..];
+        let byte = bytes[at];
+        let (length, token) = if rest.starts_with("//") {
+            (rest.len(), Token::Comment)
+        } else if byte == b'"' {
+            (
+                rest[1..].find('"').map_or(rest.len(), |end| end + 2),
+                Token::String,
+            )
+        } else if byte.is_ascii_digit() {
+            (
+                rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
+                    .unwrap_or(rest.len()),
+                Token::Number,
+            )
+        } else if byte.is_ascii_alphabetic() || byte == b'_' {
+            let length = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            let word = &rest[..length];
+            let token = if KEYWORDS.contains(&word) {
+                Token::Keyword
+            } else if word.chars().all(|c| c.is_ascii_uppercase() || c == '_') && word.len() > 1 {
+                Token::Constant
+            } else if word.starts_with(|c: char| c.is_ascii_uppercase()) {
+                Token::Type
+            } else if rest[length..].starts_with('(') {
+                Token::Function
+            } else {
+                Token::Plain
+            };
+            (length, token)
+        } else if "=+-*/<>!&|".contains(byte as char) {
+            (1, Token::Operator)
+        } else if "(){}[];:,.".contains(byte as char) {
+            (1, Token::Punctuation)
+        } else {
+            (rest.chars().next().map_or(1, char::len_utf8), Token::Plain)
+        };
+        if token != Token::Plain {
+            spans.push(Span::new(at..at + length, token));
+        }
+        at += length;
+    }
+    spans
+}
+
+/// The words that differ between two lines: what lies between their common start and their common end.
+fn changed_words(old: &str, new: &str) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+    let start = old
+        .char_indices()
+        .zip(new.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or(old.len().min(new.len()), |((at, _), _)| at);
+    let tail = old[start..]
+        .chars()
+        .rev()
+        .zip(new[start..].chars().rev())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .sum::<usize>();
+    (start..old.len() - tail, start..new.len() - tail)
+}
+
+/// The rows of the diff between `old` and `new`, by their longest common lines; unchanged lines further than
+/// `CONTEXT` from a change are folded where `folded`.
+fn rows_of(old: &str, new: &str, folded: bool) -> Vec<DiffRow> {
+    let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    // The longest common lines, from the end.
+    let mut common = vec![vec![0usize; new.len() + 1]; old.len() + 1];
+    for a in (0..old.len()).rev() {
+        for b in (0..new.len()).rev() {
+            common[a][b] = if old[a] == new[b] {
+                common[a + 1][b + 1] + 1
+            } else {
+                common[a + 1][b].max(common[a][b + 1])
+            };
+        }
+    }
+    let mut steps = Vec::new();
+    let (mut a, mut b) = (0, 0);
+    while a < old.len() || b < new.len() {
+        if a < old.len() && b < new.len() && old[a] == new[b] {
+            steps.push((Change::Same, Some(a), Some(b)));
+            (a, b) = (a + 1, b + 1);
+        } else if a < old.len() && (b == new.len() || common[a + 1][b] >= common[a][b + 1]) {
+            // What goes comes before what comes in its place.
+            steps.push((Change::Removed, Some(a), None));
+            a += 1;
+        } else {
+            steps.push((Change::Added, None, Some(b)));
+            b += 1;
+        }
+    }
+    let near = |at: usize| {
+        steps[at.saturating_sub(CONTEXT)..(at + CONTEXT + 1).min(steps.len())]
+            .iter()
+            .any(|(change, ..)| *change != Change::Same)
+    };
+    let mut rows = Vec::new();
+    let (mut hunk, mut gap, mut hidden, mut in_hunk) = (0, 0, 0u32, false);
+    for (at, &(change, a, b)) in steps.iter().enumerate() {
+        let text = a.map_or_else(|| new[b.unwrap_or_default()], |a| old[a]);
+        if !near(at) {
+            if in_hunk {
+                hunk += 1;
+                in_hunk = false;
+            }
+            if folded {
+                hidden += 1;
+                continue;
+            }
+        } else if hidden > 0 {
+            rows.push(DiffRow::Fold(
+                DiffFold::new(gap, hidden).label("impl Mixer").ways([
+                    Unfold::Up,
+                    Unfold::Down,
+                    Unfold::All,
+                ]),
+            ));
+            gap += 1;
+            hidden = 0;
+        }
+        let number = |at: Option<usize>| at.map(|at| at as u32 + 1);
+        let mut line = DiffLine::new(change, number(a), number(b), text).spans(spans_of(text));
+        if near(at) {
+            if !in_hunk {
+                line = line.head(format!(
+                    "@@ −{} +{} @@",
+                    a.map_or(0, |a| a + 1),
+                    b.map_or(0, |b| b + 1)
+                ));
+                in_hunk = true;
+            }
+            line = line.hunk(hunk);
+        }
+        rows.push(DiffRow::Line(line));
+    }
+    if hidden > 0 {
+        rows.push(DiffRow::Fold(
+            DiffFold::new(gap, hidden).ways([Unfold::Up, Unfold::All]),
+        ));
+    }
+    // A run of removed lines followed by a run of added ones: their changed words, the first against the first.
+    let mut at = 0;
+    while at < rows.len() {
+        let run = |from: usize, change: Change| {
+            rows[from..]
+                .iter()
+                .take_while(|row| matches!(row, DiffRow::Line(line) if line.change == change))
+                .count()
+        };
+        let removed = run(at, Change::Removed);
+        let added = run(at + removed, Change::Added);
+        for step in 0..removed.min(added) {
+            let (before, after) = rows.split_at_mut(at + removed);
+            if let (DiffRow::Line(old), DiffRow::Line(new)) =
+                (&mut before[at + step], &mut after[step])
+            {
+                let (old_words, new_words) = changed_words(&old.text, &new.text);
+                old.words = vec![old_words].into();
+                new.words = vec![new_words].into();
+            }
+        }
+        at += (removed + added).max(1);
+    }
+    rows
+}

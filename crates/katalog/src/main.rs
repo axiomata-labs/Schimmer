@@ -163,6 +163,8 @@ pub struct Catalog {
     /// The one entry the page shows, by its title (`--entry`): a picture of one part where the page runs longer than
     /// a window.
     only: Option<String>,
+    /// The one state of that entry the page shows, by its label (`--state`), with its code.
+    only_state: Option<String>,
     focus: FocusHandle,
 }
 
@@ -243,16 +245,20 @@ impl Catalog {
             if self.only.as_deref().is_some_and(|only| only != entry.title) {
                 continue;
             }
-            let chosen = self
-                .shown
-                .get(&(index, at))
-                .copied()
+            let only_state = self
+                .only_state
+                .as_deref()
+                .and_then(|label| entry.states.iter().position(|state| state.label == label));
+            let chosen = only_state
+                .or_else(|| self.shown.get(&(index, at)).copied())
                 .unwrap_or(0)
                 .min(entry.states.len().saturating_sub(1));
             let states: Vec<AnyElement> = entry
                 .states
                 .iter()
-                .map(|state| {
+                .enumerate()
+                .filter(|(at, _)| only_state.is_none_or(|only| only == *at))
+                .map(|(_, state)| {
                     v_flex()
                         .gap(px(LABEL_GAP))
                         .child(div().text_xs().text_color(palette.quiet).child(state.label))
@@ -537,6 +543,28 @@ fn main() {
                 std::process::exit(2);
             })
     });
+    let only_state = value("--state");
+    if flag("--state") && (only_state.is_none() || only.is_none()) {
+        eprintln!("--state wants the label of a state, and --entry the entry it is of");
+        std::process::exit(2);
+    }
+    // That label must be one of the entry's states.
+    if let (Some(title), Some(label)) = (only.as_deref(), only_state.as_deref()) {
+        let pages = groups::all();
+        let entry = pages
+            .iter()
+            .flat_map(|group| &group.entries)
+            .find(|entry| entry.title == title);
+        if let Some(entry) = entry
+            && !entry.states.iter().any(|state| state.label == label)
+        {
+            eprintln!("\"{title}\" has no state \"{label}\"; its states are:");
+            for state in &entry.states {
+                eprintln!("  {}", state.label);
+            }
+            std::process::exit(2);
+        }
+    }
     let first_page = value("--page")
         .and_then(|page| page.parse().ok())
         .or(entry_page)
@@ -575,6 +603,7 @@ fn main() {
                     trying: Trying::default(),
                     desk,
                     only: only.clone(),
+                    only_state: only_state.clone(),
                     focus,
                 }
             })

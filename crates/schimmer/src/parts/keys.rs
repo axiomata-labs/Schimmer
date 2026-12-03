@@ -3,7 +3,7 @@
 //! a link and a code field are stops too, and answer their keys; a field with suggestions, a field of chips and a
 //! shortcut field take what is typed and pressed; a media player's timeline goes where it is pressed and dragged; a
 //! rating takes its stars from the keys; a crop's frame is dragged by its corner and its middle, and moved by the
-//! keys.
+//! keys; a diff steps from row to row and change to change, tells its clicks and copies the text dragged over.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1838,4 +1838,120 @@ fn a_crops_frame_grows_by_its_corner_moves_by_its_middle_and_by_the_keys(cx: &mu
         "{:?}",
         last(&frames)
     );
+}
+
+/// A diff of four lines, one change, keeping what it was told.
+struct Changes {
+    rows: std::sync::Arc<[super::DiffRow]>,
+    current: Option<usize>,
+    told: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Changes {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use super::{DiffView, HunkAction};
+        let moved = cx.entity().downgrade();
+        let (opened, acted, numbered) = (self.told.clone(), self.told.clone(), self.told.clone());
+        div().size_full().child(
+            DiffView::new("diff", "Änderungen", self.rows.clone())
+                .current(self.current)
+                .hunk_actions([HunkAction::Discard])
+                .on_current(move |row, _, cx| {
+                    moved
+                        .update(cx, |changes, cx| {
+                            changes.told.borrow_mut().push(format!("current {row}"));
+                            changes.current = Some(row);
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .on_open(move |side, line, _, _| {
+                    opened.borrow_mut().push(format!("open {side:?} {line}"))
+                })
+                .on_hunk(move |hunk, action, _, _| {
+                    acted.borrow_mut().push(format!("{action:?} {hunk}"))
+                })
+                .on_number(move |side, line, _, _| {
+                    numbered
+                        .borrow_mut()
+                        .push(format!("number {side:?} {line}"))
+                }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_diff_steps_by_its_keys_tells_its_clicks_and_copies_what_is_chosen(cx: &mut TestAppContext) {
+    use super::{Change, DiffLine, DiffRow};
+    let rows: std::sync::Arc<[DiffRow]> = std::sync::Arc::new([
+        DiffRow::Line(DiffLine::new(Change::Same, Some(1), Some(1), "alpha")),
+        DiffRow::Line(
+            DiffLine::new(Change::Removed, Some(2), None, "beta")
+                .hunk(0)
+                .head("@@ −2 +2 @@"),
+        ),
+        DiffRow::Line(DiffLine::new(Change::Added, None, Some(2), "BETA").hunk(0)),
+        DiffRow::Line(DiffLine::new(Change::Same, Some(3), Some(3), "gamma")),
+    ]);
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let told = told.clone();
+        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Changes {
+                rows,
+                current: None,
+                told,
+            })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
+
+    visual.simulate_keystrokes("tab down down");
+    assert_eq!(last(&told), "current 1");
+    visual.simulate_keystrokes("down enter");
+    assert_eq!(last(&told), "open New 2");
+    visual.simulate_keystrokes("alt-up");
+    assert_eq!(last(&told), "current 1", "back to the head of its change");
+    let discard = if cfg!(target_os = "macos") {
+        "cmd-backspace"
+    } else {
+        "ctrl-shift-backspace"
+    };
+    visual.simulate_keystrokes(discard);
+    assert_eq!(last(&told), "Discard 0");
+
+    // The first line stands at the top: its old number at the left.
+    visual.simulate_click(point(px(10.), px(10.)), Modifiers::none());
+    assert_eq!(last(&told), "number Old 1");
+
+    // A click chooses nothing: ⌘C leaves the clipboard alone.
+    let copy = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+    visual.simulate_click(point(px(400.), px(10.)), Modifiers::none());
+    visual.simulate_keystrokes(copy);
+    let copied = visual.update(|_, cx| cx.read_from_clipboard());
+    assert!(copied.is_none(), "a click copies nothing");
+
+    // A drag from past the end of the first line to the end of the last chooses the lines between; ⌘C copies them.
+    let (from, to) = (point(px(400.), px(10.)), point(px(400.), px(102.)));
+    visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    visual.run_until_parked();
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    });
+    let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some("beta\nBETA\ngamma"));
 }

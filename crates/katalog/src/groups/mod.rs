@@ -9,6 +9,7 @@ pub mod layers;
 pub mod shows;
 pub mod space;
 pub mod time;
+pub mod tools;
 pub mod ways;
 pub mod windows;
 
@@ -21,7 +22,7 @@ use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
-use schimmer::parts::{ChatInput, ColumnLayout, NaiveDate, Order, SortMove};
+use schimmer::parts::{ChatInput, ColumnLayout, DiffLayout, NaiveDate, Order, SortMove};
 
 use crate::Catalog;
 
@@ -77,6 +78,7 @@ pub fn all() -> Vec<Group> {
         ways::group(),
         space::group(),
         content::group(),
+        tools::group(),
         windows::group(),
     ]
 }
@@ -105,6 +107,12 @@ pub struct Store {
     /// The frames over the pictures to crop, freely and square, in shares of the picture.
     pub crop: Bounds<f32>,
     pub crop_square: Bounds<f32>,
+    /// The diff samples' current row, layout, whether the folded gap was opened, and what a change's key did.
+    pub diff_row: Option<usize>,
+    pub diff_layout: DiffLayout,
+    pub diff_unfolded: bool,
+    pub diff_said: SharedString,
+    pub diffs: tools::Diffs,
     pub slide: usize,
     pub popover: bool,
     pub disclosure: bool,
@@ -312,6 +320,11 @@ impl Store {
                 origin: point(0.3, 0.1),
                 size: size(0.4, 0.6),
             },
+            diff_row: Some(6),
+            diff_layout: DiffLayout::Unified,
+            diff_unfolded: false,
+            diff_said: "Ein Knopf an einer Änderung sagt hier, was er tat.".into(),
+            diffs: tools::Diffs::new(),
             slide: 0,
             popover: false,
             disclosure: false,

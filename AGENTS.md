@@ -28,10 +28,11 @@ shows every part in its states with its code — each sample's body is the code 
   into order, a sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's
   messages and the field they are written in (`ChatMessage`, `ChatInput`), a media player's controls and a video's
   surface (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a picture to crop (`ImageCrop`),
-  scatter charts and heatmaps — and `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an app
-  may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`), `undo` (the app's one history of
-  steps back and forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's own history comes first; an app
-  calls `undo::init` once), `window` (an app's windows in the floating look — `window::open`, and `open_once` for its
+  scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor
+  will share) — and `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its
+  own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`), `undo` (the app's one history of steps back and
+  forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's own history comes first; an app calls
+  `undo::init` once), `window` (an app's windows in the floating look — `window::open`, and `open_once` for its
   settings, which comes to the front when asked again), `files` (the system's dialogs to open files, choose a folder and
   save as; the answer comes back later, on the main thread), `menus` (the app's menus described once: the keys bound in
   the shell's context, the system's menu bar on macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint
@@ -75,7 +76,7 @@ cargo deny check sources licenses
 cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]
 cargo run -p schimmer --example gallery --features shots -- --shot FILE.png [--window WxH]   # without a screen
 cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]     # the catalog
-cargo run -p schimmer-katalog --features shots -- [--entry TITLE] --shot FILE.png [--window WxH]   # one entry
+cargo run -p schimmer-katalog --features shots -- [--entry TITLE [--state LABEL]] --shot FILE.png [--window WxH]
 ```
 
 On Linux — the gate, and a look at an app under Wayland, from a Mac too — through Docker: `tools/linux/README.md`.

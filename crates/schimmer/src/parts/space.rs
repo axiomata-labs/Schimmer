@@ -103,6 +103,34 @@ impl ScrollArea {
     }
 }
 
+/// `bar` in Schimmer's dress: a thin pill of the faint ink, shown while its area scrolls or the pointer is over it,
+/// wider while held — for every part that scrolls.
+pub(super) fn dressed(bar: Scrollbar, palette: &Palette) -> Scrollbar {
+    let thumb = palette.ink.opacity(THUMB_REST);
+    let hovered = palette.ink.opacity(THUMB_HOVER);
+    bar.mode(ScrollbarMode::Hover).styles(move |styles| {
+        styles
+            // The track is as wide as the held thumb: a press beside it is the content's.
+            .track(|track| {
+                track
+                    .bg(gpui_kit::transparent_black())
+                    .width(px(THUMB_HELD + 2. * THUMB_INSET))
+            })
+            .thumb(|bar| {
+                bar.bg(thumb)
+                    .width(px(THUMB))
+                    .inset(px(THUMB_INSET))
+                    .radius(px(THUMB / 2.))
+            })
+            .thumb_hover(|bar| bar.bg(hovered))
+            .thumb_active(|bar| {
+                bar.bg(hovered)
+                    .width(px(THUMB_HELD))
+                    .radius(px(THUMB_HELD / 2.))
+            })
+    })
+}
+
 impl RenderOnce for ScrollArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
@@ -110,37 +138,15 @@ impl RenderOnce for ScrollArea {
             .use_keyed_state((self.id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
-        let thumb = palette.ink.opacity(THUMB_REST);
-        let hovered = palette.ink.opacity(THUMB_HOVER);
-        let bar = if self.across {
-            Scrollbar::horizontal(&handle)
-        } else {
-            Scrollbar::vertical(&handle)
-        };
-        let bar = bar
-            .id((self.id.clone(), "bar"))
-            .mode(ScrollbarMode::Hover)
-            .styles(move |styles| {
-                styles
-                    // The track is as wide as the held thumb: a press beside it is the content's.
-                    .track(|track| {
-                        track
-                            .bg(gpui_kit::transparent_black())
-                            .width(px(THUMB_HELD + 2. * THUMB_INSET))
-                    })
-                    .thumb(|bar| {
-                        bar.bg(thumb)
-                            .width(px(THUMB))
-                            .inset(px(THUMB_INSET))
-                            .radius(px(THUMB / 2.))
-                    })
-                    .thumb_hover(|bar| bar.bg(hovered))
-                    .thumb_active(|bar| {
-                        bar.bg(hovered)
-                            .width(px(THUMB_HELD))
-                            .radius(px(THUMB_HELD / 2.))
-                    })
-            });
+        let bar = dressed(
+            if self.across {
+                Scrollbar::horizontal(&handle)
+            } else {
+                Scrollbar::vertical(&handle)
+            },
+            &palette,
+        )
+        .id((self.id.clone(), "bar"));
         // Whether the reader stood at the end: the offset as the reader left it, against the end as it was last laid
         // out. Content added since is beyond that end, so a reader there is taken along to the new one, before this
         // frame's layout.

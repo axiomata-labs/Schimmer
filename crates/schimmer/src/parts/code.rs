@@ -17,6 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Key;
+use super::lines::Token;
 use crate::shell::Palette;
 
 /// How long a copy key shows its tick.
@@ -214,27 +215,15 @@ pub(crate) fn tokens(code: &str, language_name: &str) -> Vec<(Range<usize>, Kind
     found
 }
 
-/// How a piece of a `kind` looks.
+/// How a piece of a `kind` looks: as the same kind of word looks in a diff and an editor ([`Token::look`]).
 fn look(kind: Kind, palette: &Palette) -> HighlightStyle {
     match kind {
-        Kind::Keyword => HighlightStyle {
-            font_weight: Some(FontWeight::SEMIBOLD),
-            ..Default::default()
-        },
-        Kind::Text => HighlightStyle {
-            color: Some(palette.success),
-            ..Default::default()
-        },
-        Kind::Number => HighlightStyle {
-            color: Some(palette.warning),
-            ..Default::default()
-        },
-        Kind::Comment => HighlightStyle {
-            color: Some(palette.quiet),
-            font_style: Some(FontStyle::Italic),
-            ..Default::default()
-        },
+        Kind::Keyword => Token::Keyword,
+        Kind::Text => Token::String,
+        Kind::Number => Token::Number,
+        Kind::Comment => Token::Comment,
     }
+    .look(palette)
 }
 
 /// What a copy key keeps from frame to frame: when it last copied, and the wait that takes its tick away.

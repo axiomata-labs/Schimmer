@@ -16,8 +16,8 @@
 //! areas with tabs, a frame of a fixed shape; then colour — a picker and a field that opens it; then text and what
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
 //! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; a media player's
-//! controls and a video's surface; and small ones — a rating of stars, an activity feed, a stack of avatars, a picture
-//! to crop.
+//! controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
+//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share.
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -35,6 +35,7 @@ mod content;
 mod crop;
 mod datagrid;
 mod date;
+mod diff;
 mod disclosure;
 mod drop;
 mod dropdown;
@@ -47,6 +48,7 @@ mod hover;
 mod intercept;
 mod kbd;
 mod key;
+mod lines;
 mod link;
 mod markdown;
 mod marker;
@@ -97,6 +99,10 @@ pub use content::{Carousel, Gauge};
 pub use crop::ImageCrop;
 pub use datagrid::{ColumnLayout, DataGrid, GridColumn};
 pub use date::{Calendar, CalendarNames, DateField, TimeField};
+pub use diff::{
+    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffSide, DiffView, DiffWords, HunkAction,
+    SplitRow, Unfold, split_rows,
+};
 pub use disclosure::{Accordion, Disclosure};
 pub use drop::{DropTakes, DropZone};
 pub use dropdown::{DropdownKey, MenuBar, SplitKey};
@@ -109,6 +115,7 @@ pub use hover::HoverCard;
 pub use kbd::Kbd;
 pub use key::Key;
 pub(crate) use key::veiled;
+pub use lines::{Span, Token};
 pub use link::Link;
 pub use markdown::Markdown;
 pub use media::{MediaNames, MediaPlayer};
