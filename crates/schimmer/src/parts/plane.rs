@@ -161,6 +161,7 @@ pub struct Plane {
     on_view: Option<Viewed>,
     on_select: Option<Selected>,
     focus: Option<FocusHandle>,
+    turn: u64,
 }
 
 impl Plane {
@@ -182,7 +183,15 @@ impl Plane {
             on_view: None,
             on_select: None,
             focus: None,
+            turn: 0,
         }
+    }
+
+    /// Gives the view of [`Plane::view`] in its `turn`: a part that counts its turns can give the same view again
+    /// after the hands moved away from it, and the plane shows it.
+    pub(crate) fn view_turn(mut self, turn: u64) -> Self {
+        self.turn = turn;
+        self
     }
 
     /// Takes the focus of the part it lies in, so that part's keys and the plane's answer the same focus.
@@ -262,7 +271,8 @@ enum Held {
 /// Space is held.
 struct Seen {
     view: PlaneView,
-    given: Option<PlaneView>,
+    /// The view the app gave last, and the turn it gave it in.
+    given: Option<(PlaneView, u64)>,
     bounds: Bounds<Pixels>,
     held: Option<Held>,
     grabbing: bool,
@@ -300,10 +310,11 @@ impl RenderOnce for Plane {
             grabbing: false,
         });
         let zooms = self.zooms;
-        if let Some(view) = self.view.filter(|view| state.read(cx).given != Some(*view)) {
+        let given = self.view.map(|view| (view, self.turn));
+        if let Some((view, turn)) = given.filter(|given| state.read(cx).given != Some(*given)) {
             state.update(cx, |seen, _| {
                 seen.view = view.held_to(zooms);
-                seen.given = Some(view);
+                seen.given = Some((view, turn));
             });
         }
         let focus = match self.focus.clone() {

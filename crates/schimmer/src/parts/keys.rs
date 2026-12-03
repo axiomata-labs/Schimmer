@@ -2031,4 +2031,25 @@ fn a_graph_goes_from_node_to_node_by_its_keys_and_opens_one(cx: &mut TestAppCont
     );
     visual.simulate_keystrokes("escape");
     assert_eq!(last(&told), "choose None");
+    visual.simulate_keystrokes("tab");
+    assert_eq!(
+        last(&told),
+        "choose Some(1)",
+        "Tab goes through the nodes from the first"
+    );
+    visual.simulate_keystrokes("tab tab");
+    assert_eq!(last(&told), "choose Some(3)");
+    let before = told.borrow().len();
+    visual.simulate_keystrokes("tab");
+    assert_eq!(
+        told.borrow().len(),
+        before,
+        "past the last node Tab goes on and chooses nothing"
+    );
+    visual.simulate_keystrokes("shift-tab");
+    assert_eq!(
+        last(&told),
+        "choose Some(2)",
+        "⇧Tab goes back through the nodes"
+    );
 }

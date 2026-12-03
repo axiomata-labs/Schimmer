@@ -2,9 +2,11 @@
 //! must come before each, the edges as curves from left to right, each node's state as its tone. The app gives
 //! plain nodes and edges ([`GraphNode`], [`GraphEdge`]); the part lays them out itself (layered, with one pass that
 //! orders each column by where what it follows stands, so the lines cross little), on a [`Plane`] that zooms and
-//! moves. It opens fitted to its room. A node is chosen by a click or the arrows — ← → from column to column, ↑ ↓
-//! within one —, opened by a double click or Enter; Esc lets go of it. With ⇧ the arrows move the plane, + and −
-//! zoom it, and Space held lets the pointer drag it: Space is the plane's, so a node opens by Enter alone.
+//! moves. It opens fitted to its room; F fits it again. A node is chosen by a click, by Tab through the nodes (⇧Tab
+//! coming in from after the graph chooses its last), or by
+//! the arrows — → and ← along its edges, else to the column beside, ↑ ↓ within a column —, opened by a double
+//! click or Enter; Esc lets go of it. With ⇧ the arrows move the plane, + and − zoom it, and Space held lets the
+//! pointer drag it: Space is the plane's, so a node opens by Enter alone.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -20,7 +22,7 @@ use crate::shell::{Palette, hold_still};
 
 /// A card's size on the plane, in its units (a pixel at its own size).
 const CARD_WIDTH: f32 = 260.;
-const CARD_HEIGHT: f32 = 96.;
+const CARD_HEIGHT: f32 = 112.;
 /// A pill's height with one line and with two, the least width it has, and the room beside its words.
 const PILL_HEIGHT: f32 = 36.;
 const PILL_TALL: f32 = 52.;
@@ -43,7 +45,7 @@ const BADGE_SIZE: f32 = 11.;
 const TITLE_SIZE: f32 = 13.;
 const SUBTITLE_SIZE: f32 = 11.;
 /// How many lines a card's title takes at most.
-const TITLE_LINES: usize = 2;
+const TITLE_LINES: usize = 3;
 /// An edge: how thick, its arrow's length and half its width, and a dashed edge's dash and gap.
 const EDGE_WIDTH: f32 = 1.5;
 const ARROW: f32 = 7.;
@@ -66,10 +68,33 @@ const ZOOM_MOST: f32 = 2.;
 const FIT_MOST: f32 = 1.;
 const REVEAL_ROOM: f32 = 24.;
 
+actions!(schimmer_graph, [NextNode, NodeBefore]);
+
+/// The key context the graph's Tab and ⇧Tab are bound in: deeper than the window's, so they come first.
+const CONTEXT: &str = "GraphView";
+
+/// Marks that the graph's keys are bound.
+struct Bound;
+
+impl Global for Bound {}
+
+/// Binds Tab and ⇧Tab to go through the nodes, once for the app: a key bound by the window comes before a key a
+/// part only listens for, so the graph binds its own when it is first drawn. An app that clears its key bindings
+/// and binds anew loses them; it binds them again with the graph's keys of its own, or keeps the bindings.
+fn bind_keys(cx: &mut App) {
+    if !cx.has_global::<Bound>() {
+        cx.set_global(Bound);
+        cx.bind_keys([
+            KeyBinding::new("tab", NextNode, Some(CONTEXT)),
+            KeyBinding::new("shift-tab", NodeBefore, Some(CONTEXT)),
+        ]);
+    }
+}
+
 /// The shape of a node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum GraphNodeKind {
-    /// A card: a badge, a title of up to two lines, a line under it.
+    /// A card: a badge, a title of up to three lines, a line under it.
     #[default]
     Card,
     /// A pill as wide as its words: where the graph begins or ends ("Start", "Ziel · Bereit").
@@ -320,6 +345,9 @@ struct Layout {
     routes: Vec<Route>,
     /// The index of each id.
     index_of: HashMap<u64, usize>,
+    /// What each node follows and what follows it, by the edges.
+    follows: Vec<Vec<usize>>,
+    leads: Vec<Vec<usize>>,
     /// The whole graph's size, its margin round it.
     size: Size<f32>,
 }
@@ -335,42 +363,59 @@ impl Layout {
         })
     }
 
-    /// The node an arrow or Home or End goes to from `from`; the first for any of them from none.
+    /// The node an arrow, Tab, Home or End goes to from `from`; the first for any of them from none. → and ← go
+    /// along an edge where one leads on — to the node it leads to that stands nearest in height —, else to the
+    /// nearest node of the column beside; Tab and ⇧Tab (`"tab"`, `"backtab"`) to the next and the one before in
+    /// the columns' order, none past the ends, so the focus goes on.
     fn stepped(&self, from: Option<usize>, key: &str) -> Option<usize> {
-        let first = self
-            .columns
-            .first()
-            .and_then(|column| column.first().copied());
-        let last = self
-            .columns
-            .last()
-            .and_then(|column| column.last().copied());
+        let first = self.columns.iter().flatten().next().copied();
+        let last = self.columns.iter().flatten().next_back().copied();
         let Some((column, row)) = from.and_then(|at| self.spot(at)) else {
-            return if key == "end" { last } else { first };
+            return match key {
+                "end" | "backtab" => last,
+                _ => first,
+            };
         };
         let nodes = &self.columns[column];
+        let middle = |at: usize| self.places[at].map_or(0., |place| place.center().y);
+        let height = middle(nodes[row]);
+        let nearest = |of: &mut dyn Iterator<Item = usize>| {
+            of.min_by(|a, b| {
+                (middle(*a) - height)
+                    .abs()
+                    .total_cmp(&(middle(*b) - height).abs())
+            })
+        };
+        let in_order = || self.columns.iter().flatten().copied();
         match key {
             "up" => Some(nodes[row.saturating_sub(1)]),
             "down" => Some(nodes[(row + 1).min(nodes.len() - 1)]),
             "home" => first,
             "end" => last,
+            "tab" => in_order().skip_while(|at| *at != nodes[row]).nth(1),
+            "backtab" => in_order().take_while(|at| *at != nodes[row]).last(),
             "left" | "right" => {
-                let beside = if key == "left" {
-                    column.checked_sub(1)
+                let forward = key == "right";
+                let (along, beside) = if forward {
+                    (&self.leads[nodes[row]], Some(column + 1))
                 } else {
-                    Some(column + 1)
+                    (&self.follows[nodes[row]], column.checked_sub(1))
                 };
-                let middle = |at: usize| self.places[at].map_or(0., |place| place.center().y);
-                let height = middle(nodes[row]);
-                // The node beside that stands nearest in height.
-                beside
-                    .and_then(|beside| self.columns.get(beside))
-                    .and_then(|beside| {
-                        beside.iter().copied().min_by(|a, b| {
-                            (middle(*a) - height)
-                                .abs()
-                                .total_cmp(&(middle(*b) - height).abs())
-                        })
+                // An edge that closes a circle points back: only the edges that go the arrow's way are followed.
+                let onward = |at: &usize| {
+                    self.spot(*at).is_some_and(|(other, _)| {
+                        if forward {
+                            other > column
+                        } else {
+                            other < column
+                        }
+                    })
+                };
+                nearest(&mut along.iter().copied().filter(onward))
+                    .or_else(|| {
+                        beside
+                            .and_then(|beside| self.columns.get(beside))
+                            .and_then(|beside| nearest(&mut beside.iter().copied()))
                     })
                     .or(Some(nodes[row]))
             }
@@ -407,6 +452,7 @@ fn layout(nodes: &[GraphNode], edges: &[GraphEdge], sizes: &[Size<f32>]) -> Layo
         after[from].push(to);
         before[to].push(from);
     }
+    let (follows, leads) = (before.clone(), after.clone());
 
     // Each node's column: one after the deepest it follows.
     let mut waiting: Vec<usize> = before.iter().map(Vec::len).collect();
@@ -547,6 +593,8 @@ fn layout(nodes: &[GraphNode], edges: &[GraphEdge], sizes: &[Size<f32>]) -> Layo
         columns,
         routes,
         index_of,
+        follows,
+        leads,
         size,
     }
 }
@@ -678,6 +726,8 @@ fn spoken(node: &GraphNode, words: &GraphWords) -> SharedString {
 struct Held {
     view: Cell<PlaneView>,
     given: Cell<Option<PlaneView>>,
+    /// How many views were given: the same view given again after the hands moved is still shown.
+    turn: Cell<u64>,
     room: Cell<Size<Pixels>>,
     /// The room and the graph's size it was last fitted for.
     fitted: Cell<Option<(Size<Pixels>, Size<f32>)>>,
@@ -703,12 +753,18 @@ impl Held {
         self.asked.get().unwrap_or(self.seen.get().flatten())
     }
 
+    /// Gives the plane `view`.
+    fn give(&self, view: PlaneView) {
+        self.view.set(view);
+        self.given.set(Some(view));
+        self.turn.set(self.turn.get() + 1);
+    }
+
     /// Shows `place` if it is not in sight.
     fn reveal(&self, place: Bounds<f32>) {
         let view = revealed(self.view.get(), self.room.get(), place);
         if view != self.view.get() {
-            self.view.set(view);
-            self.given.set(Some(view));
+            self.give(view);
             // A view that shows a chosen node is kept: no new fit takes the node out of sight.
             self.moved.set(true);
         }
@@ -957,6 +1013,7 @@ impl RenderOnce for GraphView {
             .clone();
         // The plane wears the graph's focus: the arrows are the graph's, + and − the plane's.
         let focus = focus_of(&self.id, window, cx);
+        bind_keys(cx);
 
         // The layout is made again only for other nodes or edges — the same `Arc`s, or alike — or other words.
         let rem = window.rem_size();
@@ -1030,24 +1087,46 @@ impl RenderOnce for GraphView {
             on_open: self.on_open.clone(),
         });
 
+        // Tab goes through the nodes; past the last (⇧: the first) it is passed on, and the focus goes on.
+        let tabbed = |key: &'static str| {
+            let (held, layout, focus, choose) =
+                (held.clone(), layout.clone(), focus.clone(), choose.clone());
+            let nodes = self.nodes.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let current = held
+                    .chosen()
+                    .and_then(|id| layout.index_of.get(&id).copied());
+                let next = focus
+                    .is_focused(window)
+                    .then(|| layout.stepped(current, key))
+                    .flatten();
+                let Some(next) = next else {
+                    cx.propagate();
+                    return;
+                };
+                if let Some(place) = layout.places[next] {
+                    held.reveal(place);
+                }
+                choose(Some(nodes[next].id), window, cx);
+            }
+        };
+        let (onward, back) = (tabbed("tab"), tabbed("backtab"));
         let keys = {
             let (held, layout, focus, open) =
                 (held.clone(), layout.clone(), focus.clone(), self.on_open);
             let nodes = self.nodes.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 let modifiers = event.keystroke.modifiers;
-                // With ⇧ the arrows are the plane's: they move it.
-                if !focus.is_focused(window)
-                    || modifiers.platform
-                    || modifiers.control
-                    || modifiers.alt
-                    || modifiers.shift
-                {
+                if !focus.is_focused(window) {
                     return;
                 }
                 let current = held
                     .chosen()
                     .and_then(|id| layout.index_of.get(&id).copied());
+                // With ⇧ the arrows are the plane's: they move it.
+                if modifiers.platform || modifiers.control || modifiers.alt || modifiers.shift {
+                    return;
+                }
                 match event.keystroke.key.as_str() {
                     key @ ("left" | "right" | "up" | "down" | "home" | "end") => {
                         cx.stop_propagation();
@@ -1063,6 +1142,13 @@ impl RenderOnce for GraphView {
                             cx.stop_propagation();
                             open(nodes[at].id, window, cx);
                         }
+                    }
+                    // F shows all of the graph, and it is fitted again as its room changes.
+                    "f" => {
+                        cx.stop_propagation();
+                        held.moved.set(false);
+                        held.fitted.set(None);
+                        window.refresh();
                     }
                     "escape" if current.is_some() => {
                         cx.stop_propagation();
@@ -1090,8 +1176,7 @@ impl RenderOnce for GraphView {
                 if roomy && size.width > 0. && fresh && !held.moved.get() {
                     held.fitted.set(Some((bounds.size, size)));
                     let view = fitted(size, bounds.size);
-                    held.view.set(view);
-                    held.given.set(Some(view));
+                    held.give(view);
                     if let Some(place) = chosen {
                         held.reveal(place);
                     }
@@ -1150,11 +1235,14 @@ impl RenderOnce for GraphView {
             viewed.moved.set(true);
         });
         if let Some(view) = held.given.get() {
-            plane = plane.view(view);
+            plane = plane.view(view).view_turn(held.turn.get());
         }
         div()
             .relative()
             .size_full()
+            .key_context(CONTEXT)
+            .on_action(move |_: &NextNode, window, cx| onward(window, cx))
+            .on_action(move |_: &NodeBefore, window, cx| back(window, cx))
             .capture_key_down(keys)
             .child(room)
             .child(plane)
@@ -1271,6 +1359,24 @@ mod tests {
             "the last column stays"
         );
         assert_eq!(layout.stepped(Some(2), "left"), Some(0));
+        assert_eq!(
+            layout.stepped(Some(3), "left"),
+            Some(1),
+            "back along its edge"
+        );
+        assert_eq!(layout.stepped(Some(0), "tab"), Some(1));
+        assert_eq!(
+            layout.stepped(Some(1), "tab"),
+            Some(2),
+            "on to the next column"
+        );
+        assert_eq!(
+            layout.stepped(Some(3), "tab"),
+            None,
+            "past the last the focus goes on"
+        );
+        assert_eq!(layout.stepped(Some(0), "backtab"), None);
+        assert_eq!(layout.stepped(None, "backtab"), Some(3));
     }
 
     #[test]

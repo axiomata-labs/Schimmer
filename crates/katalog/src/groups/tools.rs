@@ -24,9 +24,8 @@ const COMMENT_CORNER: f32 = 12.;
 /// How wide and high a graph sample is, px.
 const GRAPH_WIDTH: f32 = 760.;
 const GRAPH_HEIGHT: f32 = 360.;
-/// The large graph: how many columns of how many cards.
-const LARGE_COLUMNS: u64 = 10;
-const LARGE_ROWS: u64 = 6;
+/// The broad plan: how many cards stand in each of its columns.
+const BROAD: [u64; 6] = [3, 4, 3, 4, 3, 3];
 /// The ids of the plan's start and goal: no card has them.
 const START: u64 = 0;
 const GOAL: u64 = u64::MAX;
@@ -46,12 +45,13 @@ pub fn group() -> Group {
             Entry {
                 title: "Graph",
                 about: "Was nach was kommt: Knoten in Spalten, je nachdem, wie viel vor ihnen liegt; der Zustand \
-                        als Farbe. ← → von Spalte zu Spalte, ↑ ↓ in einer, Enter oder Doppelklick öffnet, Esc \
-                        lässt los; ⇧ mit den Pfeilen verschiebt, + und − zoomen.",
+                        als Farbe. Tab geht durch die Knoten, → ← entlang der Kanten, ↑ ↓ in einer Spalte; Enter \
+                        oder Doppelklick öffnet, Esc lässt los, F zeigt alles; ⇧ mit den Pfeilen verschiebt, + und \
+                        − zoomen.",
                 states: vec![
                     state!("Plan", graph),
                     state!("Gewählt", graph_chosen),
-                    state!("Groß", graph_large),
+                    state!("Breit", graph_large),
                 ],
             },
             Entry {
@@ -245,43 +245,58 @@ impl Plan {
         }
     }
 
-    /// A plan of many cards in columns, each following two of the column before.
+    /// A plan of twenty cards in six columns, each following one or two of the column before.
     pub fn large() -> Self {
         let tones = [
-            GraphTone::Done,
             GraphTone::Live,
             GraphTone::Neutral,
             GraphTone::Waiting,
             GraphTone::Attention,
             GraphTone::Neutral,
+            GraphTone::Failed,
         ];
-        let id = |column: u64, row: u64| 1 + column * LARGE_ROWS + row;
         let mut nodes = vec![GraphNode::pill(START, "Start")];
         let mut edges = Vec::new();
-        for column in 0..LARGE_COLUMNS {
-            for row in 0..LARGE_ROWS {
-                let at = id(column, row);
-                let tone = if column < 3 {
+        let mut before: Vec<u64> = vec![START];
+        let mut next = 1;
+        for (column, &rows) in BROAD.iter().enumerate() {
+            let mut this = Vec::new();
+            for row in 0..rows {
+                let tone = if column < 2 {
                     GraphTone::Done
                 } else {
-                    tones[((column + row) % 6) as usize]
+                    tones[(column + row as usize) % tones.len()]
                 };
                 nodes.push(
-                    GraphNode::card(at, format!("Schritt {} der Stufe {}", row + 1, column + 1))
-                        .badge(format!("#{at}"))
-                        .subtitle("Worker")
-                        .tone(tone),
+                    GraphNode::card(
+                        next,
+                        format!("Schritt {} der Stufe {}", row + 1, column + 1),
+                    )
+                    .badge(format!("#{next}"))
+                    .subtitle("Worker")
+                    .tone(tone),
                 );
-                if column == 0 {
-                    edges.push(GraphEdge::new(START, at));
-                } else {
-                    edges.push(GraphEdge::new(id(column - 1, row), at));
-                    edges.push(GraphEdge::new(id(column - 1, (row + 1) % LARGE_ROWS), at));
+                let first = before[row as usize % before.len()];
+                edges.push(GraphEdge::new(first, next));
+                let second = before[(row as usize + 1) % before.len()];
+                if second != first && row % 2 == 1 {
+                    edges.push(GraphEdge::new(second, next));
                 }
-                if column + 1 == LARGE_COLUMNS {
-                    edges.push(GraphEdge::new(at, GOAL));
+                this.push(next);
+                next += 1;
+            }
+            // A card of the column before that none of this column follows leads to its last card.
+            if let Some(&end) = this.last() {
+                for &unfollowed in &before {
+                    if !edges.iter().any(|edge| edge.from == unfollowed) {
+                        edges.push(GraphEdge::new(unfollowed, end));
+                    }
                 }
             }
+            before = this;
+        }
+        for &last in &before {
+            edges.push(GraphEdge::new(last, GOAL));
         }
         nodes.push(GraphNode::pill(GOAL, "Ziel").subtitle("Offen"));
         Self {
