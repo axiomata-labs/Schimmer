@@ -5,7 +5,7 @@
 
 use gpui_kit::*;
 
-use super::draw::{Look, char_at, look_of, paint_row, paint_wave, row_of};
+use super::draw::{Look, char_at, layer_of, look_of, paint_row, paint_wave, row_of};
 use super::model::{
     CursorShape, EditorFrame, EditorMetrics, EditorRow, EditorScreen, FoldMark, Geometry, Minimap,
 };
@@ -43,6 +43,17 @@ const PILL: f32 = 0.10;
 const PILL_INSET: f32 = 3.;
 /// What a pill says: the lines are there, folded away.
 const PILL_TEXT: &str = "⋯";
+/// How thick a snippet's stop that takes no cell is drawn, px.
+const STOP_LINE: f32 = 1.5;
+/// How strongly an agent's trail tints its rows at its strongest, of the accent: about as present as the cursor's
+/// line.
+const TRAIL: f32 = 0.14;
+/// An agent's flag: its ground at its strongest, of the accent; its text's size, of the editor's; its room inside
+/// left and right, and its room from the text's right edge, px.
+const FLAG: f32 = 0.9;
+const FLAG_TEXT: f32 = 0.8;
+const FLAG_PAD: f32 = 6.;
+const FLAG_MARGIN: f32 = 8.;
 /// The edge under the pinned heads, of the ink, and the shadow it casts: its strength at the edge and its depth,
 /// px.
 const STICKY_EDGE: f32 = 0.12;
@@ -139,6 +150,13 @@ fn fill_polygon(points: &[Point<Pixels>], colour: impl Into<Background>, window:
     if let Ok(path) = path.build() {
         window.paint_path(path, colour);
     }
+}
+
+/// How strongly `row`'s trail shows, kept to 0…1: none where it has none or it has faded out.
+fn trail_of(row: &EditorRow) -> Option<f32> {
+    row.trail
+        .filter(|strength| *strength > 0.)
+        .map(|strength| strength.min(1.))
 }
 
 impl Drawing {
@@ -295,21 +313,44 @@ impl Drawing {
             point(geometry.text_left, inner.top()),
             point(geometry.text_right, inner.bottom()),
         );
+        for (_, top, row) in shown() {
+            self.paint_trail(row, top, geometry, window);
+        }
         let mut waves = Vec::new();
-        for mark in frame.marks.iter() {
+        let mut marks: Vec<_> = frame.marks.iter().collect();
+        marks.sort_by_key(|mark| layer_of(mark.kind));
+        for mark in marks {
+            let look = look_of(mark.kind, palette);
             let cells = mark.to_cell.saturating_sub(mark.from_cell);
+            // A stop that takes no cell is a line at its cell: measured as one cell, drawn at its left.
+            let measured = if cells == 0 && matches!(look, Look::Stop(_)) {
+                1
+            } else {
+                cells
+            };
             // Cut to the room: a mark may reach far past it (a diagnostic to the end of a long line).
             let Some(bounds) = geometry
-                .cells(frame, mark.row, mark.from_cell, cells)
-                .filter(|_| cells > 0)
+                .cells(frame, mark.row, mark.from_cell, measured)
+                .filter(|_| measured > 0)
                 .map(|bounds| bounds.intersect(&room))
                 .filter(|bounds| bounds.size.width > Pixels::ZERO)
             else {
                 continue;
             };
-            match look_of(mark.kind, palette) {
+            match look {
                 Look::Ground(colour) => window.paint_quad(fill(bounds, colour)),
                 Look::Frame(colour) => {
+                    window.paint_quad(outline(bounds, colour, BorderStyle::Solid))
+                }
+                Look::FramedGround(ground, edge) => {
+                    window.paint_quad(fill(bounds, ground));
+                    window.paint_quad(outline(bounds, edge, BorderStyle::Solid));
+                }
+                Look::Stop(colour) if cells == 0 => window.paint_quad(fill(
+                    Bounds::new(bounds.origin, size(px(STOP_LINE), bounds.size.height)),
+                    colour,
+                )),
+                Look::Stop(colour) => {
                     window.paint_quad(outline(bounds, colour, BorderStyle::Solid))
                 }
                 Look::Wave(colour) => waves.push((bounds, colour)),
@@ -320,6 +361,7 @@ impl Drawing {
             if let Some(pill) = geometry.pill(frame, at, row) {
                 self.paint_pill(pill, window, cx);
             }
+            self.paint_flag(row, top, geometry, window, cx);
         }
         for (bounds, colour) in waves {
             paint_wave(bounds, colour, window);
@@ -464,6 +506,69 @@ impl Drawing {
                 .text_system()
                 .shape_line(PILL_TEXT.into(), self.font_size, &[run], None);
         let at = point(bounds.center().x - shaped.width / 2., bounds.top());
+        let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
+    }
+
+    /// The glow an agent's change leaves on `row` at `top`, across the whole row.
+    fn paint_trail(&self, row: &EditorRow, top: Pixels, geometry: &Geometry, window: &mut Window) {
+        let Some(strength) = trail_of(row) else {
+            return;
+        };
+        let inner = geometry.inner;
+        window.paint_quad(fill(
+            Bounds::new(
+                point(inner.left(), top),
+                size(geometry.text_right - inner.left(), self.cell.height),
+            ),
+            self.palette.accent.opacity(TRAIL * strength),
+        ));
+    }
+
+    /// The name of the agent that changed `row`, in a pill at the right end of its row, fading with its trail.
+    fn paint_flag(
+        &self,
+        row: &EditorRow,
+        top: Pixels,
+        geometry: &Geometry,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (Some(name), Some(strength)) = (&row.flag, trail_of(row)) else {
+            return;
+        };
+        // A name is one line: what follows a break is not shown.
+        let name: SharedString = name.lines().next().unwrap_or_default().to_owned().into();
+        if name.is_empty() {
+            return;
+        }
+        // A name is words, not code: set in the window's own typeface.
+        let font = window.text_style().font();
+        let font_size = self.font_size * FLAG_TEXT;
+        let run = TextRun {
+            len: name.len(),
+            font,
+            color: self.palette.accent_ink.opacity(strength),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let shaped = window
+            .text_system()
+            .shape_line(name, font_size, &[run], None);
+        let width = shaped.width + px(FLAG_PAD * 2.);
+        let right = geometry.text_right - px(FLAG_MARGIN);
+        let pill = Bounds::new(
+            point(
+                (right - width).max(geometry.text_left),
+                top + px(PILL_INSET),
+            ),
+            size(width, self.cell.height - px(PILL_INSET * 2.)),
+        );
+        window.paint_quad(
+            fill(pill, self.palette.accent.opacity(FLAG * strength))
+                .corner_radii(pill.size.height / 2.),
+        );
+        let at = point(pill.left() + px(FLAG_PAD), top);
         let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
     }
 
@@ -725,7 +830,9 @@ mod tests {
 
     use std::sync::Arc;
 
-    use super::swept;
+    use super::{swept, trail_of};
+    use crate::parts::editor::draw::layer_of;
+    use crate::parts::editor::model::MarkKind;
     use crate::parts::editor::model::{EditorFrame, EditorRow, Geometry};
 
     #[test]
@@ -770,6 +877,32 @@ mod tests {
             geometry.sticky_bottom(&far),
             px(20.),
             "pushed a row at most: gone under the outer one"
+        );
+    }
+
+    #[test]
+    fn a_trail_is_kept_to_its_range_and_marks_lie_in_their_order() {
+        let glowing = |trail| {
+            trail_of(&EditorRow {
+                trail,
+                ..EditorRow::default()
+            })
+        };
+        assert_eq!(glowing(Some(3.)), Some(1.));
+        assert_eq!(glowing(Some(0.)), None, "faded out");
+        assert_eq!(glowing(Some(f32::NAN)), None);
+        assert_eq!(glowing(None), None);
+        let order = [
+            MarkKind::FindScope,
+            MarkKind::Match,
+            MarkKind::MatchCurrent,
+            MarkKind::Selection,
+            MarkKind::SnippetStop,
+        ];
+        assert!(
+            order
+                .windows(2)
+                .all(|pair| layer_of(pair[0]) < layer_of(pair[1]))
         );
     }
 }

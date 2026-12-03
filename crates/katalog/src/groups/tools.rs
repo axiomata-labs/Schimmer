@@ -106,7 +106,8 @@ pub fn group() -> Group {
                     Wellenlinie; eine umbrochene Zeile ohne Nummer, breite Zeichen auf zwei Zellen. Den Text, \
                     das Umbrechen und was eine Taste tut rechnet der Kern der App; hier blättern Rad und \
                     Scrollbalken, tippen geht nicht. Dazu Faltungen mit Chevron und Pille, Einrückungslinien, \
-                    oben angepinnte Kopfzeilen, eine Minimap und das Gleiten des Cursors.",
+                    oben angepinnte Kopfzeilen, eine Minimap und das Gleiten des Cursors; die Stopps eines \
+                    Snippets und die Spur, die ein Agent in der Datei hinterlässt.",
                 states: vec![
                     state!("Code", editor),
                     state!("Suche", editor_found),
@@ -115,6 +116,8 @@ pub fn group() -> Group {
                     state!("Sticky", editor_sticky),
                     state!("Minimap", editor_minimap),
                     state!("Gleiten", editor_glide),
+                    state!("Snippet", editor_snippet),
+                    state!("Spur", editor_trail),
                 ],
             },
         ],
@@ -233,20 +236,22 @@ fn editor(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-code", sample, 0., window, cx)
 }
 
-/// A search for „und“ standing on its second match, the cursor's word where it occurs again, a bracket pair, and
-/// the other diagnostics.
+/// A search for „und“ in what was chosen, standing on its second match; the cursor's word where it occurs again,
+/// a bracket pair, and the other diagnostics.
 fn editor_found(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
-    let mut marks: Vec<EditorMark> = (0..3)
-        .map(|nth| {
-            let (row, cells) = editing::find(12, "und", nth);
-            let kind = if nth == 1 {
-                MarkKind::MatchCurrent
-            } else {
-                MarkKind::Match
-            };
-            editing::mark(row, cells, kind)
-        })
+    let mut marks: Vec<EditorMark> = [12, 13]
+        .into_iter()
+        .flat_map(|line| editing::whole_line(line, MarkKind::FindScope))
         .collect();
+    marks.extend((0..3).map(|nth| {
+        let (row, cells) = editing::find(12, "und", nth);
+        let kind = if nth == 1 {
+            MarkKind::MatchCurrent
+        } else {
+            MarkKind::Match
+        };
+        editing::mark(row, cells, kind)
+    }));
     for (line, nth) in [(4, 0), (6, 0), (8, 0)] {
         let (row, cells) = editing::find(line, "seen", nth);
         marks.push(editing::mark(row, cells, MarkKind::WordHighlight));
@@ -283,6 +288,37 @@ fn editor_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         ..Sample::default()
     };
     editor_sample("editor-cursors", sample, 0., window, cx)
+}
+
+/// A snippet's loop filled in: its first stop, „word“, chosen with the cursor at its end; its second, „text“, framed;
+/// its last, at the end of the body, a line where it takes no cell.
+fn editor_snippet(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, word) = editing::find(5, "word", 0);
+    let (_, text) = editing::find(5, "text", 0);
+    let (body, end) = editing::find(6, ";", 0);
+    let sample = Sample {
+        current: 5,
+        cursors: vec![editing::cursor(row, word.end, EditorCursorShape::Bar)],
+        marks: vec![
+            editing::mark(row, word, MarkKind::Selection),
+            editing::mark(row, text, MarkKind::SnippetStop),
+            editing::mark(body, end.end..end.end, MarkKind::SnippetStop),
+        ],
+        ..Sample::default()
+    };
+    editor_sample("editor-snippet", sample, 0., window, cx)
+}
+
+/// An agent changed three lines on the disc: they glow, the oldest fading, its name at the end of the last.
+fn editor_trail(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 11,
+        cursors: vec![editing::cursor(11, 11, EditorCursorShape::Bar)],
+        trail: vec![(4, 0.55), (5, 0.8), (6, 1.)],
+        flag: Some((6, "Agent")),
+        ..Sample::default()
+    };
+    editor_sample("editor-trail", sample, 0., window, cx)
 }
 
 /// An editor on the sample from the row the wheel and the scrollbar moved it to.

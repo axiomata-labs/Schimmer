@@ -259,6 +259,10 @@ pub struct Sample {
     pub minimap: bool,
     /// Where the main cursor glides, its head and tail in cells (with a fraction) and rows of the view.
     pub glide: Option<((f32, f32), (f32, f32))>,
+    /// The lines an agent changed, each with how strongly it still glows.
+    pub trail: Vec<(usize, f32)>,
+    /// The line the agent's flag stands at the end of, and its name.
+    pub flag: Option<(usize, &'static str)>,
 }
 
 /// The minimap's runs of one row: each word a run of its kind's colour.
@@ -295,7 +299,21 @@ pub fn frame(
     cell: Pixels,
     row: Pixels,
 ) -> EditorFrame {
-    let all = rows(sample.current, sample.folded);
+    let mut all = rows(sample.current, sample.folded);
+    let lines: Vec<usize> = all.iter().map(|(_, line, _)| *line).collect();
+    for (at, (row, line, _)) in all.iter_mut().enumerate() {
+        row.trail = sample
+            .trail
+            .iter()
+            .find(|(changed, _)| changed == line)
+            .map(|(_, strength)| *strength);
+        // The flag stands on the last row the line is wrapped into.
+        let last = lines.get(at + 1) != Some(line);
+        row.flag = sample
+            .flag
+            .filter(|(flagged, _)| flagged == line && last)
+            .map(|(_, name)| name.into());
+    }
     let line = SOURCE[sample.current];
     let top_line = all.get(first_row).map_or(0, |(_, line, _)| *line);
     let sticky: Vec<EditorRow> = BLOCKS
@@ -360,6 +378,28 @@ pub fn find(line: usize, needle: &str, nth: usize) -> (usize, Range<u32>) {
     (first + at / WRAP, cell..cell + len)
 }
 
+/// Marks of `kind` over the whole of line `line` of the sample, a mark on each row it is wrapped into.
+pub fn whole_line(line: usize, kind: MarkKind) -> Vec<EditorMark> {
+    rows(0, false)
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, of, _))| *of == line)
+        .map(|(row, (shown, _, _))| {
+            let start = shown.stretches.first().map_or(0, |stretch| stretch.cell);
+            // A row of the sample is short: its cells fit a u32.
+            let end = shown.stretches.last().map_or(0, |stretch| {
+                let width = if stretch.wide {
+                    2
+                } else {
+                    stretch.text.chars().count() as u32
+                };
+                stretch.cell + width
+            });
+            mark(row, start..end, kind)
+        })
+        .collect()
+}
+
 /// A cursor of `shape` at `cell` of row `row`.
 pub fn cursor(row: usize, cell: u32, shape: CursorShape) -> EditorCursor {
     EditorCursor { row, cell, shape }
@@ -377,7 +417,9 @@ pub fn mark(row: usize, cells: Range<u32>, kind: MarkKind) -> EditorMark {
 
 #[cfg(test)]
 mod tests {
-    use super::{SOURCE, rows};
+    use gpui_kit::px;
+
+    use super::{MarkKind, SOURCE, Sample, WRAP, frame, rows, whole_line};
 
     #[test]
     fn the_long_line_wraps_and_the_ideographs_stand_alone() {
@@ -395,5 +437,32 @@ mod tests {
                 .iter()
                 .any(|stretch| stretch.wide && stretch.text == "漢")
         );
+    }
+
+    #[test]
+    fn a_trail_glows_on_its_lines_and_the_flag_stands_on_the_last_row_of_its_line() {
+        let sample = Sample {
+            trail: vec![(12, 1.), (13, 0.5)],
+            flag: Some((12, "Agent")),
+            ..Sample::default()
+        };
+        let frame = frame(0, 30, &sample, px(8.), px(20.));
+        let glowing: Vec<_> = frame
+            .rows
+            .iter()
+            .filter(|row| row.trail.is_some())
+            .collect();
+        assert_eq!(glowing.len(), 3, "the long line glows on both of its rows");
+        let flagged: Vec<_> = frame
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.flag.is_some())
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(flagged, [13], "on the row the long line goes on in");
+        let scope = whole_line(12, MarkKind::FindScope);
+        assert_eq!(scope.len(), 2);
+        assert_eq!(scope[0].to_cell, WRAP as u32);
     }
 }

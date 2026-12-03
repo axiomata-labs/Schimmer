@@ -23,6 +23,12 @@ const MATCH_CURRENT: f32 = 0.45;
 const WORD: f32 = 0.10;
 /// How strongly a bracket pair's frame shows, of the ink.
 const BRACKET_FRAME: f32 = 0.45;
+/// How strongly the room a search looks in shows, of the chosen colour.
+const FIND_SCOPE: f32 = 0.14;
+/// How strongly the frame round the match a search stands on shows, of the warning's colour.
+const MATCH_FRAME: f32 = 0.85;
+/// How strongly a snippet's stop shows, of the ink.
+const SNIPPET_STOP: f32 = 0.45;
 /// How strongly a hint's line shows, of the quiet ink.
 const HINT: f32 = 0.7;
 /// A waved line's height from crest to trough, the length of one wave, and its thickness, px.
@@ -190,6 +196,25 @@ pub(crate) enum Look {
     Frame(Hsla),
     /// A waved line under its cells.
     Wave(Hsla),
+    /// A ground under its cells and a frame round them.
+    FramedGround(Hsla, Hsla),
+    /// A frame round its cells, or a thin upright line at its cell where it takes none.
+    Stop(Hsla),
+}
+
+/// Which marks lie over which: the room a search looks in lowest, then the cursor's word, the matches, the one the
+/// search stands on, what is chosen, a bracket pair, a snippet's stops; the waves go over the text anyway.
+pub(crate) fn layer_of(kind: MarkKind) -> u8 {
+    match kind {
+        MarkKind::FindScope => 0,
+        MarkKind::WordHighlight => 1,
+        MarkKind::Match => 2,
+        MarkKind::MatchCurrent => 3,
+        MarkKind::Selection => 4,
+        MarkKind::BracketPair => 5,
+        MarkKind::SnippetStop => 6,
+        MarkKind::Error | MarkKind::Warning | MarkKind::Info | MarkKind::Hint => 7,
+    }
 }
 
 /// How a mark of `kind` looks on `palette`.
@@ -197,7 +222,12 @@ pub(crate) fn look_of(kind: MarkKind, palette: &Palette) -> Look {
     match kind {
         MarkKind::Selection => Look::Ground(palette.chosen.opacity(SELECTION)),
         MarkKind::Match => Look::Ground(palette.warning.opacity(MATCH)),
-        MarkKind::MatchCurrent => Look::Ground(palette.warning.opacity(MATCH_CURRENT)),
+        MarkKind::MatchCurrent => Look::FramedGround(
+            palette.warning.opacity(MATCH_CURRENT),
+            palette.warning.opacity(MATCH_FRAME),
+        ),
+        MarkKind::FindScope => Look::Ground(palette.chosen.opacity(FIND_SCOPE)),
+        MarkKind::SnippetStop => Look::Stop(palette.ink.opacity(SNIPPET_STOP)),
         MarkKind::WordHighlight => Look::Ground(palette.ink.opacity(WORD)),
         MarkKind::BracketPair => Look::Frame(palette.ink.opacity(BRACKET_FRAME)),
         MarkKind::Error => Look::Wave(palette.danger),

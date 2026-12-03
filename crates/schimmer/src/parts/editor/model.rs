@@ -55,7 +55,7 @@ impl Stretch {
 }
 
 /// A row as it is shown: a line, or a part of a wrapped one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditorRow {
     /// Its text, stretch by stretch, in the order of their cells.
     pub stretches: Arc<[Stretch]>,
@@ -72,6 +72,13 @@ pub struct EditorRow {
     pub guides: Arc<[u32]>,
     /// The cell of the guide of the block round the cursor: firmer.
     pub active_guide: Option<u32>,
+    /// How strongly the row glows where an agent changed it, from 0 (not at all) to 1 (as strongly as the cursor's
+    /// line is tinted): the app lets it fade, frame by frame. Seen only: what a screen reader should hear of it
+    /// the app says in [`EditorFrame::status`]. Not drawn on a pinned head.
+    pub trail: Option<f32>,
+    /// The agent that changed it, its name (one line) in a small pill at the row's right end, over the end of a
+    /// long line's text. It shows only with a `trail`, and fades with it.
+    pub flag: Option<SharedString>,
 }
 
 /// Whether a fold is open or closed.
@@ -192,6 +199,11 @@ pub enum MarkKind {
     Warning,
     Info,
     Hint,
+    /// Where a search looks when it looks only in what was chosen: a very faint ground.
+    FindScope,
+    /// A snippet's stop the cursor is not on: a thin frame round its cells, a thin upright line where it takes
+    /// none.
+    SnippetStop,
 }
 
 /// A mark over cells of a row.
