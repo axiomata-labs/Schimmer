@@ -13,8 +13,8 @@ use gpui_kit::{
 };
 
 use super::{
-    EditorCursor, EditorFrame, EditorRow, EditorScreen, EditorView, FoldMark, InkRun, Minimap,
-    Stretch, Suggestion, SuggestionList,
+    CodeCard, EditorCursor, EditorFrame, EditorRow, EditorScreen, EditorView, FoldMark, InkRun,
+    Minimap, Problem, Severity, Stretch, Suggestion, SuggestionList,
 };
 use crate::parts::Token;
 
@@ -461,4 +461,74 @@ fn a_dead_key_is_told_at_once_while_composing_is_off_and_the_command_row_is_kept
         "the next key as its own character: {said}"
     );
     assert!(visual.update(|_, cx| screen.read(cx).marked.is_none()));
+}
+
+/// An editor with a card at its top left whose foot holds an action.
+struct Carded {
+    screen: Entity<EditorScreen>,
+    acted: Rc<RefCell<usize>>,
+}
+
+impl Render for Carded {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let acted = self.acted.clone();
+        let card = CodeCard::new("card", "Dokumentation")
+            .problems([Problem::new(Severity::Error, "mismatched types").source("rustc E0308")])
+            .action("Fix", None, move |_, _| *acted.borrow_mut() += 1);
+        div()
+            .size_full()
+            .relative()
+            .child(EditorView::new("editor", "main.rs", &self.screen))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(px(CARD_WIDTH))
+                    .child(card),
+            )
+    }
+}
+
+/// The width of the card in [`Carded`], px.
+const CARD_WIDTH: f32 = 300.;
+
+#[gpui_kit::test]
+fn a_click_on_a_cards_action_is_told_and_the_editor_keeps_the_focus(cx: &mut TestAppContext) {
+    let acted = Rc::new(RefCell::new(0));
+    let screen = cx.new(EditorScreen::new);
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(cx);
+        let (acted, screen) = (acted.clone(), screen.clone());
+        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Carded { screen, acted })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = VisualTestContext::from_window(window, cx);
+    visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame(), cx)));
+    visual.run_until_parked();
+    let focus = visual.update(|_, cx| screen.read(cx).focus.clone());
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.focus(&focus, cx);
+    });
+    visual.run_until_parked();
+    // The action stands at the foot's right end, under the card's sections: the column there is clicked from the top,
+    // down the card, until it answers — every click above it falls on the card and is the card's.
+    let hit = (1..400)
+        .map(|y| point(px(CARD_WIDTH - 20.), px(y as f32)))
+        .find(|at| {
+            visual.simulate_click(*at, Modifiers::none());
+            visual.run_until_parked();
+            *acted.borrow() > 0
+        });
+    assert!(hit.is_some(), "the action is told");
+    assert_eq!(*acted.borrow(), 1);
+    assert!(
+        visual.update(|window, _| focus.is_focused(window)),
+        "the editor keeps the focus"
+    );
 }

@@ -46,6 +46,8 @@ pub struct Markdown {
     source: SharedString,
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
+    flat_code: bool,
+    small: bool,
 }
 
 impl Markdown {
@@ -56,7 +58,21 @@ impl Markdown {
             source: source.into(),
             copy: None,
             open: None,
+            flat_code: false,
+            small: false,
         }
+    }
+
+    /// Set small, as on a card or in a tooltip: its words in the small size, its headings only a step above them.
+    pub fn small(mut self, small: bool) -> Self {
+        self.small = small;
+        self
+    }
+
+    /// Its code blocks without a ground of their own ([`CodeView::flat`]): on a sheet that already is the ground.
+    pub fn flat_code(mut self, flat: bool) -> Self {
+        self.flat_code = flat;
+        self
     }
 
     /// Its code blocks get a key that copies them, named `name` ("Kopieren") and `done` after ("Kopiert").
@@ -219,6 +235,8 @@ struct Drawing<'a> {
     palette: Palette,
     copy: Option<(SharedString, SharedString)>,
     open: Opened,
+    flat_code: bool,
+    small: bool,
     /// Counts the blocks drawn: each gets an id of its own.
     count: usize,
 }
@@ -319,11 +337,13 @@ impl Drawing<'_> {
                 let words = self.words(&heading.children, window, cx);
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .map(|head| match heading.depth {
-                        1 => head.text_2xl(),
-                        2 => head.text_xl(),
-                        3 => head.text_lg(),
-                        _ => head.text_base(),
+                    .map(|head| match (self.small, heading.depth) {
+                        (true, 1 | 2) => head.text_base(),
+                        (true, _) => head.text_sm(),
+                        (false, 1) => head.text_2xl(),
+                        (false, 2) => head.text_xl(),
+                        (false, 3) => head.text_lg(),
+                        (false, _) => head.text_base(),
                     })
                     .child(words)
                     .into_any_element()
@@ -404,6 +424,7 @@ impl Drawing<'_> {
                 let id = self.next_id("code");
                 CodeView::new(id, code.value.clone())
                     .language(code.lang.clone().unwrap_or_default())
+                    .flat(self.flat_code)
                     .when_some(self.copy.clone(), |view, (name, done)| {
                         view.copy(name, done)
                     })
@@ -515,6 +536,8 @@ impl RenderOnce for Markdown {
             palette,
             copy: self.copy,
             open,
+            flat_code: self.flat_code,
+            small: self.small,
             count: 0,
         };
         let blocks = tree
@@ -527,6 +550,7 @@ impl RenderOnce for Markdown {
             .flex()
             .flex_col()
             .gap(px(BLOCK_GAP))
+            .when(self.small, |words| words.text_sm())
             .text_color(palette.ink)
             .font_family(cx.theme().font_family.clone())
             .children(blocks)

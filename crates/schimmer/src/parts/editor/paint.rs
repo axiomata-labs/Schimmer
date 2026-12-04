@@ -186,6 +186,48 @@ fn fill_polygon(points: &[Point<Pixels>], colour: impl Into<Background>, window:
     }
 }
 
+/// A problem's sign centred on `middle`, in its severity's colour: a disc for an error, a triangle for a warning, a
+/// diamond for a note, a dot for a hint — the gutter's and a hover card's alike.
+pub(super) fn paint_sign(
+    severity: Severity,
+    middle: Point<Pixels>,
+    palette: &Palette,
+    window: &mut Window,
+) {
+    let colour = severity_colour(severity, palette);
+    let r = px(SIGN);
+    match severity {
+        Severity::Error => {
+            let disc = Bounds::new(middle - point(r, r), size(r * 2., r * 2.));
+            window.paint_quad(fill(disc, colour).corner_radii(r));
+        }
+        Severity::Warning => fill_polygon(
+            &[
+                point(middle.x, middle.y - r),
+                point(middle.x + r, middle.y + r * TRIANGLE_FOOT),
+                point(middle.x - r, middle.y + r * TRIANGLE_FOOT),
+            ],
+            colour,
+            window,
+        ),
+        Severity::Info => fill_polygon(
+            &[
+                point(middle.x, middle.y - r),
+                point(middle.x + r, middle.y),
+                point(middle.x, middle.y + r),
+                point(middle.x - r, middle.y),
+            ],
+            colour,
+            window,
+        ),
+        Severity::Hint => {
+            let dot = px(HINT_DOT);
+            let bounds = Bounds::new(middle - point(dot, dot), size(dot * 2., dot * 2.));
+            window.paint_quad(fill(bounds, colour).corner_radii(dot));
+        }
+    }
+}
+
 /// The first line of `text`.
 fn first_line(text: &str) -> &str {
     text.lines().next().unwrap_or_default()
@@ -600,38 +642,7 @@ impl Drawing {
     /// A problem's sign centred on `middle`, its shape telling as much as its colour: a disc for an error, a
     /// triangle for a warning, a diamond for information, a small dot for a hint.
     fn paint_sign(&self, severity: Severity, middle: Point<Pixels>, window: &mut Window) {
-        let colour = severity_colour(severity, &self.palette);
-        let r = px(SIGN);
-        match severity {
-            Severity::Error => {
-                let disc = Bounds::new(middle - point(r, r), size(r * 2., r * 2.));
-                window.paint_quad(fill(disc, colour).corner_radii(r));
-            }
-            Severity::Warning => fill_polygon(
-                &[
-                    point(middle.x, middle.y - r),
-                    point(middle.x + r, middle.y + r * TRIANGLE_FOOT),
-                    point(middle.x - r, middle.y + r * TRIANGLE_FOOT),
-                ],
-                colour,
-                window,
-            ),
-            Severity::Info => fill_polygon(
-                &[
-                    point(middle.x, middle.y - r),
-                    point(middle.x + r, middle.y),
-                    point(middle.x, middle.y + r),
-                    point(middle.x - r, middle.y),
-                ],
-                colour,
-                window,
-            ),
-            Severity::Hint => {
-                let dot = px(HINT_DOT);
-                let bounds = Bounds::new(middle - point(dot, dot), size(dot * 2., dot * 2.));
-                window.paint_quad(fill(bounds, colour).corner_radii(dot));
-            }
-        }
+        paint_sign(severity, middle, &self.palette, window);
     }
 
     /// A problem's message after `row`'s text, its first line, quiet in its severity's colour.

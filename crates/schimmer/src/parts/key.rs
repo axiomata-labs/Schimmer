@@ -71,6 +71,8 @@ pub struct Key {
     half: Option<Half>,
     /// Whether it is small, to sit in a row of text.
     small: bool,
+    /// Whether a press leaves the focus where it is: a key on a card over an editor, whose keys do the same.
+    leaves_focus: bool,
     /// What a screen reader hears in place of its word ("Seite 5" for a key that says "5").
     spoken: Option<SharedString>,
 }
@@ -95,12 +97,21 @@ impl Key {
             half: None,
             spoken: None,
             small: false,
+            leaves_focus: false,
         }
     }
 
     /// What a screen reader hears in place of its word.
     pub(crate) fn spoken(mut self, spoken: impl Into<SharedString>) -> Self {
         self.spoken = Some(spoken.into());
+        self
+    }
+
+    /// A press leaves the focus where it is, and Tab passes it by — so it takes no Enter or Space: for a key on a
+    /// card over an editor, which keeps the keys, where a binding of the app's does the same.
+    #[cfg_attr(not(feature = "editor"), allow(dead_code))]
+    pub(crate) fn leaves_focus(mut self) -> Self {
+        self.leaves_focus = true;
         self
     }
 
@@ -267,6 +278,9 @@ impl RenderOnce for Key {
         };
         BaseButton::new(self.id)
             .track_focus(&focus)
+            .when(self.leaves_focus, |key| {
+                key.focusable(false).tab_stop(false)
+            })
             .disabled(self.disabled)
             .selected(self.chosen)
             // A key that can be chosen is a toggle to a screen reader, and says whether it is.

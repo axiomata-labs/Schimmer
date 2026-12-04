@@ -6,8 +6,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::editor::{
     CodeCard, CommandLine, CursorShape as EditorCursorShape, EditorCursor, EditorMark,
-    EditorMessage, EditorMode, EditorScreen, EditorView, MarkKind, ModeTone, Severity, Suggestion,
-    SuggestionList, SymbolKind,
+    EditorMessage, EditorMode, EditorScreen, EditorView, MarkKind, ModeTone, Problem, Severity,
+    Suggestion, SuggestionList, SymbolKind,
 };
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
@@ -142,13 +142,16 @@ pub fn group() -> Group {
                 about: "Was ein Editor von einem Sprachserver zeigt: Zeichen der Probleme neben den Nummern und \
                     ihre Meldung hinter der Zeile, ein Symbol als Verweis, solange ⌘ gehalten wird, die Liste \
                     einer Vervollständigung und der Code-Aktionen (SuggestionList) und die Karte einer \
-                    Dokumentation oder Signatur (CodeCard). Liste und Karte lassen Tasten und Fokus beim Editor: \
-                    der Kern der App bewegt das Licht.",
+                    Dokumentation oder Signatur (CodeCard: oben die Probleme mit dem Zeichen der Randspalte, der \
+                    Pfad leise, der Code flach auf der Karte, die Doku, unten eine Aktion mit ihren Tasten; ein \
+                    Verlauf, solange mehr folgt). Liste und Karte lassen Tasten und Fokus beim Editor: der Kern der \
+                    App bewegt das Licht.",
                 states: vec![
                     state!("Probleme", editor_problems),
                     state!("Vervollständigung", editor_completion),
                     state!("Code-Aktionen", editor_actions),
                     state!("Hover", editor_hover),
+                    state!("Problem", editor_problem_card),
                     state!("Signatur", editor_signature),
                 ],
             },
@@ -458,10 +461,15 @@ fn editor_actions(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
 /// The pointer rests on the call of `count`: its documentation on a card above it.
 fn editor_hover(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(12, "count", 0);
-    let card = CodeCard::new("editor-hover-card", "Dokumentation").markdown(
-        "```rust\nfn count(text: &str) -> HashMap<&str, usize>\n```\n\nCounts how often each word occurs — \
-         ideographs as well. Words are split at **white space**.",
-    );
+    let card = CodeCard::new("editor-hover-card", "Dokumentation")
+        .path("katalog::sample")
+        .code("rust", "fn count(text: &str) -> HashMap<&str, usize>")
+        .markdown(
+            "Counts how often each word occurs — ideographs as well. Words are split at **white space**; \
+             punctuation stays with its word.\n\n# Examples\n\n```rust\nlet seen = count(\"a b a\");\n\
+             assert_eq!(seen[\"a\"], 2);\n```\n\nSee also `str::split_whitespace`.",
+        )
+        .most(size(px(460.), px(220.)));
     let sample = Sample {
         current: 14,
         cursors: vec![editing::cursor(14, 4, EditorCursorShape::Bar)],
@@ -470,6 +478,39 @@ fn editor_hover(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     };
     let laid = vec![(row, cells.start, true, card.into_any_element())];
     editor_with("editor-hover", sample, 0., laid, window, cx)
+}
+
+/// The pointer rests on a mistake: the problem on top of the card, then what the thing is, a fix at its foot.
+fn editor_problem_card(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (row, cells) = editing::find(13, "\"1\"", 0);
+    let card = CodeCard::new("editor-problem-card", "Dokumentation")
+        .problems([
+            Problem::new(
+                Severity::Error,
+                "cannot add `&str` to `u8`\nno implementation for `u8 + &str`",
+            )
+            .source("rustc E0277")
+            .spoken("Fehler"),
+            Problem::new(
+                Severity::Hint,
+                "consider parsing the string: `\"1\".parse::<u8>()`",
+            )
+            .source("rustc")
+            .spoken("Hinweis"),
+        ])
+        .path("core::primitive")
+        .code("rust", "&'static str")
+        .markdown("String slices: a view into a string, borrowed for as long as the program runs.")
+        .action("Fix…", Some("cmd-.".into()), |_, _| {});
+    let sample = Sample {
+        current: 13,
+        cursors: vec![editing::cursor(row, cells.start, EditorCursorShape::Bar)],
+        marks: vec![editing::mark(row, cells.clone(), MarkKind::Error)],
+        problems: vec![(13, Severity::Error, "cannot add `&str` to `u8`")],
+        ..Sample::default()
+    };
+    let laid = vec![(row, cells.start, true, card.into_any_element())];
+    editor_with("editor-problem-card", sample, 0., laid, window, cx)
 }
 
 /// Writing the call of `count`: its signature above, the parameter being written firmer, its words below.

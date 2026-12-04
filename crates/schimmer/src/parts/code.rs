@@ -303,6 +303,7 @@ pub struct CodeView {
     code: SharedString,
     language: SharedString,
     copy: Option<(SharedString, SharedString)>,
+    flat: bool,
 }
 
 impl CodeView {
@@ -313,6 +314,7 @@ impl CodeView {
             code: code.into(),
             language: SharedString::default(),
             copy: None,
+            flat: false,
         }
     }
 
@@ -325,6 +327,12 @@ impl CodeView {
     /// A key in its corner that copies it, named `name` ("Kopieren") and `done` for a moment after ("Kopiert").
     pub fn copy(mut self, name: impl Into<SharedString>, done: impl Into<SharedString>) -> Self {
         self.copy = Some((name.into(), done.into()));
+        self
+    }
+
+    /// Without a ground and room of its own: on a sheet that already is the ground — a hover card's code.
+    pub fn flat(mut self, flat: bool) -> Self {
+        self.flat = flat;
         self
     }
 }
@@ -370,14 +378,15 @@ impl RenderOnce for CodeView {
             .id(self.id.clone())
             .relative()
             .w_full()
-            .rounded(px(CODE_CORNER))
-            .bg(palette.well)
+            .when(!self.flat, |view| {
+                view.rounded(px(CODE_CORNER)).bg(palette.well)
+            })
             .text_color(palette.ink)
             .child(
                 div()
                     .id((self.id, "lines"))
                     .overflow_x_scroll()
-                    .p(px(CODE_PAD))
+                    .when(!self.flat, |lines| lines.p(px(CODE_PAD)))
                     .font_family(mono)
                     .text_sm()
                     .flex()

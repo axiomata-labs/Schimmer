@@ -40,7 +40,7 @@ use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
-pub use card::CodeCard;
+pub use card::{CodeCard, Problem};
 pub use model::{
     CommandLine, CursorGlide, CursorShape, EditorCursor, EditorFrame, EditorMark, EditorMessage,
     EditorMetrics, EditorMode, EditorMouse, EditorNote, EditorRow, EditorScreen, EditorText,
