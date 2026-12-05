@@ -44,7 +44,7 @@ const CURSOR_HEIGHT: f32 = 64.;
 /// The room between the cursor samples, px.
 const CURSOR_GAP: f32 = 12.;
 /// The row the shell's prompt waits on.
-const PROMPT_ROW: u16 = 13;
+pub(super) const PROMPT_ROW: u16 = 13;
 /// How wide and high an editor sample is, px.
 const EDITOR_WIDTH: f32 = 760.;
 const EDITOR_HEIGHT: f32 = 400.;

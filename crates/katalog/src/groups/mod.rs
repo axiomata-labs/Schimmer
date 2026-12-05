@@ -161,6 +161,8 @@ pub struct Store {
     pub count: i32,
     /// Whether the sheet sample stands open, and what the file dialogs answered last.
     pub sheet: bool,
+    /// Whether the sheet holding a terminal stands open.
+    pub terminal_sheet: bool,
     pub chosen_paths: Vec<SharedString>,
     /// The conversation sample: what was said, the field, the files waiting in it, whether an answer is being
     /// written — `chat_turn` counts the answers begun, so a stopped one stops coming —, and what a screen reader says.
@@ -391,6 +393,7 @@ impl Store {
             )],
             count: 3,
             sheet: false,
+            terminal_sheet: false,
             chosen_paths: Vec::new(),
             chat: vec![
                 Said {

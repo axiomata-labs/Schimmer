@@ -9,17 +9,25 @@ use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::files::{self, Pick};
 use schimmer::menus;
+use schimmer::parts::terminal::{TerminalView, program_takes};
 use schimmer::parts::{Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, show_toast};
 use schimmer::shell::{Shell, Side, Slab};
 use schimmer::window::{self, Opening};
 
-use super::{Ctx, Entry, Group};
+use super::tools::PROMPT_ROW;
+use super::{Ctx, Entry, Group, screens};
 use crate::state;
 
 actions!(
     katalog,
     [Quit, OpenSettings, NewWindow, ToggleLight, ToggleGlass]
 );
+
+/// How wide the sheet holding a terminal is, and how high its terminal, px.
+const TERMINAL_SHEET_WIDTH: f32 = 760.;
+const TERMINAL_SHEET_HEIGHT: f32 = 300.;
+/// The key that closes the sheet holding a terminal, with ⌘ on the Mac and Ctrl elsewhere: Escape is the program's.
+const TERMINAL_SHEET_CLOSE: &str = ".";
 
 pub fn group() -> Group {
     Group {
@@ -47,8 +55,9 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Sheet",
-                about: "Comes from above over the dimmed page; Tab stays inside, Esc closes.",
-                states: vec![state!("Sheet", sheet)],
+                about: "Comes from above over the dimmed page; Tab stays inside, Esc closes. One holding a terminal \
+                        leaves Esc to it and closes on a press beside it.",
+                states: vec![state!("Sheet", sheet), state!("Terminal", terminal_sheet)],
             },
             Entry {
                 title: "File dialogs",
@@ -145,6 +154,74 @@ fn sheet(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
                 )
                 .open(ctx.store.sheet)
                 .focus_into(ctx.store.project.focus_handle(cx))
+                .on_close(move |_, cx| close((), cx)),
+        )
+        .into_any_element()
+}
+
+/// Whether `keystroke` is the chord that closes the sheet holding a terminal.
+fn closes_terminal_sheet(keystroke: &Keystroke) -> bool {
+    let held = keystroke.modifiers;
+    let chord = if cfg!(target_os = "macos") {
+        held.platform && !held.control
+    } else {
+        held.control && !held.platform
+    };
+    keystroke.key == TERMINAL_SHEET_CLOSE && chord && !held.alt && !held.shift
+}
+
+/// A terminal in a sheet: Escape is the program's (vi, a prompt that asks), and so is Tab, so the way out is a press
+/// beside it, the key at its foot, or ⌘. (Ctrl+. elsewhere), which the terminal lets go. The program here is a
+/// stand-in that echoes what is typed.
+fn terminal_sheet(ctx: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (open, close, done, chord) = (
+        ctx.set(|store, ()| store.terminal_sheet = true),
+        ctx.set(|store, ()| store.terminal_sheet = false),
+        ctx.set(|store, ()| store.terminal_sheet = false),
+        ctx.set(|store, ()| store.terminal_sheet = false),
+    );
+    let screen = window.use_keyed_state("terminal-sheet", cx, |_, cx| {
+        screens::screen(screens::shell(), cx)
+    });
+    let typed = window.use_keyed_state("terminal-sheet-typed", cx, |_, _| String::new());
+    let echoed = screen.clone();
+    div()
+        .child(
+            Key::new("terminal-sheet-key", "Open terminal …")
+                .on_click(move |_, _, cx| open((), cx)),
+        )
+        .child(
+            Sheet::new("terminal-sheet", "Terminal")
+                .width(TERMINAL_SHEET_WIDTH)
+                .content(
+                    div()
+                        .h(px(TERMINAL_SHEET_HEIGHT))
+                        .on_key_down(move |event, _, cx| {
+                            if closes_terminal_sheet(&event.keystroke) {
+                                cx.stop_propagation();
+                                chord((), cx);
+                            }
+                        })
+                        .child(
+                            TerminalView::new("terminal-in-sheet", screens::name("Shell"), &screen)
+                                .takes_key(|keystroke| {
+                                    !closes_terminal_sheet(keystroke) && program_takes(keystroke)
+                                })
+                                .on_input(move |input, _, cx| {
+                                    let update = typed.update(cx, |typed, _| {
+                                        screens::echo(typed, input, PROMPT_ROW)
+                                    });
+                                    if let Some(update) = update {
+                                        echoed.update(cx, |screen, cx| screen.apply(update, cx));
+                                    }
+                                }),
+                        ),
+                )
+                .key(Key::new("terminal-sheet-done", "Done").on_click(move |_, _, cx| done((), cx)))
+                .open(ctx.store.terminal_sheet)
+                .focus_into(screen.focus_handle(cx))
+                .escape_closes(false)
+                .close_on_press_beside(true)
                 .on_close(move |_, cx| close((), cx)),
         )
         .into_any_element()

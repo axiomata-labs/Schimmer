@@ -2,6 +2,8 @@
 //! — a form to fill, a choice among many, the settings of one thing — with a title over it and its keys under it.
 //! Like the dialog it is modal: the Tab key stays in it and Escape asks to close. Unlike the dialog a press on the
 //! dimmed page does not close it: a sheet holds work, and a press beside it is too easily made to throw that away.
+//! A sheet that holds a terminal or an editor turns both round: Escape belongs to the program in it
+//! (`escape_closes(false)`), and the way out is a press beside it (`close_on_press_beside(true)`) or a key.
 //! It is controlled: the owner keeps whether it is open and is told when it asks to close. Opened, the focus goes
 //! into it — or into what the owner names; closed, back where it was.
 
@@ -44,6 +46,8 @@ pub struct Sheet {
     open: bool,
     on_close: Option<Closed>,
     focus_into: Option<FocusHandle>,
+    escape_closes: bool,
+    close_on_press_beside: bool,
 }
 
 impl Sheet {
@@ -58,6 +62,8 @@ impl Sheet {
             open: false,
             on_close: None,
             focus_into: None,
+            escape_closes: true,
+            close_on_press_beside: false,
         }
     }
 
@@ -91,7 +97,25 @@ impl Sheet {
         self
     }
 
-    /// Called when it asks to close: Escape. A press on the dimmed page does not ask.
+    /// Whether Escape asks it to close; so unless told. Not when what it holds needs the key itself — a terminal, where
+    /// Escape belongs to the program running in it, or an editor's modes: then Escape goes on to them. Such a sheet
+    /// still needs a way out by the keys alone, which the owner gives: a key at its foot the Tab key reaches, or a
+    /// chord of its own (⌘. on the Mac) — a terminal keeps the Tab key and Ctrl chords, so its `takes_key` must let
+    /// the chord go.
+    pub fn escape_closes(mut self, closes: bool) -> Self {
+        self.escape_closes = closes;
+        self
+    }
+
+    /// Whether a press on the dimmed page beside it asks it to close; not unless told, since a sheet holds work. A
+    /// sheet whose Escape belongs to what it holds wants this way out. The press never reaches the page behind.
+    pub fn close_on_press_beside(mut self, closes: bool) -> Self {
+        self.close_on_press_beside = closes;
+        self
+    }
+
+    /// Called when it asks to close: Escape (unless `escape_closes(false)`), or a press on the dimmed page beside it
+    /// if `close_on_press_beside(true)`.
     pub fn on_close(mut self, close: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(close));
         self
@@ -108,7 +132,10 @@ impl RenderOnce for Sheet {
         let viewport = room.size;
         let open = self.open;
         let shows = open || shown > 0.;
-        let escape = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
+        let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
+        let (beside, escape) = (Rc::clone(&close), close);
+        let (escape_closes, close_on_press_beside) =
+            (self.escape_closes, self.close_on_press_beside);
         let title = self.title;
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div().absolute().size_0().children(shows.then(|| {
@@ -133,8 +160,13 @@ impl RenderOnce for Sheet {
                                 .rounded(px(SLAB_RADIUS))
                                 .bg(palette.scrim.opacity(shown)),
                         )
-                        // A press on the dimmed page is nobody's: the page behind is out of reach, the sheet stays.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        // A press on the dimmed page never reaches the page behind; the sheet stays unless told.
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            cx.stop_propagation();
+                            if open && close_on_press_beside {
+                                beside(window, cx);
+                            }
+                        })
                         .child(
                             sheet(&palette)
                                 .id((self.id.clone(), "sheet"))
@@ -152,7 +184,7 @@ impl RenderOnce for Sheet {
                                 .mt(px(-DROP * (1. - shown)))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_key_down(move |event, window, cx| {
-                                    if open && event.keystroke.key == "escape" {
+                                    if open && escape_closes && event.keystroke.key == "escape" {
                                         cx.stop_propagation();
                                         escape(window, cx);
                                     }

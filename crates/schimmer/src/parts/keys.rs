@@ -12,9 +12,9 @@ use std::rc::Rc;
 use gpui_kit::base::slider::{SliderState, SliderValue};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, Focusable as _, InteractiveElement as _,
-    IntoElement, Modifiers, MouseButton, ParentElement as _, Render, Styled as _, TestAppContext,
-    Window, WindowOptions, div, point, px,
+    AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, Modifiers, MouseButton, ParentElement as _, Render,
+    Styled as _, TestAppContext, Window, WindowOptions, div, point, px,
 };
 
 use super::{Choice, Column, Dialog, Picker, Radio, Radios, Slider, Table, Tabs};
@@ -1219,29 +1219,55 @@ fn command_z_takes_back_the_app_s_step_unless_a_field_with_the_focus_takes_it(
     assert_eq!(*value.borrow(), 1);
 }
 
-/// A window with a page that counts its presses, and a sheet over it holding a field.
+/// What a window with a sheet over a page counted: presses on the page, the sheet's asks to close, and the Escapes
+/// that reached the field in it.
+#[derive(Default)]
+struct Counted {
+    presses: RefCell<usize>,
+    closes: RefCell<usize>,
+    escapes: RefCell<usize>,
+}
+
+/// A window with a page that counts its presses, and a sheet over it holding a field — one that closes as a sheet does
+/// unless told (`terminal`), or one as a terminal wants: Escape left to it, a press beside the way out.
 struct Sheeted {
     open: bool,
+    terminal: bool,
     field: FocusHandle,
-    presses: Rc<RefCell<usize>>,
-    closes: Rc<RefCell<usize>>,
+    counted: Rc<Counted>,
 }
 
 impl Render for Sheeted {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (presses, close) = (Rc::clone(&self.presses), cx.entity().downgrade());
+        let (pressed, escaped) = (Rc::clone(&self.counted), Rc::clone(&self.counted));
+        let close = cx.entity().downgrade();
         div()
             .size_full()
-            .on_mouse_down(MouseButton::Left, move |_, _, _| *presses.borrow_mut() += 1)
+            .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                *pressed.presses.borrow_mut() += 1
+            })
             .child(
                 super::Sheet::new("sheet", "Neues Projekt")
                     .open(self.open)
-                    .content(div().id("field").track_focus(&self.field).child("Name"))
+                    .content(
+                        div()
+                            .id("field")
+                            .debug_selector(|| "sheet-field".into())
+                            .track_focus(&self.field)
+                            .on_key_down(move |event, _, _| {
+                                if event.keystroke.key == "escape" {
+                                    *escaped.escapes.borrow_mut() += 1;
+                                }
+                            })
+                            .child("Name"),
+                    )
                     .focus_into(self.field.clone())
+                    .escape_closes(!self.terminal)
+                    .close_on_press_beside(self.terminal)
                     .on_close(move |_, cx| {
                         close
                             .update(cx, |sheeted, cx| {
-                                *sheeted.closes.borrow_mut() += 1;
+                                *sheeted.counted.closes.borrow_mut() += 1;
                                 sheeted.open = false;
                                 cx.notify();
                             })
@@ -1251,12 +1277,11 @@ impl Render for Sheeted {
     }
 }
 
-#[gpui_kit::test]
-fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape(
-    cx: &mut TestAppContext,
-) {
-    let (presses, closes) = (Rc::new(RefCell::new(0)), Rc::new(RefCell::new(0)));
-    let (pressed, closed) = (Rc::clone(&presses), Rc::clone(&closes));
+/// Opens a window with a sheet standing open over a page, as `Sheeted` with `terminal`: the window, the field in it,
+/// and what was counted.
+fn sheeted(terminal: bool, cx: &mut TestAppContext) -> (AnyWindowHandle, FocusHandle, Rc<Counted>) {
+    let counted = Rc::new(Counted::default());
+    let kept = Rc::clone(&counted);
     let field = Rc::new(RefCell::new(None));
     let kept_field = Rc::clone(&field);
     let window = cx
@@ -1269,9 +1294,9 @@ fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape
                     *kept_field.borrow_mut() = Some(handle.clone());
                     Sheeted {
                         open: true,
+                        terminal,
                         field: handle,
-                        presses: pressed,
-                        closes: closed,
+                        counted: kept,
                     }
                 })
             })
@@ -1280,26 +1305,86 @@ fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape
         .0;
     cx.run_until_parked();
     let field = field.borrow().clone().expect("the view was built");
+    (window, field, counted)
+}
+
+/// A press low on the dimmed page, far under the sheet.
+fn press_beside(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    let viewport = visual.update(|window, _| window.viewport_size());
+    visual.simulate_click(point(px(40.), viewport.height - px(40.)), Modifiers::none());
+    visual.run_until_parked();
+}
+
+/// A press on the field inside the sheet.
+fn press_inside(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    let field = visual
+        .debug_bounds("sheet-field")
+        .expect("the field was drawn");
+    visual.simulate_click(field.center(), Modifiers::none());
+    visual.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_sheet_takes_the_focus_keeps_the_page_from_presses_and_closes_only_on_escape(
+    cx: &mut TestAppContext,
+) {
+    let (window, field, counted) = sheeted(false, cx);
     let focused = cx
         .update_window(window, |_, window, _| field.is_focused(window))
         .unwrap();
     assert!(focused, "the field the owner named has the focus");
 
-    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
-    let viewport = visual.update(|window, _| window.viewport_size());
-    // Low on the dimmed page, far under the sheet.
-    visual.simulate_click(point(px(40.), viewport.height - px(40.)), Modifiers::none());
-    visual.run_until_parked();
-    assert_eq!(*presses.borrow(), 0, "the page behind is out of reach");
+    press_beside(window, cx);
     assert_eq!(
-        *closes.borrow(),
+        *counted.presses.borrow(),
+        0,
+        "the page behind is out of reach"
+    );
+    assert_eq!(
+        *counted.closes.borrow(),
         0,
         "a press beside a sheet does not throw its work away"
     );
 
     cx.simulate_keystrokes(window, "escape");
     cx.run_until_parked();
-    assert_eq!(*closes.borrow(), 1);
+    assert_eq!(*counted.closes.borrow(), 1);
+}
+
+#[gpui_kit::test]
+fn a_sheet_holding_a_terminal_leaves_escape_to_it_and_closes_on_a_press_beside(
+    cx: &mut TestAppContext,
+) {
+    let (window, _, counted) = sheeted(true, cx);
+    cx.simulate_keystrokes(window, "escape");
+    cx.run_until_parked();
+    assert_eq!(
+        *counted.escapes.borrow(),
+        1,
+        "Escape reaches what the sheet holds"
+    );
+    assert_eq!(*counted.closes.borrow(), 0, "and does not close it");
+
+    press_inside(window, cx);
+    assert_eq!(
+        *counted.closes.borrow(),
+        0,
+        "a press inside the sheet is not beside it"
+    );
+
+    press_beside(window, cx);
+    assert_eq!(
+        *counted.closes.borrow(),
+        1,
+        "a press beside it asks it to close"
+    );
+    assert_eq!(
+        *counted.presses.borrow(),
+        0,
+        "and does not reach the page behind"
+    );
 }
 
 /// A window with a plane at its top left, 400 by 300, keeping each view and each frame it is told of.
