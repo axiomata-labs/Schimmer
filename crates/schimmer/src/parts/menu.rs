@@ -17,7 +17,7 @@ use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
     sheet,
 };
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _};
+use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _, LABEL_LINE};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -417,7 +417,7 @@ impl RenderOnce for Picker {
                     .absolute()
                     .inset_0(),
             )
-            .child(label.min_w_0().truncate())
+            .child(label.min_w_0().line_height(relative(LABEL_LINE)).truncate())
             .child(
                 Icon::new(IconName::ChevronDown)
                     .small()

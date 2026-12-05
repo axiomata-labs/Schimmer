@@ -160,3 +160,8 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
   The editor's `compose(false)` tells it at once as text and lets the next printable key go to the system too, which
   ends the dead key and gives that key back as text (`parts/editor/input.rs`). Read from GPUI's sources
   (gpui-fast-macos 0.1.20, `window.rs`), not yet typed on a German keyboard (2026-12-03).
+- **A label cut short inside a key loses Ü's dots.** gpui-kit's `base::Button` sets `line_height(relative(1.))` so a
+  key's height is its padding alone; a child that is cut with an ellipsis (`truncate`, which clips) inherits that,
+  and Inter's ascent and descent need 1.21 of the font size: the dots over a capital and the tail of a "g" are cut
+  off. Such a label takes `line_height(relative(LABEL_LINE))` (`parts/mod.rs`); the catalog's group "Überlagerungen"
+  shows it in the rail (seen in Lohe's rail, 2026-12-05).

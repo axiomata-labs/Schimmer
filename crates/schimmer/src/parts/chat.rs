@@ -27,7 +27,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::field::inked;
-use super::{DISABLED, HOVER_VEIL, Inert as _, Key, Markdown, Tip, focus_of};
+use super::{DISABLED, HOVER_VEIL, Inert as _, Key, LABEL_LINE, Markdown, Tip, focus_of};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -374,6 +374,7 @@ impl RenderOnce for ChatAttachment {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
+                    .line_height(relative(LABEL_LINE))
                     .truncate()
                     .child(self.name.clone()),
             )
@@ -381,6 +382,7 @@ impl RenderOnce for ChatAttachment {
                 div()
                     .text_xs()
                     .text_color(palette.quiet)
+                    .line_height(relative(LABEL_LINE))
                     .truncate()
                     .child(detail)
             }));

@@ -188,6 +188,11 @@ const LIGHT_UP: Spring = Spring::new(Duration::from_millis(300)).with_damping(1.
 /// How much a key lightens under the pointer and darkens pressed, as a veil over its colour.
 pub(crate) const HOVER_VEIL: f32 = 0.08;
 pub(crate) const PRESS_VEIL: f32 = 0.12;
+/// The line height, of the font size, of a label clipped inside gpui-kit's `base::Button` (one that is cut short
+/// with an ellipsis); elsewhere a label inherits a roomier one. The key sets its text box to the font size, and a
+/// clip there cuts what rises above the capitals and hangs below the line — Ü's dots, Å's ring, a "g" — which
+/// Inter's ascent and descent (1.21 together) need room for.
+pub(crate) const LABEL_LINE: f32 = 1.25;
 
 /// A part that cannot be used still keeps its presses: one on a disabled key in a row is not the row's.
 trait Inert: InteractiveElement + Sized {

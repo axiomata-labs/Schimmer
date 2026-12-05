@@ -38,7 +38,7 @@ use gpui_kit::*;
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
-use crate::parts::{DISABLED, HOVER_VEIL, PRESS_VEIL, veiled};
+use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, veiled};
 use crate::ring::KeyedRing as _;
 use crate::theme::{Appearance, Glass};
 use layout::{Edge, Want, arrange, fold_wanted};
@@ -1681,7 +1681,7 @@ fn rail_view(
                 .child(
                     div()
                         .text_size(px(10.))
-                        .line_height(px(12.))
+                        .line_height(relative(LABEL_LINE))
                         .max_w(px(RAIL_FOLDED - FOLDED_NAME_INSET))
                         .truncate()
                         .child(page.label),
@@ -1706,7 +1706,14 @@ fn rail_view(
                 .when(here, |row| row.bg(palette.rail_wash))
                 .when(!here, |row| row.hover(|row| row.bg(palette.rail_wash)))
                 .child(sign)
-                .child(div().flex_1().min_w_0().truncate().child(page.label))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .line_height(relative(LABEL_LINE))
+                        .truncate()
+                        .child(page.label),
+                )
                 .children(count)
                 .into_any_element()
         }
@@ -1889,7 +1896,13 @@ fn rail_keys(
                             .px(px(KEY_SIDE))
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().min_w_0().truncate().child(tip))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .line_height(relative(LABEL_LINE))
+                                    .truncate()
+                                    .child(tip),
+                            )
                     } else {
                         key.w(px(ROW)).justify_center().tooltip(move |window, cx| {
                             crate::parts::Tip::new(tip.clone()).build(window, cx)

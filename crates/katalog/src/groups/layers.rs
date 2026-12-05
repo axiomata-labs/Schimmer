@@ -13,7 +13,7 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Ebenen",
+        title: "Überlagerungen",
         icon: IconName::Copy,
         lead: "Was über der Seite liegt und was sich öffnet.",
         source: include_str!("layers.rs"),

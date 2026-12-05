@@ -28,7 +28,7 @@ use gpui_kit::*;
 use super::field::inked;
 use super::intercept::intercept_keys;
 use super::table::Order;
-use super::{DISABLED, EDGE, focus_of};
+use super::{DISABLED, EDGE, LABEL_LINE, focus_of};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -647,7 +647,11 @@ fn head(
     let (frozen, width, least) = (drawn.laid.still, drawn.laid.widths[place], column.least);
     let grid = drawn.id.clone();
     let (sort_key, key_for_keys, drop_key) = (key.clone(), key.clone(), key.clone());
-    let words = div().min_w_0().truncate().child(column.name.clone());
+    let words = div()
+        .min_w_0()
+        .line_height(relative(LABEL_LINE))
+        .truncate()
+        .child(column.name.clone());
     let (before, after) = if column.end {
         (sign, None)
     } else {
