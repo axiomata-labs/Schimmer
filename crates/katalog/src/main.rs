@@ -59,7 +59,7 @@ const PAGE_GAP: f32 = 16.;
 const CARD_GAP: f32 = 14.;
 const STATES_GAP: f32 = 24.;
 /// The role of the well among the colours to try: a veil that keeps how much it lets through.
-const WELL: &str = "Mulde";
+const WELL: &str = "Well";
 /// The float of switches: its height and the room inside it, px.
 const FLOAT_HEIGHT: f32 = 48.;
 const FLOAT_PAD: f32 = 8.;
@@ -111,29 +111,29 @@ impl Sight {
 /// and the keys its hints show. The ticks follow how the catalog is seen.
 fn catalog_menus(sight: Sight) -> Vec<Menu> {
     vec![
-        Menu::new("Katalog")
-            .entry(Entry::action("Einstellungen …", OpenSettings).keys("secondary-,"))
+        Menu::new("Catalog")
+            .entry(Entry::action("Settings …", OpenSettings).keys("secondary-,"))
             .entry(Entry::separator())
-            .entry(Entry::services("Dienste"))
+            .entry(Entry::services("Services"))
             .entry(Entry::separator())
-            .entry(Entry::action("Katalog beenden", Quit).keys("secondary-q")),
-        Menu::new("Bearbeiten")
-            .entry(Entry::action("Rückgängig", schimmer::undo::Undo).os(OsAction::Undo))
-            .entry(Entry::action("Wiederholen", schimmer::undo::Redo).os(OsAction::Redo)),
-        Menu::new("Darstellung")
+            .entry(Entry::action("Quit Catalog", Quit).keys("secondary-q")),
+        Menu::new("Edit")
+            .entry(Entry::action("Undo", schimmer::undo::Undo).os(OsAction::Undo))
+            .entry(Entry::action("Redo", schimmer::undo::Redo).os(OsAction::Redo)),
+        Menu::new("View")
             .entry(
                 Entry::action("Papier", ToggleLight)
                     .keys("secondary-shift-l")
                     .checked(sight.light),
             )
             .entry(
-                Entry::action("Glas", ToggleGlass)
+                Entry::action("Glass", ToggleGlass)
                     .keys("secondary-shift-g")
                     .checked(sight.glass),
             )
             .entry(Entry::separator())
-            .entry(Entry::action("Leiste einklappen", shell::FoldRail)),
-        Menu::new("Fenster").entry(Entry::action("Neues Fenster", NewWindow).keys("secondary-n")),
+            .entry(Entry::action("Fold rail", shell::FoldRail)),
+        Menu::new("Window").entry(Entry::action("New window", NewWindow).keys("secondary-n")),
     ]
 }
 
@@ -144,7 +144,7 @@ fn set_menus(sight: Sight, cx: &mut App) {
     }
 }
 
-/// The colours a reader tries on the page "Eigene Farben", per appearance.
+/// The colours a reader tries on the page "Own colours", per appearance.
 #[derive(Clone, Copy, Default)]
 struct Trying {
     own: OwnColours,
@@ -203,7 +203,7 @@ impl Catalog {
                     })),
             )
             .child(
-                Choice::new("glass", ["Deckend", "Glas"])
+                Choice::new("glass", ["Solid", "Glass"])
                     .chosen(usize::from(sight.glass))
                     .on_pick(pick(|sight, index| Sight {
                         glass: index == 1,
@@ -211,7 +211,7 @@ impl Catalog {
                     })),
             )
             .child(
-                Choice::new("side", ["Links", "Oben", "Unten"])
+                Choice::new("side", ["Left", "Top", "Bottom"])
                     .chosen(match sight.side {
                         Side::Left => 0,
                         Side::Top => 1,
@@ -305,7 +305,7 @@ impl Catalog {
                     .child(
                         CodeView::new(code_id, code)
                             .language("rust")
-                            .copy("Kopieren", "Kopiert"),
+                            .copy("Copy", "Copied"),
                     ),
             );
             page = page.child(card);
@@ -313,15 +313,15 @@ impl Catalog {
         page.into_any_element()
     }
 
-    /// The page "Eigene Farben": the roles of the palette an app may colour, for the appearance shown, and every
+    /// The page "Own colours": the roles of the palette an app may colour, for the appearance shown, and every
     /// part wears them at once.
     fn colours_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let names = ColorNames::new(
-            "Sättigung und Helligkeit",
-            "Farbton",
-            "Deckkraft",
+            "Saturation and brightness",
+            "Hue",
+            "Opacity",
             "Hex",
-            "Vorgaben",
+            "Presets",
         );
         let palette = Palette::of(cx);
         let light = self.sight.light;
@@ -338,19 +338,19 @@ impl Catalog {
         );
         let roles: [Role; 6] = [
             (
-                "Akzent",
+                "Accent",
                 |c| c.accent,
                 |c, v| c.accent = Some(v),
                 |p| p.accent,
             ),
             (
-                "Gewählt",
+                "Chosen",
                 |c| c.chosen,
                 |c, v| c.chosen = Some(v),
                 |p| p.chosen,
             ),
-            ("Platte", |c| c.slab, |c, v| c.slab = Some(v), |p| p.slab),
-            ("Karte", |c| c.card, |c, v| c.card = Some(v), |p| p.card),
+            ("Slab", |c| c.slab, |c, v| c.slab = Some(v), |p| p.slab),
+            ("Card", |c| c.card, |c, v| c.card = Some(v), |p| p.card),
             (WELL, |c| c.well, |c, v| c.well = Some(v), |p| p.well),
             ("Rail", |c| c.rail, |c, v| c.rail = Some(v), |p| p.rail_top),
         ];
@@ -394,23 +394,23 @@ impl Catalog {
         v_flex()
             .gap(px(PAGE_GAP))
             .child(
-                Statement::new("Eigene Farben.")
+                Statement::new("Own colours.")
                     .lead(if light {
-                        "Für Papier, auf allen Seiten zugleich."
+                        "For Papier, on all pages at once."
                     } else {
-                        "Für Graphit, auf allen Seiten zugleich."
+                        "For Graphit, on all pages at once."
                     }),
             )
             .child(
-                Card::new().title("Rollen der Palette").child(
+                Card::new().title("Roles of the palette").child(
                     v_flex()
                         .gap(px(CARD_GAP))
                         .children(fields)
                         .child(div().text_sm().text_color(palette.quiet).child(
-                            "Wo eine App einen Grund färbt und keine Tinte, nimmt Schimmer die Tinte aus seiner \
-                             Helligkeit.",
+                            "Where an app colours a ground and no ink, Schimmer takes the ink from its \
+                             brightness.",
                         ))
-                        .child(h_flex().child(Key::new("own-reset", "Zurücksetzen").on_click(move |_, _, cx| {
+                        .child(h_flex().child(Key::new("own-reset", "Reset").on_click(move |_, _, cx| {
                             reset
                                 .update(cx, |catalog, cx| {
                                     catalog.trying = Trying::default();
@@ -453,8 +453,7 @@ impl Render for Catalog {
             .side(self.sight.side)
             .pages(pages)
             .apart(
-                page(count, IconName::Palette, "Eigene Farben")
-                    .tip("Eigene Farben auf allen Teilen ausprobieren"),
+                page(count, IconName::Palette, "Own colours").tip("Try own colours on all parts"),
             )
             .chosen(self.page);
         let content = if self.page < count {
@@ -463,7 +462,7 @@ impl Render for Catalog {
             self.colours_page(cx)
         };
         // Where the system has no menu bar of the app's own, the menus stand over the page.
-        let content = match menus::bar("menus", "Menüs", window, cx) {
+        let content = match menus::bar("menus", "Menus", window, cx) {
             Some(bar) => v_flex()
                 .size_full()
                 .child(bar)
@@ -588,7 +587,7 @@ fn main() {
         let opening = Opening::main(width, height)
             .least(WINDOW_LEAST.0, WINDOW_LEAST.1)
             .side(sight.side)
-            .title("Schimmer-Katalog");
+            .title("Schimmer Catalog");
         let desk = shot.is_some();
         let opened = window::open(&opening, cx, |window, cx| {
             cx.new(|cx| {

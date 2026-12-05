@@ -16,48 +16,48 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Inhalt",
+        title: "Content",
         icon: IconName::BookOpen,
-        lead: "Text, Code, Messwerte und Diagramme.",
+        lead: "Text, code, readings and charts.",
         source: include_str!("content.rs"),
         entries: vec![
             Entry {
                 title: "Markdown",
-                about: "GFM, von Schimmer gezeichnet; Links mit der Tab-Taste, ← → und Enter.",
+                about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter.",
                 states: vec![state!("Text", markdown)],
             },
             Entry {
-                title: "Gespräch",
-                about: "Nachrichten beider Seiten in Markdown, mit Code und Anhängen; eine Antwort kommt Stück \
-                        für Stück, der Verlauf folgt ihr, solange man unten liest. Enter sendet, ⇧Enter bricht \
-                        die Zeile, das Feld wächst mit; während geschrieben wird, hält die Taste an.",
-                states: vec![state!("Verlauf", chat)],
+                title: "Chat",
+                about: "Messages from both sides in Markdown, with code and attachments; a reply arrives piece by \
+                        piece, and the log follows it while you read at the bottom. Enter sends, ⇧Enter breaks \
+                        the line, the field grows with it; while a reply is being written, the key stops it.",
+                states: vec![state!("History", chat)],
             },
             Entry {
-                title: "Medien-Player",
-                about: "Abspielen und Pause, die Zeitleiste — auch als Wellenform —, Lautstärke mit Pegel, \
-                        Geschwindigkeit; für ein Video die Fläche darüber. ← → springen fünf Sekunden.",
-                states: vec![state!("Aufnahme", audio), state!("Video", video)],
+                title: "Media player",
+                about: "Play and pause, the timeline — also as a waveform —, volume with a level meter, \
+                        speed; for a video the surface above. ← → skip five seconds.",
+                states: vec![state!("Recording", audio), state!("Video", video)],
             },
             Entry {
-                title: "Code und Kopieren",
-                about: "Code mit unterschiedenen Wörtern, und eine Taste, die einen Text kopiert.",
-                states: vec![state!("Code", code), state!("Kopieren", copy)],
+                title: "Code and copy",
+                about: "Code with its words told apart, and a key that copies a text.",
+                states: vec![state!("Code", code), state!("Copy", copy)],
             },
             Entry {
-                title: "Messanzeige und Karussell",
-                about: "Wie voll etwas ist; ein paar Folien, eine gezeigt.",
-                states: vec![state!("Messanzeige", gauge), state!("Karussell", carousel)],
+                title: "Gauge and carousel",
+                about: "How full something is; a few slides, one shown.",
+                states: vec![state!("Gauge", gauge), state!("Carousel", carousel)],
             },
             Entry {
-                title: "Diagramme",
-                about: "Linien und Flächen, Balken, Anteile, Punkte, eine Heatmap; ← → und der Zeiger lesen einen \
-                        Wert vor, in der Heatmap auch ↑ ↓.",
+                title: "Charts",
+                about: "Lines and areas, bars, shares, points, a heatmap; ← → and the pointer read out a \
+                        value, in the heatmap ↑ ↓ too.",
                 states: vec![
-                    state!("Linien", lines),
-                    state!("Balken", bars),
-                    state!("Anteile", pie),
-                    state!("Streuung", scatter),
+                    state!("Lines", lines),
+                    state!("Bars", bars),
+                    state!("Shares", pie),
+                    state!("Scatter", scatter),
                     state!("Heatmap", heatmap),
                     state!("Sparkline", sparkline),
                 ],
@@ -72,8 +72,8 @@ fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(Markdown::new(
             "readme",
             concat!(
-                "### Schimmer\n\nDie Teile der Familie, **selbst gezeichnet**, mit `Code` und ",
-                "[einem Link](https://example.org).\n\n- schwebende Platten\n- Teile, die ganz sind",
+                "### Schimmer\n\nThe family's parts, **drawn by itself**, with `code` and ",
+                "[a link](https://example.org).\n\n- floating slabs\n- parts that are whole",
             ),
         ))
         .into_any_element()
@@ -86,9 +86,9 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let messages = store.chat.iter().enumerate().map(|(index, said)| {
         let id = ("said", index);
         let message = if said.mine {
-            ChatMessage::mine(id, "Du", said.words.clone())
+            ChatMessage::mine(id, "You", said.words.clone())
         } else {
-            ChatMessage::theirs(id, "Aurora", said.words.clone()).copy("Kopieren", "Kopiert")
+            ChatMessage::theirs(id, "Aurora", said.words.clone()).copy("Copy", "Copied")
         };
         let files = said.files.iter().enumerate().map(|(place, &name)| {
             ChatAttachment::new(SharedString::from(format!("file-{index}-{place}")), name)
@@ -98,10 +98,10 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         files
             .fold(message, ChatMessage::attachment)
             .when(writing && index == last, |message| {
-                message.writing("Schreibt")
+                message.writing("Writing")
             })
     });
-    let log = ChatLog::new("log", "Verlauf")
+    let log = ChatLog::new("log", "History")
         .messages(messages)
         .announce(store.chat_said.clone());
     let send = ctx.catalog.clone();
@@ -123,19 +123,13 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         });
         ChatAttachment::new(("waiting", index), name)
             .detail("PNG, 240 KB")
-            .on_remove("Anhang entfernen", move |_, cx| remove(index, cx))
+            .on_remove("Remove attachment", move |_, cx| remove(index, cx))
     });
-    let input = ChatInput::new(
-        "message",
-        &store.chat_input,
-        "Nachricht",
-        "Senden",
-        "Anhalten",
-    )
-    .busy(writing)
-    .on_send(move |words, _, cx| super::chat(&send, words, cx))
-    .on_stop(move |_, cx| stop((), cx))
-    .on_attach("Datei anhängen", move |_, cx| attach("Skizze.png", cx));
+    let input = ChatInput::new("message", &store.chat_input, "Message", "Send", "Stop")
+        .busy(writing)
+        .on_send(move |words, _, cx| super::chat(&send, words, cx))
+        .on_stop(move |_, cx| stop((), cx))
+        .on_attach("Attach file", move |_, cx| attach("Sketch.png", cx));
     div()
         .w(px(560.))
         .h(px(440.))
@@ -146,7 +140,7 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             div()
                 .flex_1()
                 .min_h_0()
-                .child(ScrollArea::new("chat", "Gespräch", log).follow_end("Zum Neuesten")),
+                .child(ScrollArea::new("chat", "Chat", log).follow_end("To the latest")),
         )
         .child(waiting.fold(input, ChatInput::attachment))
         .into_any_element()
@@ -154,11 +148,11 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 /// The speeds the players offer, with their words.
 const SPEEDS: [(f32, &str); 6] = [
-    (0.5, "0,5×"),
-    (0.75, "0,75×"),
+    (0.5, "0.5×"),
+    (0.75, "0.75×"),
     (1., "1×"),
-    (1.25, "1,25×"),
-    (1.5, "1,5×"),
+    (1.25, "1.25×"),
+    (1.5, "1.5×"),
     (2., "2×"),
 ];
 /// How many of the recording's recent columns the level meter shows, and the level of silence, dBFS.
@@ -184,13 +178,7 @@ fn player(
     which: MediaOf,
 ) -> MediaPlayer {
     let names = MediaNames::new(
-        "Abspielen",
-        "Pause",
-        "Position",
-        "Lautstärke",
-        "Stumm",
-        "Ton an",
-        "Geschwindigkeit",
+        "Play", "Pause", "Position", "Volume", "Mute", "Unmute", "Speed",
     );
     let catalog = ctx.catalog.clone();
     let seek = ctx.set(|store, (which, at): (MediaOf, f32)| which(store).at = at);
@@ -232,7 +220,7 @@ fn audio(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let player = player(
         ctx,
         "audio",
-        "Aufnahme vom 3. Dezember",
+        "Recording of 3 December",
         &ctx.store.audio,
         |store| &mut store.audio,
     )
@@ -259,11 +247,9 @@ fn video(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         ))
         .text_color(palette.accent_ink)
         .text_xl()
-        .child("Sonnenaufgang");
-    let player = player(ctx, "video", "Sonnenaufgang", media, |store| {
-        &mut store.video
-    })
-    .surface(WIDESCREEN, frame);
+        .child("Sunrise");
+    let player =
+        player(ctx, "video", "Sunrise", media, |store| &mut store.video).surface(WIDESCREEN, frame);
     div().w(px(560.)).child(player).into_any_element()
 }
 
@@ -273,25 +259,25 @@ fn code(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             CodeView::new(
                 "code",
-                "fn main() {\n    // Ein Gruß\n    println!(\"Hallo, {}!\", 42);\n}",
+                "fn main() {\n    // A greeting\n    println!(\"Hello, {}!\", 42);\n}",
             )
             .language("rust")
-            .copy("Kopieren", "Kopiert"),
+            .copy("Copy", "Copied"),
         )
         .into_any_element()
 }
 
 fn copy(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    CopyKey::new("copy", "ada@beispiel.de", "Adresse kopieren", "Kopiert").into_any_element()
+    CopyKey::new("copy", "ada@example.org", "Copy address", "Copied").into_any_element()
 }
 
 fn gauge(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Gauge::new("memory", "Speicher", 0.72, "72 %").into_any_element()
+    Gauge::new("memory", "Memory", 0.72, "72 %").into_any_element()
 }
 
 fn carousel(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, slide| store.slide = slide);
-    let slides = ["Erste", "Zweite", "Dritte"].map(|name| {
+    let slides = ["First", "Second", "Third"].map(|name| {
         div()
             .size_full()
             .flex()
@@ -304,7 +290,7 @@ fn carousel(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(360.))
         .child(
-            Carousel::new("slides", "Folien", slides, "Vorige Folie", "Nächste Folie")
+            Carousel::new("slides", "Slides", slides, "Previous slide", "Next slide")
                 .shown(ctx.store.slide)
                 .height(140.)
                 .on_pick(move |slide, _, cx| set(slide, cx)),
@@ -318,11 +304,11 @@ fn lines(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             LineChart::new(
                 "mentions",
-                "Erwähnungen je Tag",
-                ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+                "Mentions per day",
+                ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
                 [
-                    Series::new("Erwähnungen", [120., 180., 150., 240., 310., 280., 350.]),
-                    Series::new("Quellen", [40., 60., 90., 80., 120., 150., 140.]),
+                    Series::new("Mentions", [120., 180., 150., 240., 310., 280., 350.]),
+                    Series::new("Sources", [40., 60., 90., 80., 120., 150., 140.]),
                 ],
             )
             .area()
@@ -337,8 +323,8 @@ fn bars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             BarChart::new(
                 "takes",
-                "Aufnahmen je Monat",
-                ["Jan", "Feb", "Mär", "Apr"],
+                "Takes per month",
+                ["Jan", "Feb", "Mar", "Apr"],
                 [12., 18., 9., 22.],
             )
             .height(140.),
@@ -352,7 +338,7 @@ fn scatter(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             ScatterChart::new(
                 "takes-scatter",
-                "Länge und Wörter je Aufnahme",
+                "Length and words per take",
                 [
                     Points::new(
                         "Aurora",
@@ -361,7 +347,7 @@ fn scatter(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                     Points::new("Ben", [(18., 70.), (30., 82.), (48., 120.), (62., 210.)]),
                 ],
             )
-            .axes("Länge", "Wörter")
+            .axes("Length", "Words")
             .format(
                 |seconds| format!("{seconds} s").into(),
                 |words| format!("{words}").into(),
@@ -385,9 +371,9 @@ fn heatmap(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             Heatmap::new(
                 "busy",
-                "Aufnahmen je Wochentag und Stunde",
-                ["Mo", "Di", "Mi", "Do", "Fr"],
-                hours.map(|hour| format!("{hour} Uhr")),
+                "Takes per weekday and hour",
+                ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                hours.map(|hour| format!("{hour}:00")),
                 values,
             )
             .format(|count| format!("{count}").into()),
@@ -398,8 +384,8 @@ fn heatmap(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn pie(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     PieChart::new(
         "storage",
-        "Speicher nach Art",
-        [("Stimmen", 42.), ("Sätze", 23.), ("Bilder", 18.)],
+        "Storage by kind",
+        [("Voices", 42.), ("Sentences", 23.), ("Images", 18.)],
     )
     .format(|value| format!("{value:.0} GB").into())
     .into_any_element()
@@ -408,7 +394,7 @@ fn pie(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn sparkline(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
         .gap(px(10.))
-        .child("Sichtbarkeit 48 %")
+        .child("Visibility 48 %")
         .child(Sparkline::new([30., 34., 31., 40., 44., 42., 48.]))
         .into_any_element()
 }

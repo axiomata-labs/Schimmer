@@ -18,57 +18,57 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Raum und Farbe",
+        title: "Space and colour",
         icon: IconName::PanelLeft,
-        lead: "Bereiche, die man rollt und zieht, und Farben.",
+        lead: "Areas that scroll and drag, and colours.",
         source: include_str!("space.rs"),
         entries: vec![
             Entry {
-                title: "Scrollbereich",
-                about: "Rollt mit Schimmers eigener Leiste; ein Halt für die Tab-Taste, ↑ ↓ rollen.",
-                states: vec![state!("Bereich", scroll_area)],
+                title: "Scroll area",
+                about: "Scrolls with Schimmer's own bar; one stop for the Tab key, ↑ ↓ scroll.",
+                states: vec![state!("Area", scroll_area)],
             },
             Entry {
-                title: "Zeichenfläche",
-                about: "Zwei Finger verschieben, Kneifen oder ⌘ mit dem Rad zoomt, die mittlere Taste oder \
-                        Leertaste mit Ziehen schiebt; ein Rahmen über dem freien Grund wählt, mit ⇧ dazu. \
-                        + − 0 und die Pfeile, wenn sie den Fokus hat.",
-                states: vec![state!("Fläche", plane)],
+                title: "Plane",
+                about: "Two fingers move, pinching or ⌘ with the wheel zooms, the middle button or \
+                        Space with dragging pans; a frame over the free ground chooses, with ⇧ adds. \
+                        + − 0 and the arrows when it has the focus.",
+                states: vec![state!("Plane", plane)],
             },
             Entry {
-                title: "Spalten, die nachrutschen",
-                about: "Karten füllen jede Spalte von oben: neben einer kurzen Karte bleibt kein Loch. So viele \
-                        Spalten, wie in die eigene Breite passen.",
-                states: vec![state!("Spalten", columns)],
+                title: "Columns that fill up",
+                about: "Cards fill each column from the top: no hole is left beside a short card. As many \
+                        columns as fit its own width.",
+                states: vec![state!("Columns", columns)],
             },
             Entry {
                 title: "Dock",
-                about: "Bereiche mit Reitern nebeneinander; ein Reiter wandert durch Ziehen oder ⌥← ⌥→.",
+                about: "Areas with tabs side by side; a tab moves by dragging or with ⌥← ⌥→.",
                 states: vec![state!("Dock", dock)],
             },
             Entry {
-                title: "Ziehen und Ablegen",
-                about: "Ziehen sortiert um, eine Linie zeigt wohin; Leertaste nimmt auf, ↑ ↓ ← → tragen, \
-                        Leertaste legt ab, Esc legt zurück.",
-                states: vec![state!("Liste", sort_list), state!("Brett", sort_board)],
+                title: "Drag and drop",
+                about: "Dragging reorders, a line shows where to; Space picks up, ↑ ↓ ← → carry, \
+                        Space drops, Esc puts back.",
+                states: vec![state!("List", sort_list), state!("Board", sort_board)],
             },
             Entry {
-                title: "Bild zuschneiden",
-                about: "Ecken und Kanten ziehen, den Rahmen verschieben; ← → ↑ ↓ verschieben, mit ⇧ weiter, \
-                        mit ⌥ wächst und schrumpft er. Mit fester Form nur an den Ecken.",
-                states: vec![state!("Frei", crop), state!("Quadrat", crop_square)],
+                title: "Crop a picture",
+                about: "Drag corners and edges, move the frame; ← → ↑ ↓ move it, with ⇧ further, \
+                        with ⌥ it grows and shrinks. With a fixed shape, at the corners only.",
+                states: vec![state!("Free", crop), state!("Square", crop_square)],
             },
             Entry {
-                title: "Seitenverhältnis",
-                about: "Was es hält, behält seine Form, wie breit es auch steht.",
+                title: "Aspect ratio",
+                about: "What it holds keeps its shape, however wide it stands.",
                 states: vec![state!("16 : 9", aspect)],
             },
             Entry {
-                title: "Farbwahl",
-                about: "Fläche, Farbton, Deckkraft, Hex und Vorgaben; ein Farbfeld öffnet den Wähler.",
+                title: "Colour picker",
+                about: "Area, hue, opacity, hex and presets; a colour field opens the picker.",
                 states: vec![
-                    state!("Wähler", color_picker),
-                    state!("Farbfeld", color_field),
+                    state!("Picker", color_picker),
+                    state!("Colour field", color_field),
                 ],
             },
         ],
@@ -78,10 +78,10 @@ pub fn group() -> Group {
 fn scroll_area(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let lines = v_flex()
         .gap(px(6.))
-        .children((1..=30).map(|line| div().child(format!("Zeile {line}"))));
+        .children((1..=30).map(|line| div().child(format!("Line {line}"))));
     div()
         .w(px(260.))
-        .child(ScrollArea::new("lines", "Zeilen", lines).height(160.))
+        .child(ScrollArea::new("lines", "Lines", lines).height(160.))
         .into_any_element()
 }
 
@@ -100,11 +100,11 @@ fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         store.dock[to].0.push(title);
         store.dock[to].1 = store.dock[to].0.len() - 1;
     });
-    let mut dock = Dock::new("dock", "Arbeitsbereich", "Breite")
+    let mut dock = Dock::new("dock", "Workspace", "Width")
         .on_pick(move |area, tab, _, cx| pick((area, tab), cx))
         .on_move(move |from, tab, to, _, cx| shift((from, tab, to), cx));
     for (place, (tabs, chosen)) in ctx.store.dock.iter().enumerate() {
-        let name = ["Links", "Mitte", "Rechts"][place % 3];
+        let name = ["Left", "Middle", "Right"][place % 3];
         let area = DockArea::new(
             name,
             tabs.iter()
@@ -120,10 +120,10 @@ const THING: (f32, f32) = (100., 40.);
 const THING_CORNER: f32 = 10.;
 /// What lies on the sample's plane: a name and its place, in the plane's units.
 const PLANE_THINGS: [(&str, f32, f32); 4] = [
-    ("Quelle", 40., 40.),
+    ("Source", 40., 40.),
     ("Filter", 220., 90.),
-    ("Mischer", 120., 200.),
-    ("Ausgang", 320., 230.),
+    ("Mixer", 120., 200.),
+    ("Output", 320., 230.),
 ];
 
 fn plane(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
@@ -150,7 +150,7 @@ fn plane(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     });
     let chosen = ctx.store.plane_chosen.clone();
     let palette = Palette::of(cx);
-    let plane = Plane::new("plane", "Zeichenfläche", move |view, _, _| {
+    let plane = Plane::new("plane", "Plane", move |view, _, _| {
         div()
             .size_full()
             .children(
@@ -210,7 +210,7 @@ fn crop(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             ImageCrop::new(
                 "crop",
-                "Ausschnitt der Dünen",
+                "Crop of the dunes",
                 picture,
                 CROPPED_RATIO,
                 ctx.store.crop,
@@ -228,7 +228,7 @@ fn crop_square(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(
             ImageCrop::new(
                 "crop-square",
-                "Profilbild",
+                "Profile picture",
                 picture,
                 CROPPED_RATIO,
                 ctx.store.crop_square,
@@ -252,11 +252,11 @@ fn aspect(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 /// The names a colour picker's parts have for a screen reader: the app's.
 fn names() -> ColorNames {
     ColorNames::new(
-        "Sättigung und Helligkeit",
-        "Farbton",
-        "Deckkraft",
+        "Saturation and brightness",
+        "Hue",
+        "Opacity",
         "Hex",
-        "Vorgaben",
+        "Presets",
     )
 }
 
@@ -275,7 +275,7 @@ fn color_picker(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn color_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, colour| store.colour = colour);
-    ColorField::new("accent", "Akzent", &names(), ctx.store.colour)
+    ColorField::new("accent", "Accent", &names(), ctx.store.colour)
         .on_change(move |colour, _, cx| set(colour, cx))
         .into_any_element()
 }
@@ -287,8 +287,8 @@ fn sort_list(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     div()
         .w(px(280.))
         .child(
-            SortLane::new("list", "todo", "Zu tun", items)
-                .taken_name("aufgenommen")
+            SortLane::new("list", "todo", "To do", items)
+                .taken_name("picked up")
                 .on_move(move |to, _, cx| moved(to.clone(), cx)),
         )
         .into_any_element()
@@ -300,7 +300,7 @@ fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         let moved = ctx.set(|store, to: SortMove| super::sorted(&mut store.board, &to));
         let items = names.iter().map(|name| item(name, &palette));
         SortLane::new("board", *key, *key, items)
-            .taken_name("aufgenommen")
+            .taken_name("picked up")
             .on_move(move |to, _, cx| moved(to.clone(), cx))
     });
     div()
@@ -325,16 +325,16 @@ fn columns(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         Card::new().title(title).child(
             v_flex()
                 .gap(px(6.))
-                .children((1..=lines).map(|line| format!("Zeile {line}"))),
+                .children((1..=lines).map(|line| format!("Line {line}"))),
         )
     };
     let columns = Columns::new("sample-columns")
         .min_column(220.)
         .item("mails", card("Mails", 12))
-        .item("files", card("Dateien", 3))
-        .item("calendar", card("Kalender", 5))
-        .item("contacts", card("Kontakte", 2))
-        .item("notes", card("Notizen", 7));
+        .item("files", card("Files", 3))
+        .item("calendar", card("Calendar", 5))
+        .item("contacts", card("Contacts", 2))
+        .item("notes", card("Notes", 7));
     // Its room gives it a width, as a slab does: the columns are counted from it.
     div().w(px(720.)).child(columns).into_any_element()
 }

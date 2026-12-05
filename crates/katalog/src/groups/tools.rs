@@ -56,103 +56,99 @@ const LARGE_EVERY: u32 = 40;
 
 pub fn group() -> Group {
     Group {
-        title: "Entwickeln",
+        title: "Developer tools",
         icon: IconName::SquareTerminal,
-        lead: "Was die Werkzeuge eines Entwicklers zeigen.",
+        lead: "What a developer's tools show.",
         source: include_str!("tools.rs"),
         entries: vec![
             Entry {
                 title: "Graph",
-                about: "Was nach was kommt: Knoten in Spalten, je nachdem, wie viel vor ihnen liegt; der Zustand \
-                        als Farbe. Tab geht durch die Knoten, → ← entlang der Kanten, ↑ ↓ in einer Spalte; Enter \
-                        oder Doppelklick öffnet, Esc lässt los, F zeigt alles; ⇧ mit den Pfeilen verschiebt, + und \
-                        − zoomen.",
+                about: "What comes after what: nodes in columns by how much lies before them; the state as colour. Tab \
+                        moves through the nodes, → ← along the edges, ↑ ↓ within a column; Enter or double-click \
+                        opens, Esc lets go, F shows everything; ⇧ with the arrows pans, + and − zoom.",
                 states: vec![
                     state!("Plan", graph),
-                    state!("Gewählt", graph_chosen),
-                    state!("Breit", graph_large),
+                    state!("Chosen", graph_chosen),
+                    state!("Wide", graph_large),
                 ],
             },
             Entry {
                 title: "Diff",
-                about: "Die Änderungen einer Datei, untereinander oder nebeneinander; geänderte Wörter markiert, \
-                    Lücken gefaltet. ↑ ↓ wandern, ⌥↑ ⌥↓ von Änderung zu Änderung, Enter öffnet die Zeile, \
-                    ⇧⌘D wechselt die Ansicht, ziehen wählt Text, ⌘C kopiert.",
+                about: "A file's changes, stacked or side by side; changed words marked, gaps folded. ↑ ↓ walk, ⌥↑ ⌥↓ \
+                    from change to change, Enter opens the line, ⇧⌘D switches the view, dragging selects text, ⌘C \
+                    copies.",
                 states: vec![
-                    state!("Untereinander", diff),
-                    state!("Nebeneinander", diff_split),
-                    state!("Gefaltet", diff_folded),
-                    state!("Mit Knöpfen", diff_hunks),
-                    state!("Groß", diff_large),
-                    state!("Mit Einschub", diff_insert),
+                    state!("Unified", diff),
+                    state!("Split", diff_split),
+                    state!("Folded", diff_folded),
+                    state!("With buttons", diff_hunks),
+                    state!("Large", diff_large),
+                    state!("With comment", diff_insert),
                 ],
             },
             Entry {
                 title: "Terminal",
-                about: "Der Bildschirm eines Programms: Zellen in den 16, 256 oder beliebigen Farben, Rahmen, \
-                    Blöcke und die Pfeile einer Eingabezeile an die Zelle gezeichnet, der Cursor in seiner Form. \
-                    Tippen geht ans Programm, ziehen wählt (doppelt ein Wort, dreifach die Zeile), ⌘C kopiert, \
-                    ⌘V fügt ein, ⌘-Klick öffnet einen Link, das Rad blättert im Verlauf.",
+                about: "A program's screen: cells in the 16, 256 or any colours, frames, blocks and the arrows of an \
+                    input line drawn to the cell, the cursor in its shape. Typing goes to the program, dragging \
+                    selects (double for a word, triple for the line), ⌘C copies, ⌘V pastes, ⌘-click opens a link, the \
+                    wheel scrolls through the history.",
                 states: vec![
                     state!("Shell", terminal),
-                    state!("Farben", terminal_colours),
-                    state!("Vollbild", terminal_full),
-                    state!("Auswahl", terminal_chosen),
-                    state!("Cursor", terminal_cursors),
+                    state!("Colours", terminal_colours),
+                    state!("Full screen", terminal_full),
+                    state!("Selection", terminal_chosen),
+                    state!("Cursors", terminal_cursors),
                 ],
             },
             Entry {
                 title: "Editor",
-                about: "Die Fläche eines Editors: Reihen mit Syntaxfarben, Zeilennummern, die Zeile des Cursors \
-                    getönt, eine Auswahl über Zeilen, Treffer einer Suche, Klammerpaare und Diagnosen als \
-                    Wellenlinie; eine umbrochene Zeile ohne Nummer, breite Zeichen auf zwei Zellen. Den Text, \
-                    das Umbrechen und was eine Taste tut rechnet der Kern der App; hier blättern Rad und \
-                    Scrollbalken, tippen geht nicht. Dazu Faltungen mit Chevron und Pille, Einrückungslinien, \
-                    oben angepinnte Kopfzeilen, eine Minimap und das Gleiten des Cursors; die Stopps eines \
-                    Snippets und die Spur, die ein Agent in der Datei hinterlässt.",
+                about: "An editor's surface: rows with syntax colours, line numbers, the cursor's line tinted, a \
+                    selection across lines, search matches, bracket pairs and diagnostics as a wavy line; a wrapped \
+                    line without a number, wide characters on two cells. The text, the wrapping and what a key does \
+                    are the app's core's work; here the wheel and the scrollbar scroll, typing does nothing. Plus \
+                    folds with a chevron and a pill, indent guides, headers pinned at the top, a minimap and the \
+                    cursor's glide; the stops of a snippet and the trail an agent leaves in the file.",
                 states: vec![
                     state!("Code", editor),
-                    state!("Suche", editor_found),
-                    state!("Cursor", editor_cursors),
-                    state!("Gefaltet", editor_folded),
+                    state!("Search", editor_found),
+                    state!("Cursors", editor_cursors),
+                    state!("Folded", editor_folded),
                     state!("Sticky", editor_sticky),
                     state!("Minimap", editor_minimap),
-                    state!("Gleiten", editor_glide),
+                    state!("Glide", editor_glide),
                     state!("Snippet", editor_snippet),
-                    state!("Spur", editor_trail),
+                    state!("Trail", editor_trail),
                 ],
             },
             Entry {
                 title: "Vi",
-                about: "Ein Editor mit Modi: die Pille des Modus unten rechts — ruhig im Normalmodus, im Akzent, \
-                    wo er schreibt —, davor ein halb getippter Befehl und das Register eines Makros; die \
-                    unterste Reihe für die Befehlszeile mit eigenem Cursor oder eine Meldung, Fehler in Rot. Die \
-                    Tasten gehen an den Kern der App; tote Tasten kommen außerhalb des Schreibens sofort als ihr \
-                    Zeichen (compose).",
+                about: "An editor with modes: the mode's pill at the bottom right — quiet in normal mode, in the \
+                    accent where it writes —, before it a half-typed command and a macro's register; the bottom row \
+                    for the command line with its own cursor or a message, errors in red. The keys go to the app's \
+                    core; dead keys outside writing arrive at once as their own character (compose).",
                 states: vec![
                     state!("Normal", vi_normal),
-                    state!("Einfügen", vi_insert),
-                    state!("Visuell", vi_visual),
-                    state!("Befehl", vi_command),
-                    state!("Meldung", vi_message),
+                    state!("Insert", vi_insert),
+                    state!("Visual", vi_visual),
+                    state!("Command", vi_command),
+                    state!("Message", vi_message),
                 ],
             },
             Entry {
-                title: "Sprachserver",
-                about: "Was ein Editor von einem Sprachserver zeigt: Zeichen der Probleme neben den Nummern und \
-                    ihre Meldung hinter der Zeile, ein Symbol als Verweis, solange ⌘ gehalten wird, die Liste \
-                    einer Vervollständigung und der Code-Aktionen (SuggestionList) und die Karte einer \
-                    Dokumentation oder Signatur (CodeCard: oben die Probleme mit dem Zeichen der Randspalte, der \
-                    Pfad leise, der Code flach auf der Karte, die Doku, unten eine Aktion mit ihren Tasten; ein \
-                    Verlauf, solange mehr folgt). Liste und Karte lassen Tasten und Fokus beim Editor: der Kern der \
-                    App bewegt das Licht.",
+                title: "Language server",
+                about: "What an editor shows of a language server: signs for problems beside the numbers and their \
+                    message after the line, a symbol as a link while ⌘ is held, the list of a completion and of code \
+                    actions (SuggestionList) and the card of a documentation or signature (CodeCard: the problems on \
+                    top with the sign of the margin, the path quiet, the code flat on the card, the docs, an action \
+                    at the foot with its keys; a fade while more follows). List and card leave keys and focus with \
+                    the editor: the app's core moves the light.",
                 states: vec![
-                    state!("Probleme", editor_problems),
-                    state!("Vervollständigung", editor_completion),
-                    state!("Code-Aktionen", editor_actions),
+                    state!("Problems", editor_problems),
+                    state!("Completion", editor_completion),
+                    state!("Code actions", editor_actions),
                     state!("Hover", editor_hover),
                     state!("Problem", editor_problem_card),
-                    state!("Signatur", editor_signature),
+                    state!("Signature", editor_signature),
                 ],
             },
         ],
@@ -190,7 +186,7 @@ fn terminal_colours(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     });
     terminal_framed(TerminalView::new(
         "terminal-colours",
-        screens::name("Farben"),
+        screens::name("Colours"),
         &screen,
     ))
 }
@@ -201,7 +197,7 @@ fn terminal_full(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     });
     terminal_framed(TerminalView::new(
         "terminal-full",
-        screens::name("Prozesse"),
+        screens::name("Processes"),
         &screen,
     ))
 }
@@ -215,7 +211,7 @@ fn terminal_chosen(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     });
     terminal_framed(TerminalView::new(
         "terminal-chosen",
-        screens::name("Auswahl"),
+        screens::name("Selection"),
         &screen,
     ))
 }
@@ -223,8 +219,8 @@ fn terminal_chosen(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
 fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let shapes = [
         ("Block", CursorShape::Block, "ls"),
-        ("Strich", CursorShape::Underline, "cd .."),
-        ("Balken", CursorShape::Bar, "git status"),
+        ("Underline", CursorShape::Underline, "cd .."),
+        ("Bar", CursorShape::Bar, "git status"),
     ];
     let mut row = div().flex().gap(px(CURSOR_GAP));
     for (name, shape, command) in shapes {
@@ -271,7 +267,7 @@ fn editor(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-code", sample, 0., window, cx)
 }
 
-/// A search for „und“ in what was chosen, standing on its second match; the cursor's word where it occurs again,
+/// A search for "and" in what was chosen, standing on its second match; the cursor's word where it occurs again,
 /// a bracket pair, and the other diagnostics.
 fn editor_found(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let mut marks: Vec<EditorMark> = [12, 13]
@@ -279,7 +275,7 @@ fn editor_found(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         .flat_map(|line| editing::whole_line(line, MarkKind::FindScope))
         .collect();
     marks.extend((0..3).map(|nth| {
-        let (row, cells) = editing::find(12, "und", nth);
+        let (row, cells) = editing::find(12, "and", nth);
         let kind = if nth == 1 {
             MarkKind::MatchCurrent
         } else {
@@ -325,7 +321,7 @@ fn editor_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-cursors", sample, 0., window, cx)
 }
 
-/// A snippet's loop filled in: its first stop, „word“, chosen with the cursor at its end; its second, „text“, framed;
+/// A snippet's loop filled in: its first stop, "word", chosen with the cursor at its end; its second, "text", framed;
 /// its last, at the end of the body, a line where it takes no cell.
 fn editor_snippet(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, word) = editing::find(5, "word", 0);
@@ -394,7 +390,7 @@ fn editor_problems(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-problems", sample, 0., window, cx)
 }
 
-/// A completion after „words.ge“: what matched firmer, the kinds as badges, the types at the right; the core moves
+/// A completion after "words.ge": what matched firmer, the kinds as badges, the types at the right; the core moves
 /// the light, the editor keeps the keys.
 fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(14, "get", 0);
@@ -421,7 +417,7 @@ fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
             .matched([matched])
             .detail(detail)
     });
-    let list = SuggestionList::new("editor-completion-list", "Vorschläge", items).lit(Some(0));
+    let list = SuggestionList::new("editor-completion-list", "Suggestions", items).lit(Some(0));
     let sample = Sample {
         current: 14,
         cursors: vec![editing::cursor(
@@ -435,7 +431,7 @@ fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_with("editor-completion", sample, 0., laid, window, cx)
 }
 
-/// What can be done at „mut“, numbered as the keys that take it; what cannot is greyed, its reason a tooltip.
+/// What can be done at "mut", numbered as the keys that take it; what cannot is greyed, its reason a tooltip.
 fn editor_actions(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(4, "mut", 0);
     let items = [
@@ -444,7 +440,7 @@ fn editor_actions(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         Suggestion::new("Inline `seen`"),
         Suggestion::new("Extract into function").disabled("Select an expression first"),
     ];
-    let list = SuggestionList::new("editor-actions-list", "Aktionen", items)
+    let list = SuggestionList::new("editor-actions-list", "Actions", items)
         .numbered(true)
         .width(280.)
         .lit(Some(0));
@@ -461,7 +457,7 @@ fn editor_actions(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
 /// The pointer rests on the call of `count`: its documentation on a card above it.
 fn editor_hover(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(12, "count", 0);
-    let card = CodeCard::new("editor-hover-card", "Dokumentation")
+    let card = CodeCard::new("editor-hover-card", "Documentation")
         .path("katalog::sample")
         .code("rust", "fn count(text: &str) -> HashMap<&str, usize>")
         .markdown(
@@ -483,20 +479,20 @@ fn editor_hover(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
 /// The pointer rests on a mistake: the problem on top of the card, then what the thing is, a fix at its foot.
 fn editor_problem_card(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(13, "\"1\"", 0);
-    let card = CodeCard::new("editor-problem-card", "Dokumentation")
+    let card = CodeCard::new("editor-problem-card", "Documentation")
         .problems([
             Problem::new(
                 Severity::Error,
                 "cannot add `&str` to `u8`\nno implementation for `u8 + &str`",
             )
             .source("rustc E0277")
-            .spoken("Fehler"),
+            .spoken("Error"),
             Problem::new(
                 Severity::Hint,
                 "consider parsing the string: `\"1\".parse::<u8>()`",
             )
             .source("rustc")
-            .spoken("Hinweis"),
+            .spoken("Hint"),
         ])
         .path("core::primitive")
         .code("rust", "&'static str")
@@ -518,7 +514,7 @@ fn editor_signature(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(12, "count(", 0);
     let code = "fn count(text: &str) -> HashMap<&str, usize>";
     let spans = editing::spans_of(3);
-    let card = CodeCard::new("editor-signature-card", "Signatur")
+    let card = CodeCard::new("editor-signature-card", "Signature")
         .signature(code, spans, Some(9..19))
         .markdown("`text` — the words to count, split at white space.");
     let sample = Sample {
@@ -530,7 +526,7 @@ fn editor_signature(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_with("editor-signature", sample, 0., laid, window, cx)
 }
 
-/// Vi waiting for a command: a block cursor, „2d“ half typed before the quiet pill.
+/// Vi waiting for a command: a block cursor, "2d" half typed before the quiet pill.
 fn vi_normal(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let sample = Sample {
         current: 5,
@@ -573,15 +569,15 @@ fn vi_visual(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("vi-visual", sample, 0., window, cx)
 }
 
-/// A substitution being written in the bottom row, its cursor its own; the matches of „und“ in the text.
+/// A substitution being written in the bottom row, its cursor its own; the matches of "and" in the text.
 fn vi_command(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let marks = (0..3)
         .map(|nth| {
-            let (row, cells) = editing::find(12, "und", nth);
+            let (row, cells) = editing::find(12, "and", nth);
             editing::mark(row, cells, MarkKind::Match)
         })
         .collect();
-    let text = "%s/und/oder/g";
+    let text = "%s/and/or/g";
     let sample = Sample {
         current: 12,
         cursors: vec![editing::cursor(12, 4, EditorCursorShape::Block)],
@@ -753,17 +749,14 @@ fn graph(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(graph_framed(
             GraphView::new("graph", "Plan", plan.nodes.clone(), plan.edges.clone())
                 .chosen(ctx.store.graph_chosen)
-                .words(graph_german())
+                .words(graph_words())
                 .on_choose(move |id, _, cx| chose(id, cx))
                 .on_open(move |id, _, cx| {
                     let title = named
                         .iter()
                         .find(|node| node.id == id)
                         .map(|node| node.title.clone());
-                    opened(
-                        format!("Geöffnet: {}", title.unwrap_or_default()).into(),
-                        cx,
-                    )
+                    opened(format!("Opened: {}", title.unwrap_or_default()).into(), cx)
                 }),
         ))
         .child(ctx.store.graph_said.clone())
@@ -780,7 +773,7 @@ fn graph_chosen(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             plan.edges.clone(),
         )
         .chosen(Some(3))
-        .words(graph_german()),
+        .words(graph_words()),
     )
 }
 
@@ -789,11 +782,11 @@ fn graph_large(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     graph_framed(
         GraphView::new(
             "graph-large",
-            "Großer Plan",
+            "Large plan",
             large.nodes.clone(),
             large.edges.clone(),
         )
-        .words(graph_german()),
+        .words(graph_words()),
     )
 }
 
@@ -805,15 +798,15 @@ fn graph_framed(view: GraphView) -> AnyElement {
         .into_any_element()
 }
 
-/// What the graph says of its states, in German.
-fn graph_german() -> GraphWords {
+/// What the graph says of its states, in English.
+fn graph_words() -> GraphWords {
     GraphWords {
-        neutral: "nicht begonnen".into(),
-        live: "läuft".into(),
-        attention: "braucht Aufmerksamkeit".into(),
-        waiting: "wartet".into(),
-        done: "fertig".into(),
-        failed: "gescheitert".into(),
+        neutral: "not started".into(),
+        live: "running".into(),
+        attention: "needs attention".into(),
+        waiting: "waiting".into(),
+        done: "done".into(),
+        failed: "failed".into(),
     }
 }
 
@@ -837,60 +830,60 @@ impl Plan {
             card(
                 1,
                 "Schema",
-                "Karten um Abhängigkeiten erweitern",
-                "Worker · integriert",
+                "Extend cards with dependencies",
+                "Worker · merged",
                 GraphTone::Done,
             ),
             card(
                 2,
-                "Ansicht",
-                "Den Plan als Graph zeigen",
-                "Worker · arbeitet",
+                "View",
+                "Show the plan as a graph",
+                "Worker · working",
                 GraphTone::Live,
             ),
             card(
                 3,
-                "Prüfung",
-                "Kreise in Abhängigkeiten ablehnen",
-                "Worker · fragt nach",
+                "Check",
+                "Reject cycles in dependencies",
+                "Worker · asking",
                 GraphTone::Attention,
             ),
             card(
                 4,
                 "Text",
-                "Dokumentation des Ablaufs",
-                "Writer · offen",
+                "Documentation of the flow",
+                "Writer · open",
                 GraphTone::Neutral,
             ),
             card(
                 5,
                 "Tests",
-                "Tests für das Layout",
-                "Tester · offen",
+                "Tests for the layout",
+                "Tester · open",
                 GraphTone::Neutral,
             ),
             card(
                 6,
-                "Daten",
-                "Alte Pläne übernehmen",
-                "Worker · gescheitert",
+                "Data",
+                "Import old plans",
+                "Worker · failed",
                 GraphTone::Failed,
             ),
             card(
                 101,
                 "Review",
-                "Review von #1",
-                "Reviewer · abgenommen",
+                "Review of #1",
+                "Reviewer · approved",
                 GraphTone::Done,
             ),
             card(
                 102,
                 "Review",
-                "Review von #2",
-                "Reviewer · wartet",
+                "Review of #2",
+                "Reviewer · waiting",
                 GraphTone::Waiting,
             ),
-            GraphNode::pill(GOAL, "Ziel").subtitle("Offen"),
+            GraphNode::pill(GOAL, "Goal").subtitle("Open"),
         ];
         let edges = vec![
             GraphEdge::new(START, 1),
@@ -934,13 +927,10 @@ impl Plan {
                     tones[(column + row as usize) % tones.len()]
                 };
                 nodes.push(
-                    GraphNode::card(
-                        next,
-                        format!("Schritt {} der Stufe {}", row + 1, column + 1),
-                    )
-                    .badge(format!("#{next}"))
-                    .subtitle("Worker")
-                    .tone(tone),
+                    GraphNode::card(next, format!("Step {} of stage {}", row + 1, column + 1))
+                        .badge(format!("#{next}"))
+                        .subtitle("Worker")
+                        .tone(tone),
                 );
                 let first = before[row as usize % before.len()];
                 edges.push(GraphEdge::new(first, next));
@@ -964,7 +954,7 @@ impl Plan {
         for &last in &before {
             edges.push(GraphEdge::new(last, GOAL));
         }
-        nodes.push(GraphNode::pill(GOAL, "Ziel").subtitle("Offen"));
+        nodes.push(GraphNode::pill(GOAL, "Goal").subtitle("Open"));
         Self {
             nodes: nodes.into(),
             edges: edges.into(),
@@ -978,16 +968,12 @@ fn diff(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         ctx.set(|store, layout| store.diff_layout = layout),
     );
     framed(
-        DiffView::new(
-            "diff",
-            "Änderungen in take.rs",
-            ctx.store.diffs.small.clone(),
-        )
-        .layout(ctx.store.diff_layout)
-        .current(ctx.store.diff_row)
-        .words(german())
-        .on_current(move |at, _, cx| row(at, cx))
-        .on_layout(move |to, _, cx| layout(to, cx)),
+        DiffView::new("diff", "Changes in take.rs", ctx.store.diffs.small.clone())
+            .layout(ctx.store.diff_layout)
+            .current(ctx.store.diff_row)
+            .words(english())
+            .on_current(move |at, _, cx| row(at, cx))
+            .on_layout(move |to, _, cx| layout(to, cx)),
     )
 }
 
@@ -996,12 +982,12 @@ fn diff_split(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     framed(
         DiffView::new(
             "diff-split",
-            "Änderungen in take.rs",
+            "Changes in take.rs",
             ctx.store.diffs.small.clone(),
         )
         .layout(DiffLayout::Split)
         .current(ctx.store.diff_row)
-        .words(german())
+        .words(english())
         .on_current(move |at, _, cx| row(at, cx)),
     )
 }
@@ -1014,8 +1000,8 @@ fn diff_folded(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         ctx.store.diffs.folded.clone()
     };
     framed(
-        DiffView::new("diff-folded", "Änderungen in mixer.rs", rows)
-            .words(german())
+        DiffView::new("diff-folded", "Changes in mixer.rs", rows)
+            .words(english())
             .on_unfold(move |_gap, way, _, cx| open(way, cx)),
     )
 }
@@ -1029,18 +1015,18 @@ fn diff_hunks(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(framed(
             DiffView::new(
                 "diff-hunks",
-                "Änderungen in mixer.rs",
+                "Changes in mixer.rs",
                 ctx.store.diffs.folded.clone(),
             )
             .hunk_actions([HunkAction::Stage, HunkAction::Discard])
-            .words(german())
+            .words(english())
             .on_hunk(move |hunk, action, _, cx| {
                 let done = match action {
-                    HunkAction::Discard => "Verworfen",
-                    HunkAction::Stage => "Gestaged",
-                    HunkAction::Unstage => "Zurückgenommen",
+                    HunkAction::Discard => "Discarded",
+                    HunkAction::Stage => "Staged",
+                    HunkAction::Unstage => "Unstaged",
                 };
-                said(format!("{done}: Änderung {}", hunk + 1).into(), cx)
+                said(format!("{done}: change {}", hunk + 1).into(), cx)
             }),
         ))
         .child(ctx.store.diff_said.clone())
@@ -1049,17 +1035,17 @@ fn diff_hunks(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn diff_large(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     let rows = cx.default_global::<LargeDiff>().0.clone();
-    framed(DiffView::new("diff-large", "Änderungen in tabelle.rs", rows).words(german()))
+    framed(DiffView::new("diff-large", "Changes in table.rs", rows).words(english()))
 }
 
 fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     framed(
         DiffView::new(
             "diff-insert",
-            "Änderungen in take.rs",
+            "Changes in take.rs",
             ctx.store.diffs.small.clone(),
         )
-        .words(german())
+        .words(english())
         .insert(5, |_, cx| {
             let palette = Palette::of(cx);
             div()
@@ -1071,7 +1057,7 @@ fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .border_color(schimmer::parts::line(&palette))
                 .font_family(".SystemUIFont")
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Ada"))
-                .child("Hier lieber die Dauer selbst vergleichen, nicht die Sekunden.")
+                .child("Better to compare the duration itself here, not the seconds.")
                 .into_any_element()
         }),
     )
@@ -1086,26 +1072,26 @@ fn framed(view: DiffView) -> AnyElement {
         .into_any_element()
 }
 
-/// What the diffs say, in German.
-fn german() -> DiffWords {
+/// What the diffs say, in English.
+fn english() -> DiffWords {
     DiffWords {
-        added: "hinzugefügt".into(),
-        removed: "entfernt".into(),
-        unchanged: "unverändert".into(),
-        line: "Zeile".into(),
+        added: "added".into(),
+        removed: "removed".into(),
+        unchanged: "unchanged".into(),
+        line: "Line".into(),
         hidden: std::rc::Rc::new(|count| {
             if count == 1 {
-                "1 Zeile verborgen".into()
+                "1 line hidden".into()
             } else {
-                format!("{count} Zeilen verborgen").into()
+                format!("{count} lines hidden").into()
             }
         }),
-        unfold_up: "Zeilen darüber zeigen".into(),
-        unfold_down: "Zeilen darunter zeigen".into(),
-        unfold_all: "Alle Zeilen zeigen".into(),
-        discard: "Verwerfen".into(),
-        stage: "Stagen".into(),
-        unstage: "Unstagen".into(),
+        unfold_up: "Show lines above".into(),
+        unfold_down: "Show lines below".into(),
+        unfold_all: "Show all lines".into(),
+        discard: "Discard".into(),
+        stage: "Stage".into(),
+        unstage: "Unstage".into(),
     }
 }
 

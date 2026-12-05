@@ -229,11 +229,11 @@ pub struct Said {
 }
 
 /// The answer the conversation sample writes, in Markdown.
-const ANSWER: &str = "Gern. Ein Teil liest seine Farben aus der **Palette**:\n\n```rust\nlet palette = \
-                      Palette::of(cx);\n```\n\nSo gelten die Rollen auf jeder Platte, hell wie dunkel.";
+const ANSWER: &str = "Gladly. A part reads its colours from the **palette**:\n\n```rust\nlet palette = \
+                      Palette::of(cx);\n```\n\nSo the roles hold on every slab, light and dark.";
 /// The answer as a screen reader says it.
-const ANSWER_SAID: &str = "Gern. Ein Teil liest seine Farben aus der Palette, mit Palette of cx. So gelten die \
-                           Rollen auf jeder Platte, hell wie dunkel.";
+const ANSWER_SAID: &str = "Gladly. A part reads its colours from the palette, with Palette of cx. So the roles \
+                           hold on every slab, light and dark.";
 /// How long the sample waits between the pieces of its answer.
 const ANSWER_STEP: Duration = Duration::from_millis(60);
 
@@ -330,10 +330,10 @@ impl Store {
             diff_row: Some(6),
             diff_layout: DiffLayout::Unified,
             diff_unfolded: false,
-            diff_said: "Ein Knopf an einer Änderung sagt hier, was er tat.".into(),
+            diff_said: "A change's key says here what it did.".into(),
             diffs: tools::Diffs::new(),
             graph_chosen: None,
-            graph_said: "Enter oder ein Doppelklick öffnet einen Knoten.".into(),
+            graph_said: "Enter or a double click opens a node.".into(),
             plan: tools::Plan::small(),
             large_plan: tools::Plan::large(),
             slide: 0,
@@ -358,27 +358,27 @@ impl Store {
                     .default_value(64.)
             }),
             name: cx.new(|cx| InputState::new(window, cx).default_value("Aurora")),
-            search: cx.new(|cx| InputState::new(window, cx).placeholder("Stimmen suchen")),
-            mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@beispiel")),
+            search: cx.new(|cx| InputState::new(window, cx).placeholder("Search voices")),
+            mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@example")),
             form_name: cx.new(|cx| InputState::new(window, cx).default_value("Ada Lovelace")),
-            project: cx.new(|cx| InputState::new(window, cx).default_value("Die Schneekönigin")),
-            form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@beispiel")),
-            command: cx.new(|cx| InputState::new(window, cx).placeholder("Befehl suchen")),
-            city: cx.new(|cx| InputState::new(window, cx).placeholder("Stadt")),
-            tag: cx.new(|cx| InputState::new(window, cx).placeholder("Schlagwort und Enter")),
+            project: cx.new(|cx| InputState::new(window, cx).default_value("The Snow Queen")),
+            form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@example")),
+            command: cx.new(|cx| InputState::new(window, cx).placeholder("Search commands")),
+            city: cx.new(|cx| InputState::new(window, cx).placeholder("City")),
+            tag: cx.new(|cx| InputState::new(window, cx).placeholder("Tag and Enter")),
             password: cx.new(|cx| {
                 InputState::new(window, cx)
                     .masked(true)
-                    .default_value("geheim123")
+                    .default_value("secret123")
             }),
             code: cx.new(|cx| OtpState::new(6, window, cx).default_value("482")),
             time: cx.new(|cx| TimeFieldState::new(window, cx)),
             tags: vec!["Jazz".into(), "Soul".into()],
             shortcut: Some("cmd-shift-k".into()),
             dock: vec![
-                (vec!["Stimmen", "Sätze"], 0),
-                (vec!["Inspektor"], 0),
-                (vec!["Verlauf"], 0),
+                (vec!["Voices", "Sentences"], 0),
+                (vec!["Inspector"], 0),
+                (vec!["History"], 0),
             ],
             voices: Rc::new((0..crate::groups::shows::VOICES).collect()),
             voices_sorted: None,
@@ -387,7 +387,7 @@ impl Store {
             voices_layout: None,
             lanes: vec![(
                 "todo",
-                vec!["Skript lesen", "Stimme wählen", "Aufnehmen", "Schneiden"],
+                vec!["Read script", "Choose voice", "Record", "Edit"],
             )],
             count: 3,
             sheet: false,
@@ -395,8 +395,8 @@ impl Store {
             chat: vec![
                 Said {
                     mine: true,
-                    words: "Wie findet ein Teil seine Farben?".into(),
-                    files: vec!["Skizze.png"],
+                    words: "How does a part find its colours?".into(),
+                    files: vec!["Sketch.png"],
                 },
                 Said {
                     mine: false,
@@ -404,7 +404,7 @@ impl Store {
                     files: Vec::new(),
                 },
             ],
-            chat_input: cx.new(|cx| ChatInput::state("Nachricht schreiben", window, cx)),
+            chat_input: cx.new(|cx| ChatInput::state("Write a message", window, cx)),
             chat_files: Vec::new(),
             chat_busy: false,
             chat_turn: 0,
@@ -414,16 +414,16 @@ impl Store {
             peaks: made_up_voice().into(),
             files: vec![
                 Node::folder(
-                    "Projekte",
+                    "Projects",
                     vec![Node::folder("Alpha", vec![]), Node::folder("Beta", vec![])],
                 ),
-                Node::folder("Archiv", vec![Node::file("Alt.md")]),
-                Node::file("Liesmich.md"),
+                Node::folder("Archive", vec![Node::file("Old.md")]),
+                Node::file("Readme.md"),
             ],
             board: vec![
-                ("Zu tun", vec!["Skript lesen", "Stimme wählen"]),
-                ("Dabei", vec!["Aufnehmen"]),
-                ("Fertig", vec!["Schneiden"]),
+                ("To do", vec!["Read script", "Choose voice"]),
+                ("Doing", vec!["Record"]),
+                ("Done", vec!["Edit"]),
             ],
         }
     }
@@ -479,7 +479,7 @@ pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
                 catalog.store.chat_busy = false;
                 // Said in words, not in Markdown; numbered, as a reader hears only what changed.
                 catalog.store.chat_said =
-                    format!("Antwort {turn} von Aurora: {ANSWER_SAID}").into();
+                    format!("Answer {turn} from Aurora: {ANSWER_SAID}").into();
                 cx.notify();
             })
             .ok();

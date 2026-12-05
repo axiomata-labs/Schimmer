@@ -13,61 +13,61 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Eingabe",
+        title: "Input",
         icon: IconName::Search,
-        lead: "Felder, Formulare und was man sonst eingibt.",
+        lead: "Fields, forms and whatever else is entered.",
         source: include_str!("forms.rs"),
         entries: vec![
             Entry {
-                title: "Textfeld",
-                about: "Eine Mulde für Worte; ein Fehler zeigt sich an ihrem Rand.",
+                title: "Text field",
+                about: "A hollow for words; an error shows on its edge.",
                 states: vec![
-                    state!("Bedienbar", text_field),
-                    state!("Mit Fehler", text_field_invalid),
-                    state!("Suche", search_field),
-                    state!("Passwort", password),
+                    state!("Enabled", text_field),
+                    state!("With error", text_field_invalid),
+                    state!("Search", search_field),
+                    state!("Password", password),
                 ],
             },
             Entry {
-                title: "Formular",
-                about: "Felder mit Beschriftung, Hilfe und Fehler; die Beschriftung daneben, wo Platz ist.",
-                states: vec![state!("Formular", form)],
+                title: "Form",
+                about: "Fields with a label, help and error; the label beside it where there is room.",
+                states: vec![state!("Form", form)],
             },
             Entry {
-                title: "Einstellung",
-                about: "Was sie einstellt, ein Satz dazu, das Steuerelement am Ende; der Rest der Erklärung \
-                        hinter „i“.",
-                states: vec![state!("Zeile", setting_row)],
+                title: "Setting",
+                about: "What it sets, a sentence on it, the control at the end; the rest of the explanation \
+                        behind “i”.",
+                states: vec![state!("Row", setting_row)],
             },
             Entry {
                 title: "Link",
-                about: "Ein Weg zu einer Adresse oder einer Seite der App.",
+                about: "A way to an address or a page of the app.",
                 states: vec![state!("Link", link)],
             },
             Entry {
-                title: "Feld mit Vorschlägen",
-                about: "Tippen grenzt die Vorschläge ein; ↓ ↑ und Enter wählen.",
-                states: vec![state!("Vorschläge", combobox)],
+                title: "Field with suggestions",
+                about: "Typing narrows the suggestions; ↓ ↑ and Enter choose.",
+                states: vec![state!("Suggestions", combobox)],
             },
             Entry {
-                title: "Chips im Feld",
-                about: "Enter oder Komma macht ein Wort zum Chip; ⌫ im leeren Feld nimmt den letzten.",
+                title: "Chips in a field",
+                about: "Enter or comma makes a word a chip; ⌫ in the empty field takes the last.",
                 states: vec![state!("Chips", tags)],
             },
             Entry {
-                title: "Einmal-Code",
-                about: "Ein Code in Kästchen, Ziffer für Ziffer.",
+                title: "One-time code",
+                about: "A code in boxes, digit by digit.",
                 states: vec![state!("Code", code)],
             },
             Entry {
-                title: "Ablage für Dateien",
-                about: "Dateien hierher ziehen oder im Dialog des Systems wählen.",
-                states: vec![state!("Ablage", drop_zone)],
+                title: "File drop",
+                about: "Drag files here or choose them in the system's dialog.",
+                states: vec![state!("Drop", drop_zone)],
             },
             Entry {
-                title: "Tastenkürzel",
-                about: "Wartet auf die nächste Kombination und nimmt sie.",
-                states: vec![state!("Kürzel", shortcut)],
+                title: "Shortcut",
+                about: "Waits for the next combination and takes it.",
+                states: vec![state!("Shortcut", shortcut)],
             },
         ],
     }
@@ -76,21 +76,21 @@ pub fn group() -> Group {
 fn text_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(260.))
-        .child(TextField::new(&ctx.store.name).name("Name der Stimme"))
+        .child(TextField::new(&ctx.store.name).name("Voice name"))
         .into_any_element()
 }
 
 fn text_field_invalid(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(260.))
-        .child(TextField::new(&ctx.store.mail).name("E-Mail").invalid(true))
+        .child(TextField::new(&ctx.store.mail).name("Email").invalid(true))
         .into_any_element()
 }
 
 fn search_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(260.))
-        .child(SearchField::new(&ctx.store.search, "Stimmen suchen"))
+        .child(SearchField::new(&ctx.store.search, "Search voices"))
         .into_any_element()
 }
 
@@ -100,9 +100,9 @@ fn password(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(PasswordField::new(
             "password",
             &ctx.store.password,
-            "Passwort",
-            "Passwort zeigen",
-            "Passwort verbergen",
+            "Password",
+            "Show password",
+            "Hide password",
         ))
         .into_any_element()
 }
@@ -115,20 +115,20 @@ fn form(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 FormField::new("Name", TextField::new(&ctx.store.form_name).name("Name"))
                     .required(true),
                 FormField::new(
-                    "E-Mail",
+                    "Email",
                     TextField::new(&ctx.store.form_mail)
-                        .name("E-Mail")
+                        .name("Email")
                         .invalid(true),
                 )
-                .fault("Der Adresse fehlt die Endung, etwa „.de“.")
-                .help("Wir schreiben nur, wenn eine Stimme fertig ist."),
+                .fault("The address is missing its ending, such as “.com”.")
+                .help("We only write when a voice is ready."),
             ]),
         )
         .into_any_element()
 }
 
 fn link(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Link::new("link", "Zur Anleitung")
+    Link::new("link", "To the guide")
         .href("https://example.org")
         .into_any_element()
 }
@@ -140,7 +140,7 @@ fn combobox(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             Combobox::new(
                 "city",
                 &ctx.store.city,
-                "Stadt",
+                "City",
                 ["Hamburg", "Berlin", "Bern", "Bremen", "Bonn"],
             )
             .on_pick(|_, _, _| {}),
@@ -167,8 +167,8 @@ fn tags(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             Tags::new(
                 "tags",
                 &ctx.store.tag,
-                "Schlagwörter",
-                "Entfernen",
+                "Keywords",
+                "Remove",
                 ctx.store.tags.clone(),
             )
             .on_add(move |word, _, cx| add(word, cx))
@@ -185,7 +185,7 @@ fn drop_zone(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(360.))
         .child(
-            DropZone::new("drop", "Dateien hierher ziehen", "Dateien wählen")
+            DropZone::new("drop", "Drag files here", "Choose files")
                 .takes(DropTakes::Files)
                 .on_files(|_, _, _| {}),
         )
@@ -196,10 +196,10 @@ fn shortcut(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, keys| store.shortcut = keys);
     ShortcutField::new(
         "shortcut",
-        "Kurzbefehl",
+        "Shortcut",
         ctx.store.shortcut.clone(),
-        "Kein Kurzbefehl",
-        "Tasten drücken …",
+        "No shortcut",
+        "Press keys …",
     )
     .on_change(move |keys, _, cx| set(keys, cx))
     .into_any_element()
@@ -210,16 +210,16 @@ fn setting_row(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(560.))
         .child(
-            SettingRow::new("Mitschnitt")
-                .detail("Hält fest, was im Gespräch gesagt wird.")
+            SettingRow::new("Recording")
+                .detail("Keeps what is said in the conversation.")
                 .more(
                     "capture-more",
-                    "Mehr",
-                    "Der Mitschnitt bleibt auf diesem Rechner. Nach 30 Tagen wird er gelöscht, \
-                     es sei denn, du hebst ihn auf.",
+                    "More",
+                    "The recording stays on this computer. After 30 days it is deleted, \
+                     unless you keep it.",
                 )
                 .control(
-                    Switch::new("capture", "Mitschnitt")
+                    Switch::new("capture", "Recording")
                         .on(ctx.store.switch)
                         .on_click(move |on, _, cx| set(*on, cx)),
                 ),

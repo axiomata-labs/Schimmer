@@ -10,52 +10,52 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Wege",
+        title: "Navigation",
         icon: IconName::Map,
-        lead: "Wo man ist, und wie es weitergeht.",
+        lead: "Where one is, and how it goes on.",
         source: include_str!("ways.rs"),
         entries: vec![
             Entry {
-                title: "Brotkrumen",
-                about: "Der Weg von oben bis zur Seite; jeder Schritt ein Link zurück.",
-                states: vec![state!("Pfad", breadcrumb)],
+                title: "Breadcrumbs",
+                about: "The way from the top down to the page; each step a link back.",
+                states: vec![state!("Path", breadcrumb)],
             },
             Entry {
-                title: "Seiten",
-                about: "Die gezeigte Seite einer langen Liste, ihre Nachbarn, die erste und die letzte.",
-                states: vec![state!("Seiten", pagination)],
+                title: "Pagination",
+                about: "The shown page of a long list, its neighbours, the first and the last.",
+                states: vec![state!("Pages", pagination)],
             },
             Entry {
-                title: "Schritte",
-                about: "Die Schritte einer Aufgabe; erledigte sind ein Weg zurück.",
-                states: vec![state!("Schritte", stepper)],
+                title: "Steps",
+                about: "The steps of a task; done ones are a way back.",
+                states: vec![state!("Steps", stepper)],
             },
             Entry {
-                title: "Baum",
-                about: "Zeilen, die Zeilen halten; → öffnet, ← schließt, Enter wählt. Ziehen verschiebt eine \
-                        Zeile davor, hinein oder dahinter; ⌥ und die Pfeile auch.",
-                states: vec![state!("Baum", tree)],
+                title: "Tree",
+                about: "Rows that hold rows; → opens, ← closes, Enter chooses. Dragging moves a row \
+                        before, into or after another; ⌥ and the arrow keys do too.",
+                states: vec![state!("Tree", tree)],
             },
             Entry {
-                title: "Lange Liste",
-                about: "Tausende Zeilen gleicher Höhe; gezeichnet wird nur, was zu sehen ist.",
-                states: vec![state!("10 000 Zeilen", long_list)],
+                title: "Long list",
+                about: "Thousands of rows of equal height; only what can be seen is drawn.",
+                states: vec![state!("10,000 rows", long_list)],
             },
         ],
     }
 }
 
 fn breadcrumb(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Breadcrumb::new("crumbs", "Pfad", ["Projekte", "Alpha", "Notizen"])
+    Breadcrumb::new("crumbs", "Path", ["Projects", "Alpha", "Notes"])
         .on_pick(|_, _, _| {})
         .into_any_element()
 }
 
 fn pagination(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, page| store.page = page);
-    Pagination::new("pages", "Seiten", 20, "Vorige Seite", "Nächste Seite")
+    Pagination::new("pages", "Pages", 20, "Previous page", "Next page")
         .shown(ctx.store.page)
-        .page_name(|page| format!("Seite {page}").into())
+        .page_name(|page| format!("Page {page}").into())
         .on_pick(move |page, _, cx| set(page, cx))
         .into_any_element()
 }
@@ -64,8 +64,8 @@ fn stepper(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, step| store.step = step);
     Stepper::new(
         "steps",
-        "Schritte",
-        ["Stimme", "Sätze", "Aufnahme", "Fertig"],
+        "Steps",
+        ["Voice", "Sentences", "Recording", "Done"],
     )
     .at(ctx.store.step)
     .on_pick(move |step, _, cx| set(step, cx))
@@ -82,7 +82,7 @@ fn tree(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(300.))
         .child(
-            Tree::new("folders", "Ordner", tree_items(&ctx.store.files))
+            Tree::new("folders", "Folders", tree_items(&ctx.store.files))
                 .chosen(ctx.store.folder.clone())
                 .on_pick(move |path, _, cx| set(path.to_vec(), cx))
                 .on_move(move |to, _, cx| moved(to.clone(), cx)),
@@ -110,11 +110,11 @@ fn long_list(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(320.))
         .child(
-            LongList::new("rows", "Stimmen", 10_000, |index, _, _| {
+            LongList::new("rows", "Voices", 10_000, |index, _, _| {
                 h_flex()
                     .w_full()
                     .justify_between()
-                    .child(format!("Stimme {}", index + 1))
+                    .child(format!("Voice {}", index + 1))
                     .child(format!("{} s", index % 60))
                     .into_any_element()
             })

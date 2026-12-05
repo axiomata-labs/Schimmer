@@ -27,9 +27,9 @@ pub const SOURCE: [&str; 17] = [
     "}",
     "",
     "fn main() {",
-    "    let words = count(\"der Hauch und der Schimmer und das Licht und die Lohe, die im Dunkel glimmt\");",
+    "    let words = count(\"the breath and the shimmer and the light and the glow, which flickers in the dark\");",
     "    println!(\"{}\", words.len() as u8 + \"1\");",
-    "    let found = words.get(\"und\").copied().unwrap_or_default();",
+    "    let found = words.get(\"and\").copied().unwrap_or_default();",
     "    println!(\"{found}\");",
     "}",
 ];
@@ -382,7 +382,7 @@ pub fn frame(
             text: line.into(),
             selection: line.len()..line.len(),
         }),
-        status: format!("Zeile {}, Spalte {}", sample.current + 1, 1).into(),
+        status: format!("Line {}, column {}", sample.current + 1, 1).into(),
         cursors: sample.cursors.clone().into(),
         marks: sample.marks.clone().into(),
         ..EditorFrame::default()

@@ -9,28 +9,25 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Zeit",
+        title: "Time",
         icon: IconName::Calendar,
-        lead: "Tage, Zeiträume und Uhrzeiten.",
+        lead: "Days, spans and times of day.",
         source: include_str!("time.rs"),
         entries: vec![
             Entry {
-                title: "Kalender",
-                about: "Ein Monat in Wochen; ein Tag oder ein Zeitraum. ← → ↑ ↓, Bild auf und ab.",
-                states: vec![
-                    state!("Ein Tag", calendar),
-                    state!("Zeitraum", calendar_span),
-                ],
+                title: "Calendar",
+                about: "A month in weeks; a day or a span. ← → ↑ ↓, Page Up and Down.",
+                states: vec![state!("One day", calendar), state!("Span", calendar_span)],
             },
             Entry {
-                title: "Datumsfeld",
-                about: "Zeigt den Tag oder den Zeitraum und öffnet den Kalender darunter.",
-                states: vec![state!("Tag", date_field), state!("Zeitraum", date_span)],
+                title: "Date field",
+                about: "Shows the day or the span and opens the calendar below.",
+                states: vec![state!("Day", date_field), state!("Span", date_span)],
             },
             Entry {
-                title: "Zeitfeld",
-                about: "Stunden und Minuten; Ziffern tippen oder ↑ ↓.",
-                states: vec![state!("Zeit", time_field)],
+                title: "Time field",
+                about: "Hours and minutes; type digits or ↑ ↓.",
+                states: vec![state!("Time", time_field)],
             },
         ],
     }
@@ -40,22 +37,22 @@ pub fn group() -> Group {
 fn names() -> CalendarNames {
     CalendarNames::new(
         [
-            "Januar",
-            "Februar",
-            "März",
+            "January",
+            "February",
+            "March",
             "April",
-            "Mai",
-            "Juni",
-            "Juli",
+            "May",
+            "June",
+            "July",
             "August",
             "September",
-            "Oktober",
+            "October",
             "November",
-            "Dezember",
+            "December",
         ],
-        ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
-        "Voriger Monat",
-        "Nächster Monat",
+        ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+        "Previous month",
+        "Next month",
     )
 }
 
@@ -84,18 +81,18 @@ fn calendar_span(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn date_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, day| store.day = Some(day));
-    DateField::new("departure", "Abreise", &names())
+    DateField::new("departure", "Departure", &names())
         .chosen(ctx.store.day)
         .today(today())
-        .format(|day| day.format("%d.%m.%Y").to_string().into())
-        .placeholder("Datum wählen")
+        .format(|day| day.format("%d/%m/%Y").to_string().into())
+        .placeholder("Choose a date")
         .on_pick(move |day, _, cx| set(day, cx))
         .into_any_element()
 }
 
 fn date_span(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, (start, end)| store.span = (Some(start), end));
-    DateField::new("trip", "Reise", &names())
+    DateField::new("trip", "Trip", &names())
         .span(ctx.store.span.0, ctx.store.span.1)
         .today(today())
         .width(260.)
@@ -104,5 +101,5 @@ fn date_span(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 }
 
 fn time_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    TimeField::new("start", &ctx.store.time, "Beginn").into_any_element()
+    TimeField::new("start", &ctx.store.time, "Start").into_any_element()
 }

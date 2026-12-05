@@ -23,63 +23,63 @@ actions!(
 
 pub fn group() -> Group {
     Group {
-        title: "Fenster",
+        title: "Windows",
         icon: IconName::WindowRestore,
-        lead: "Mehr als ein Fenster, die Einstellungen, ein Blatt, die Datei-Dialoge des Systems.",
+        lead: "More than one window, the settings, a sheet, the system's file dialogs.",
         source: include_str!("windows.rs"),
         entries: vec![
             Entry {
-                title: "Fenster",
-                about: "Ein weiteres Fenster im selben Look; die Einstellungen öffnen sich nur einmal.",
+                title: "Window",
+                about: "Another window in the same look; the settings open only once.",
                 states: vec![
-                    state!("Zweites Fenster", second_window),
-                    state!("Einstellungen", settings),
+                    state!("Second window", second_window),
+                    state!("Settings", settings),
                 ],
             },
             Entry {
-                title: "Menüs",
-                about: "Einmal beschrieben: die Menüleiste des Systems auf dem Mac, diese Leiste auf Linux und \
-                        Windows, die Kürzel in Tooltip und Taste.",
+                title: "Menus",
+                about: "Described once: the system's menu bar on the Mac, this bar on Linux and Windows, the \
+                        shortcuts in tooltip and key.",
                 states: vec![
-                    state!("Menüleiste", app_menus),
-                    state!("Kürzel", shortcut_hints),
+                    state!("Menu bar", app_menus),
+                    state!("Shortcuts", shortcut_hints),
                 ],
             },
             Entry {
-                title: "Blatt",
-                about: "Kommt von oben über die abgedunkelte Seite; Tab bleibt darin, Esc schließt.",
-                states: vec![state!("Blatt", sheet)],
+                title: "Sheet",
+                about: "Comes from above over the dimmed page; Tab stays inside, Esc closes.",
+                states: vec![state!("Sheet", sheet)],
             },
             Entry {
-                title: "Datei-Dialoge",
-                about: "Die Dialoge des Systems: Dateien öffnen, einen Ordner wählen, sichern unter.",
-                states: vec![state!("Öffnen und Sichern", file_dialogs)],
+                title: "File dialogs",
+                about: "The system's dialogs: open files, choose a folder, save as.",
+                states: vec![state!("Open and save", file_dialogs)],
             },
         ],
     }
 }
 
 fn second_window(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Key::new("second-window", "Neues Fenster")
+    Key::new("second-window", "New window")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(NewWindow), cx))
         .into_any_element()
 }
 
 fn settings(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Key::new("settings-window", "Einstellungen …")
+    Key::new("settings-window", "Settings …")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx))
         .into_any_element()
 }
 
 fn app_menus(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     // On macOS the same menus stand at the top of the screen; `menus::bar` draws none there.
-    menus::drawn("app-menus", "Menüs", window, cx).into_any_element()
+    menus::drawn("app-menus", "Menus", window, cx).into_any_element()
 }
 
 fn shortcut_hints(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     let keys = menus::keys_of(&NewWindow, cx);
-    let key = Key::new("hinted", "Neues Fenster")
-        .tooltip("Öffnet ein Fenster")
+    let key = Key::new("hinted", "New window")
+        .tooltip("Opens a window")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(NewWindow), cx));
     let key = match keys.clone() {
         Some(keys) => key.tooltip_keys(keys),
@@ -98,26 +98,20 @@ fn shortcut_hints(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 pub fn open_second(cx: &mut App) {
     let opening = Opening::main(720., 480.)
         .side(Side::Bottom)
-        .title("Zweites Fenster");
+        .title("Second window");
     if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second)) {
-        show_toast(
-            Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
-            cx,
-        );
+        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
     }
 }
 
 /// Opens the settings window, or brings it to the front.
 pub fn open_settings(cx: &mut App) {
-    let opening = Opening::settings().title("Einstellungen");
+    let opening = Opening::settings().title("Settings");
     let opened = window::open_once("settings", &opening, cx, |_, cx| {
         cx.new(|_| Settings { capture: true })
     });
     if let Err(err) = opened {
-        show_toast(
-            Toast::new(format!("Kein Fenster: {err}"), "Meldung schließen"),
-            cx,
-        );
+        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
     }
 }
 
@@ -130,25 +124,22 @@ fn sheet(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     );
     let project = ctx.store.project.clone();
     div()
-        .child(Key::new("sheet-key", "Neues Projekt …").on_click(move |_, _, cx| open((), cx)))
+        .child(Key::new("sheet-key", "New project …").on_click(move |_, _, cx| open((), cx)))
         .child(
-            Sheet::new("sheet", "Neues Projekt")
+            Sheet::new("sheet", "New project")
                 .content(
                     v_flex()
                         .gap(px(12.))
-                        .child("Ein Projekt hält die Stimmen und Sätze eines Hörspiels.")
-                        .child(TextField::new(&ctx.store.project).name("Name des Projekts")),
+                        .child("A project holds the voices and sentences of a radio play.")
+                        .child(TextField::new(&ctx.store.project).name("Project name")),
                 )
-                .key(Key::new("sheet-cancel", "Abbrechen").on_click(move |_, _, cx| keep((), cx)))
+                .key(Key::new("sheet-cancel", "Cancel").on_click(move |_, _, cx| keep((), cx)))
                 .key(
-                    Key::new("sheet-make", "Anlegen")
+                    Key::new("sheet-make", "Create")
                         .primary()
                         .on_click(move |_, _, cx| {
                             let name = project.read(cx).value();
-                            show_toast(
-                                Toast::new(format!("„{name}“ angelegt."), "Meldung schließen"),
-                                cx,
-                            );
+                            show_toast(Toast::new(format!("“{name}” created."), "Close toast"), cx);
                             made((), cx);
                         }),
                 )
@@ -168,33 +159,29 @@ fn file_dialogs(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             div()
                 .flex()
                 .gap(px(8.))
+                .child(Key::new("open-files", "Open …").on_click(move |_, _, cx| {
+                    let opened = opened.clone();
+                    files::open(&Pick::file().many(), cx, move |answer, cx| {
+                        opened(said(answer), cx)
+                    });
+                }))
                 .child(
-                    Key::new("open-files", "Öffnen …").on_click(move |_, _, cx| {
-                        let opened = opened.clone();
-                        files::open(&Pick::file().many(), cx, move |answer, cx| {
-                            opened(said(answer), cx)
-                        });
-                    }),
-                )
-                .child(
-                    Key::new("open-folder", "Ordner wählen …").on_click(move |_, _, cx| {
+                    Key::new("open-folder", "Choose folder …").on_click(move |_, _, cx| {
                         let folder = folder.clone();
-                        files::open(&Pick::folder().prompt("Wählen"), cx, move |answer, cx| {
+                        files::open(&Pick::folder().prompt("Choose"), cx, move |answer, cx| {
                             folder(said(answer), cx)
                         });
                     }),
                 )
-                .child(
-                    Key::new("save-as", "Sichern unter …").on_click(move |_, _, cx| {
-                        let saved = saved.clone();
-                        let home = std::env::home_dir()
-                            .or_else(|| std::env::current_dir().ok())
-                            .unwrap_or_default();
-                        files::save(&home, Some("Hörspiel.txt"), cx, move |answer, cx| {
-                            saved(said(answer.map(|path| path.map(|path| vec![path]))), cx)
-                        });
-                    }),
-                ),
+                .child(Key::new("save-as", "Save as …").on_click(move |_, _, cx| {
+                    let saved = saved.clone();
+                    let home = std::env::home_dir()
+                        .or_else(|| std::env::current_dir().ok())
+                        .unwrap_or_default();
+                    files::save(&home, Some("Radio play.txt"), cx, move |answer, cx| {
+                        saved(said(answer.map(|path| path.map(|path| vec![path]))), cx)
+                    });
+                })),
         )
         .children(
             ctx.store
@@ -209,7 +196,7 @@ fn file_dialogs(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn said(answer: files::Answer<Vec<PathBuf>>) -> Vec<SharedString> {
     match answer {
         Ok(Some(paths)) => paths.iter().map(|path| shown(path)).collect(),
-        Ok(None) => vec!["Abgebrochen.".into()],
+        Ok(None) => vec!["Cancelled.".into()],
         Err(err) => vec![err.to_string().into()],
     }
 }
@@ -227,8 +214,8 @@ impl Render for Second {
             "only",
             v_flex()
                 .gap(px(8.))
-                .child(div().text_lg().child("Ein zweites Fenster"))
-                .child("Dieselben Platten, derselbe Rand, dieselbe Glasur."),
+                .child(div().text_lg().child("A second window"))
+                .child("The same slabs, the same margin, the same glaze."),
         ))
     }
 }
@@ -245,12 +232,12 @@ impl Render for Settings {
             "general",
             v_flex()
                 .gap(px(8.))
-                .child(div().text_lg().child("Allgemein"))
+                .child(div().text_lg().child("General"))
                 .child(
-                    SettingRow::new("Mitschnitt")
-                        .detail("Hält fest, was gesprochen wird.")
+                    SettingRow::new("Recording")
+                        .detail("Keeps what is said.")
                         .control(
-                            Switch::new("capture", "Mitschnitt")
+                            Switch::new("capture", "Recording")
                                 .on(self.capture)
                                 .on_click(move |on, _, cx| {
                                     entity

@@ -13,40 +13,40 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Überlagerungen",
+        title: "Overlays",
         icon: IconName::Copy,
-        lead: "Was über der Seite liegt und was sich öffnet.",
+        lead: "What lies over the page and what opens.",
         source: include_str!("layers.rs"),
         entries: vec![
             Entry {
-                title: "Popover und Dialog",
-                about: "Ein Blatt an einer Taste; ein Dialog in der Mitte über einer abgedunkelten Seite.",
+                title: "Popover and dialog",
+                about: "A sheet at a key; a dialog in the middle over a dimmed page.",
                 states: vec![state!("Popover", popover), state!("Dialog", dialog)],
             },
             Entry {
-                title: "Meldung",
-                about: "Ein kurzer Satz oben, der von selbst geht; auf Wunsch mit einer Taste.",
-                states: vec![state!("Meldung", toast)],
+                title: "Toast",
+                about: "A short sentence at the top that goes by itself; with a key if wanted.",
+                states: vec![state!("Toast", toast)],
             },
             Entry {
-                title: "Kontextmenü",
-                about: "Rechtsklick (oder ⇧F10) auf eine Fläche öffnet, was man damit tun kann.",
-                states: vec![state!("Kontextmenü", context_menu)],
+                title: "Context menu",
+                about: "A right click (or ⇧F10) on a surface opens what can be done with it.",
+                states: vec![state!("Context menu", context_menu)],
             },
             Entry {
-                title: "Aufklapper",
-                about: "Ein Titel, der mehr zeigt; mehrere übereinander, von denen einer offen ist.",
-                states: vec![state!("Einer", disclosure), state!("Stapel", accordion)],
+                title: "Disclosure",
+                about: "A title that shows more; several in a stack, of which one is open.",
+                states: vec![state!("Single", disclosure), state!("Stack", accordion)],
             },
             Entry {
                 title: "Tooltip",
-                about: "Ein kleines Blatt, das nennt, worauf der Zeiger ruht — auf Wunsch mit Tasten.",
+                about: "A small sheet that names what the pointer rests on, with keys if wanted.",
                 states: vec![state!("Tooltip", tooltip)],
             },
             Entry {
-                title: "Teilung",
-                about: "Zwei Bereiche mit einer Naht dazwischen, die man zieht oder mit den Pfeilen schiebt.",
-                states: vec![state!("Teilung", split)],
+                title: "Split",
+                about: "Two areas with a seam between them, dragged or moved with the arrow keys.",
+                states: vec![state!("Split", split)],
             },
         ],
     }
@@ -60,12 +60,12 @@ fn popover(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let shown = ctx.store.popover;
     Popover::new(
         "popover",
-        "Mehr zur Stimme",
-        Key::new("popover-key", "Mehr").on_click(move |_, _, cx| open(!shown, cx)),
+        "More about the voice",
+        Key::new("popover-key", "More").on_click(move |_, _, cx| open(!shown, cx)),
         v_flex()
             .gap(px(6.))
             .child("Aurora")
-            .child("Deutsch, 3 Sätze"),
+            .child("German, 3 sentences"),
     )
     .open(shown)
     .on_close(move |_, cx| close((), cx))
@@ -80,16 +80,16 @@ fn dialog(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     );
     div()
         .child(
-            Key::new("dialog-key", "Stimme löschen …")
+            Key::new("dialog-key", "Delete voice …")
                 .grave()
                 .on_click(move |_, _, cx| open((), cx)),
         )
         .child(
-            Dialog::new("dialog", "Stimme löschen?")
-                .body("Aurora und ihre Sätze gehen für immer.")
-                .key(Key::new("dialog-keep", "Behalten").on_click(move |_, _, cx| keep((), cx)))
+            Dialog::new("dialog", "Delete voice?")
+                .body("Aurora and her sentences are gone for good.")
+                .key(Key::new("dialog-keep", "Keep").on_click(move |_, _, cx| keep((), cx)))
                 .key(
-                    Key::new("dialog-delete", "Löschen")
+                    Key::new("dialog-delete", "Delete")
                         .primary()
                         .grave()
                         .on_click(|_, _, _| {}),
@@ -101,8 +101,8 @@ fn dialog(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 }
 
 fn toast(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Key::new("toast-key", "Meldung zeigen")
-        .on_click(|_, _, cx| show_toast(Toast::new("Gespeichert.", "Meldung schließen"), cx))
+    Key::new("toast-key", "Show toast")
+        .on_click(|_, _, cx| show_toast(Toast::new("Saved.", "Close toast"), cx))
         .into_any_element()
 }
 
@@ -113,11 +113,11 @@ fn context_menu(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             .p(px(18.))
             .rounded(px(14.))
             .border_1()
-            .child("Hier rechts klicken"),
+            .child("Right-click here"),
         [
-            MenuItem::new("Umbenennen").icon(IconName::Copy),
-            MenuItem::new("Duplizieren"),
-            MenuItem::new("Löschen").grave(),
+            MenuItem::new("Rename").icon(IconName::Copy),
+            MenuItem::new("Duplicate"),
+            MenuItem::new("Delete").grave(),
         ],
     )
     .on_take(|_, _, _| {})
@@ -128,8 +128,8 @@ fn disclosure(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, open| store.disclosure = open);
     Disclosure::new(
         "disclosure",
-        "Mehr Einstellungen",
-        div().child("Tempo, Tonhöhe, Pausen."),
+        "More settings",
+        div().child("Tempo, pitch, pauses."),
     )
     .open(ctx.store.disclosure)
     .on_toggle(move |open, _, cx| set(*open, cx))
@@ -139,8 +139,8 @@ fn disclosure(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn accordion(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, open| store.section = open);
     Accordion::new("accordion")
-        .section("Stimme", div().child("Name und Sprache."))
-        .section("Klang", div().child("Tempo und Tonhöhe."))
+        .section("Voice", div().child("Name and language."))
+        .section("Sound", div().child("Tempo and pitch."))
         .open(ctx.store.section)
         .on_open(move |open, _, cx| set(open, cx))
         .into_any_element()
@@ -149,9 +149,9 @@ fn accordion(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn tooltip(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .id("tooltip-anchor")
-        .child(Key::new("tooltip-key", "Zeig auf mich").on_click(|_, _, _| {}))
+        .child(Key::new("tooltip-key", "Point at me").on_click(|_, _, _| {}))
         .tooltip(|window, cx| {
-            Tip::new("Sucht in allen Stimmen")
+            Tip::new("Searches all voices")
                 .keys("cmd-f")
                 .build(window, cx)
         })
@@ -164,9 +164,9 @@ fn split(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .h(px(140.))
         .child(Split::new(
             "split",
-            "Breite der Liste",
-            div().p(px(12.)).child("Liste"),
-            div().p(px(12.)).child("Einzelheiten"),
+            "Width of the list",
+            div().p(px(12.)).child("List"),
+            div().p(px(12.)).child("Details"),
         ))
         .into_any_element()
 }

@@ -48,7 +48,7 @@ a key to an editor's surface.
 
 ## Gallery
 
-These are pictures from the catalog. The catalog's texts are in German.
+Pictures from the catalog, each part in one of its states.
 
 | | |
 |---|---|

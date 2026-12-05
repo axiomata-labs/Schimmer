@@ -15,41 +15,41 @@ use crate::state;
 
 pub fn group() -> Group {
     Group {
-        title: "Befehle",
+        title: "Commands",
         icon: IconName::SquareTerminal,
-        lead: "Befehle finden, Menüs und Werkzeuge.",
+        lead: "Finding commands, menus and tools.",
         source: include_str!("commands.rs"),
         entries: vec![
             Entry {
-                title: "Befehlspalette",
-                about: "Alles, was eine App kann, gefunden durch Tippen; die App öffnet sie, meist mit ⌘K.",
+                title: "Command palette",
+                about: "All an app can do, found by typing; the app opens it, mostly with ⌘K.",
                 states: vec![state!("Palette", palette)],
             },
             Entry {
-                title: "Rückgängig und Wiederholen",
-                about: "Ein Verlauf für die ganze App: ⌘Z und ⇧⌘Z, oder die Tasten; schnelle Klicks werden ein \
-                        Schritt. Ein Feld mit dem Fokus nimmt ⌘Z für sein Tippen.",
-                states: vec![state!("Schritte", undo_steps)],
+                title: "Undo and redo",
+                about: "One history for the whole app: ⌘Z and ⇧⌘Z, or the keys; quick clicks become one \
+                        step. A field with focus takes ⌘Z for its typing.",
+                states: vec![state!("Steps", undo_steps)],
             },
             Entry {
-                title: "Menüleiste",
-                about: "Wörter mit Menüs wie oben in einem Fenster; ← → gehen von Menü zu Menü.",
-                states: vec![state!("Menüleiste", menu_bar)],
+                title: "Menu bar",
+                about: "Words with menus like at the top of a window; ← → go from menu to menu.",
+                states: vec![state!("Menu bar", menu_bar)],
             },
             Entry {
-                title: "Dropdown- und Split-Taste",
-                about: "Eine Taste mit einem Menü; die häufigste Aktion und daneben die anderen.",
+                title: "Dropdown and split key",
+                about: "A key with a menu; the most common action and the others beside it.",
                 states: vec![state!("Dropdown", dropdown), state!("Split", split_key)],
             },
             Entry {
-                title: "Werkzeugleiste",
-                about: "Werkzeuge in einer Reihe, mit Linien zwischen dem, was zusammengehört.",
-                states: vec![state!("Werkzeuge", toolbar), state!("Umschalter", toggles)],
+                title: "Toolbar",
+                about: "Tools in a row, with lines between what belongs together.",
+                states: vec![state!("Tools", toolbar), state!("Toggles", toggles)],
             },
             Entry {
                 title: "Hover-Karte",
-                about: "Mehr über etwas Genanntes, wenn der Zeiger kurz darauf ruht.",
-                states: vec![state!("Karte", hover_card)],
+                about: "More about something named, when the pointer rests on it for a moment.",
+                states: vec![state!("Card", hover_card)],
             },
         ],
     }
@@ -62,7 +62,7 @@ fn palette(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     );
     div()
         .child(
-            Key::new("palette-key", "Befehlspalette")
+            Key::new("palette-key", "Command palette")
                 .icon(IconName::Search)
                 .on_click(move |_, _, cx| open((), cx)),
         )
@@ -70,17 +70,15 @@ fn palette(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             CommandPalette::new(
                 "palette",
                 &ctx.store.command,
-                "Befehle",
+                "Commands",
                 [
-                    Command::new("Neue Stimme").group("Stimmen").keys("cmd-n"),
-                    Command::new("Stimme löschen")
-                        .group("Stimmen")
+                    Command::new("New voice").group("Voices").keys("cmd-n"),
+                    Command::new("Delete voice")
+                        .group("Voices")
                         .keys("cmd-backspace"),
-                    Command::new("Als WAV exportieren")
-                        .group("Datei")
-                        .keys("cmd-e"),
+                    Command::new("Export as WAV").group("File").keys("cmd-e"),
                 ],
-                "Kein Befehl passt.",
+                "No command matches.",
             )
             .open(ctx.store.palette)
             .on_run(|_, _, _| {})
@@ -90,11 +88,11 @@ fn palette(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 }
 
 fn menu_bar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    MenuBar::new("menus", "Menüs")
-        .menu("Datei", [MenuItem::new("Neu"), MenuItem::new("Öffnen …")])
+    MenuBar::new("menus", "Menus")
+        .menu("File", [MenuItem::new("New"), MenuItem::new("Open …")])
         .menu(
-            "Bearbeiten",
-            [MenuItem::new("Kopieren"), MenuItem::new("Löschen").grave()],
+            "Edit",
+            [MenuItem::new("Copy"), MenuItem::new("Delete").grave()],
         )
         .on_take(|_, _, _, _| {})
         .into_any_element()
@@ -103,8 +101,8 @@ fn menu_bar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn dropdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     DropdownKey::new(
         "insert",
-        "Einfügen",
-        [MenuItem::new("Tabelle"), MenuItem::new("Trennlinie")],
+        "Insert",
+        [MenuItem::new("Table"), MenuItem::new("Divider")],
     )
     .on_take(|_, _, _| {})
     .into_any_element()
@@ -113,9 +111,9 @@ fn dropdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn split_key(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     SplitKey::new(
         "export",
-        "Exportieren",
-        "Weitere Formate",
-        [MenuItem::new("Als MP3"), MenuItem::new("Als FLAC")],
+        "Export",
+        "More formats",
+        [MenuItem::new("As MP3"), MenuItem::new("As FLAC")],
     )
     .primary()
     .on_click(|_, _| {})
@@ -124,11 +122,11 @@ fn split_key(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 }
 
 fn toolbar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Toolbar::new("tools", "Werkzeuge")
-        .child(Key::icon_only("undo", IconName::Undo2, "Rückgängig").quiet())
-        .child(Key::icon_only("redo", IconName::Redo2, "Wiederholen").quiet())
+    Toolbar::new("tools", "Tools")
+        .child(Key::icon_only("undo", IconName::Undo2, "Undo").quiet())
+        .child(Key::icon_only("redo", IconName::Redo2, "Redo").quiet())
         .rule()
-        .child(DropdownKey::new("insert-tool", "Einfügen", [MenuItem::new("Bild")]).quiet())
+        .child(DropdownKey::new("insert-tool", "Insert", [MenuItem::new("Image")]).quiet())
         .into_any_element()
 }
 
@@ -136,11 +134,11 @@ fn toggles(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, (index, on): (usize, bool)| store.marks[index] = on);
     ToggleGroup::new(
         "marks",
-        "Ansicht",
+        "View",
         [
-            ToggleItem::word("Wellen"),
+            ToggleItem::word("Waves"),
             ToggleItem::word("Text"),
-            ToggleItem::word("Pausen"),
+            ToggleItem::word("Pauses"),
         ],
     )
     .on(ctx.store.marks.clone())
@@ -151,12 +149,12 @@ fn toggles(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn hover_card(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     HoverCard::new(
         "ada",
-        "Über Ada Lovelace",
+        "About Ada Lovelace",
         Link::new("ada-link", "Ada Lovelace"),
         v_flex()
             .gap(px(6.))
             .child("Ada Lovelace")
-            .child("Schrieb 1843 das erste Programm."),
+            .child("Wrote the first program in 1843."),
     )
     .into_any_element()
 }
@@ -173,7 +171,7 @@ fn undo_steps(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             // Quick clicks one after the other are one step; it sets the figure it leads to.
             let (to_before, to_after) = (catalog.clone(), catalog.clone());
             let step = Step::new(
-                "Zahl ändern",
+                "Change number",
                 move |cx| super::set_count(&to_before, before, cx),
                 move |cx| super::set_count(&to_after, after, cx),
             );
@@ -189,7 +187,7 @@ fn undo_steps(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             Key::new(
                 "undo",
-                format!("Rückgängig: {}", back_name.clone().unwrap_or_default()),
+                format!("Undo: {}", back_name.clone().unwrap_or_default()),
             )
             .disabled(back_name.is_none())
             .on_click(|_, _, cx| {
@@ -199,7 +197,7 @@ fn undo_steps(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             Key::new(
                 "redo",
-                format!("Wiederholen: {}", again_name.clone().unwrap_or_default()),
+                format!("Redo: {}", again_name.clone().unwrap_or_default()),
             )
             .disabled(again_name.is_none())
             .on_click(|_, _, cx| {

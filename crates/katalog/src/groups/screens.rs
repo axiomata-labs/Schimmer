@@ -118,7 +118,7 @@ fn prompt(command: &str) -> Vec<TermCell> {
     line(&[
         (" ✔ ", segment(2)),
         arrow(2, Some(4)),
-        (" ~/Entwicklung/Schimmer ", segment(4)),
+        (" ~/Development/Schimmer ", segment(4)),
         arrow(4, Some(8)),
         (" main ", segment(8)),
         arrow(8, None),
@@ -160,17 +160,17 @@ pub fn shell() -> TermUpdate {
             (rights, PLAIN),
             ("  1 roman  staff ", PLAIN),
             (size, PLAIN),
-            (" 3 Dez 09:12 ", PLAIN),
+            (" 3 Dec 09:12 ", PLAIN),
             (name, ink),
             (rest, PLAIN),
         ])
     };
     let lines = vec![
         prompt("ls -l"),
-        line(&[("insgesamt 48", PLAIN)]),
+        line(&[("total 48", PLAIN)]),
         listing("drwxr-xr-x", "  160", "crates", bold(4), ""),
         listing("-rw-r--r--", " 1204", "Cargo.toml", PLAIN, ""),
-        listing("-rwxr-xr-x", "  388", "bauen.sh", bold(2), ""),
+        listing("-rwxr-xr-x", "  388", "build.sh", bold(2), ""),
         listing("lrwxr-xr-x", "   18", "docs", fg(6), " -> ../Schimmer-docs"),
         listing("-rw-r--r--", " 2210", "説明.md", PLAIN, ""),
         prompt("cargo test"),
@@ -185,7 +185,7 @@ pub fn shell() -> TermUpdate {
             ("ok", fg(2)),
             (". 224 passed; 0 failed", PLAIN),
         ]),
-        line(&[("Anleitung: ", PLAIN), (LINK, Ink { link: 1, ..fg(4) })]),
+        line(&[("Guide: ", PLAIN), (LINK, Ink { link: 1, ..fg(4) })]),
         prompt(""),
     ];
     let cursor = TermCursor {
@@ -209,7 +209,7 @@ pub fn history(ask: &HistoryAsk) -> Vec<Vec<TermCell>> {
             let number = format!("{:>4}", HISTORY + 1 - back);
             line(&[
                 (number.as_str(), fg(8)),
-                ("  früher: eine Zeile des Verlaufs", PLAIN),
+                ("  earlier: a line of the history", PLAIN),
             ])
         })
         .collect()
@@ -258,24 +258,24 @@ pub fn colours() -> TermUpdate {
         cells
     };
     let lines = vec![
-        prompt("farben"),
-        line(&[("Die sechzehn", bold(7))]),
+        prompt("colours"),
+        line(&[("The sixteen", bold(7))]),
         swatches(0),
         swatches(8),
-        line(&[("Die 256: ein Würfel aus sechs Stufen, dann Grau", bold(7))]),
+        line(&[("The 256: a cube of six steps, then grey", bold(7))]),
         cube(16),
         cube(88),
         cube(160),
         greys,
-        line(&[("Rot, Grün und Blau", bold(7))]),
+        line(&[("Red, green and blue", bold(7))]),
         gradient(|t| (level(1. - t), level(t), level(0.5 - (t - 0.5).abs()))),
         gradient(|t| (level(t), level(t * 0.6), level(1. - t))),
         line(&[
-            ("fett", bold(7)),
+            ("bold", bold(7)),
             ("  ", PLAIN),
-            ("schwach", PLAIN),
-            ("  kursiv  unterstrichen  durchgestrichen  ", PLAIN),
-            ("vertauscht", segment(5)),
+            ("faint", PLAIN),
+            ("  italic  underlined  strikethrough  ", PLAIN),
+            ("inverse", segment(5)),
         ]),
         prompt(""),
     ];
@@ -295,10 +295,10 @@ pub fn colours() -> TermUpdate {
                     *cell = style(*cell);
                 }
             };
-        styled(cells, 6, 7, TermCell::dim);
-        styled(cells, 15, 6, TermCell::italic);
-        styled(cells, 23, 13, TermCell::underline);
-        styled(cells, 38, 15, TermCell::strike);
+        styled(cells, 6, 5, TermCell::dim);
+        styled(cells, 13, 6, TermCell::italic);
+        styled(cells, 21, 10, TermCell::underline);
+        styled(cells, 33, 13, TermCell::strike);
     }
     update
 }
@@ -349,18 +349,18 @@ pub fn full_screen() -> TermUpdate {
         |left: String, right: String, left_ink: Ink| line(&[(&left, left_ink), (&right, fg(6))]);
     let header = format!(
         "{:<7}{:<10}{:>6}{:>10}  {:<52}",
-        "  PID", "NUTZER", "CPU%", "SPEICHER", "BEFEHL"
+        "  PID", "USER", "CPU%", "MEMORY", "COMMAND"
     );
     let process = |pid: &str, user: &str, cpu: &str, memory: &str, command: &str| {
         format!("{pid:>5}  {user:<10}{cpu:>6}{memory:>10}  {command:<52}")
     };
     let keys = [
-        ("F1", "Hilfe "),
-        ("F3", "Suche "),
-        ("F5", "Baum  "),
-        ("F6", "Ordnen"),
-        ("F9", "Beenden"),
-        ("F10", "Ende  "),
+        ("F1", "Help  "),
+        ("F3", "Search"),
+        ("F5", "Tree  "),
+        ("F6", "Sort  "),
+        ("F9", "Kill   "),
+        ("F10", "Quit  "),
     ];
     let mut foot: Vec<(String, Ink)> = Vec::new();
     for (key, said) in keys {
@@ -372,10 +372,10 @@ pub fn full_screen() -> TermUpdate {
         .map(|(text, ink)| (text.as_str(), *ink))
         .collect();
     let lines = vec![
-        pair(box_top("Prozessor"), box_top("Speicher"), fg(2)),
+        pair(box_top("Processor"), box_top("Memory"), fg(2)),
         pair(
             meter("1", 0.52, " 52 %"),
-            meter("Belegt", 0.59, "9,4 G"),
+            meter("Used  ", 0.59, "9,4 G"),
             fg(2),
         ),
         pair(
@@ -385,12 +385,12 @@ pub fn full_screen() -> TermUpdate {
         ),
         pair(
             meter("3", 0.07, "  7 %"),
-            meter("Tausch", 0.02, "0,1 G"),
+            meter("Swap  ", 0.02, "0,1 G"),
             fg(2),
         ),
         pair(
             meter("4", 0.33, " 33 %"),
-            boxed(" Aufgaben 312, 1204 Fäden; 3 laufen", ""),
+            boxed(" Tasks 312, 1204 threads; 3 running", ""),
             fg(2),
         ),
         pair(box_bottom(), box_bottom(), fg(2)),
