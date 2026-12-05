@@ -267,6 +267,8 @@ impl RenderOnce for Row {
                 .rounded_full()
                 .bg(palette.chosen)
         });
+        // Its name to a screen reader: the title; the detail says more.
+        let (spoken, said) = (self.title.clone(), self.detail.clone());
         let words = div()
             .flex()
             .flex_col()
@@ -308,6 +310,8 @@ impl RenderOnce for Row {
             return div()
                 .id(self.id)
                 .role(Role::ListItem)
+                .aria_label(spoken)
+                .when_some(said, |row, said| row.aria_description(said))
                 .map(|row| widened(row, flush))
                 .rounded(px(ROW_CORNER))
                 .bg(ground)
@@ -324,6 +328,11 @@ impl RenderOnce for Row {
             .selected(chosen)
             // One of the list's options to a screen reader, and whether it is the one chosen.
             .role(Role::ListBoxOption)
+            // The key takes no description of its own: its detail follows its title.
+            .accessibility_label(match said {
+                Some(said) => SharedString::from(format!("{spoken}, {said}")),
+                None => spoken,
+            })
             .aria_selected(chosen)
             .when(usable, |row| {
                 // A row's click is its own: nothing under it gets it too.

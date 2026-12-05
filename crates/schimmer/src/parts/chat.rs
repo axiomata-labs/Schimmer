@@ -384,7 +384,7 @@ impl RenderOnce for ChatAttachment {
                     .text_color(palette.quiet)
                     .line_height(relative(LABEL_LINE))
                     .truncate()
-                    .child(detail)
+                    .child(super::words((self.id.clone(), "detail"), detail))
             }));
         let content = div()
             .flex()

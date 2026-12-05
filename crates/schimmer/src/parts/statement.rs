@@ -1,6 +1,8 @@
 //! `Statement` (Q11): the one sentence at a page's top that says what the page is about — "48 % sichtbar." — large,
 //! with an optional second sentence in the quiet ink that puts it in context — "Platz 7 von 7.".
 
+use std::panic::Location;
+
 use gpui_kit::*;
 
 use crate::shell::Palette;
@@ -20,15 +22,19 @@ pub struct Statement {
     says: SharedString,
     lead: Option<SharedString>,
     size: f32,
+    /// Where the app made it: the id of its words.
+    at: &'static Location<'static>,
 }
 
 impl Statement {
     /// The page's one sentence: short, with its figure first where it has one.
+    #[track_caller]
     pub fn new(says: impl Into<SharedString>) -> Self {
         Self {
             says: says.into(),
             lead: None,
             size: STATEMENT_SIZE,
+            at: Location::caller(),
         }
     }
 
@@ -54,7 +60,7 @@ impl RenderOnce for Statement {
                 .line_height(px(size * LINE_SHARE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colour)
-                .child(text)
+                .child(super::words(super::made_at(self.at, &text), text))
         };
         div()
             .flex()

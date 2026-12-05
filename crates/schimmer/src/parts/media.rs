@@ -21,7 +21,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::slider::{THUMB, WELL, keyed, thumb_colour};
-use super::{CONTROL_HEIGHT, DISABLED, DropdownKey, EDGE, Key, MenuItem, focus_of, track};
+use super::{CONTROL_HEIGHT, DISABLED, DropdownKey, Key, MenuItem, focus_of, track};
 use crate::audio::{meter, waveform_played};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on};
@@ -494,7 +494,7 @@ fn well(share: f32, palette: &Palette) -> Div {
                 .rounded_full()
                 .bg(thumb)
                 .border_1()
-                .border_color(ink_on(thumb).opacity(EDGE))
+                .border_color(ink_on(thumb).opacity(palette.edge))
                 .shadow(palette.float_shadow()),
         )
 }

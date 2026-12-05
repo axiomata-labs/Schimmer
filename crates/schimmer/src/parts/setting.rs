@@ -4,6 +4,8 @@
 //! row ([`SettingRow::more`]). The explanation is as large as the title — on a wide page a smaller one is hard to
 //! read —, quieter only in its ink.
 
+use std::panic::Location;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 
@@ -26,16 +28,20 @@ pub struct SettingRow {
     control: Option<AnyElement>,
     /// The rest of the explanation, folded: the id that keeps it open, the key's name, and the rest.
     more: Option<(ElementId, SharedString, SharedString)>,
+    /// Where the app made it: the id of its words.
+    at: &'static Location<'static>,
 }
 
 impl SettingRow {
     /// The row of the setting `title` ("Mitschnitt").
+    #[track_caller]
     pub fn new(title: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
             detail: None,
             control: None,
             more: None,
+            at: Location::caller(),
         }
     }
 
@@ -106,14 +112,20 @@ impl RenderOnce for SettingRow {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(
+                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(
+                                super::words(
+                                    super::made_at(self.at, &self.title),
+                                    self.title.clone(),
+                                ),
+                            ))
+                            .children(self.detail.map(|detail| {
                                 div()
                                     .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(self.title),
-                            )
-                            .children(self.detail.map(|detail| {
-                                div().text_sm().text_color(palette.quiet).child(detail)
+                                    .text_color(palette.quiet)
+                                    .child(super::words(
+                                        (super::made_at(self.at, &self.title), "detail"),
+                                        detail,
+                                    ))
                             })),
                     )
                     .children(more_key.map(|key| div().flex_none().child(key)))

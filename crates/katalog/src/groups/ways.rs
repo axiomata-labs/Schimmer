@@ -3,7 +3,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
-use schimmer::parts::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove};
+use schimmer::parts::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove, words};
 
 use super::{Ctx, Entry, Group};
 use crate::state;
@@ -114,8 +114,8 @@ fn long_list(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 h_flex()
                     .w_full()
                     .justify_between()
-                    .child(format!("Voice {}", index + 1))
-                    .child(format!("{} s", index % 60))
+                    .child(words("name", format!("Voice {}", index + 1)))
+                    .child(words("length", format!("{} s", index % 60)))
                     .into_any_element()
             })
             .height(200.)

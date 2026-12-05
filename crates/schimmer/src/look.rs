@@ -2,19 +2,18 @@
 //! picture. An app's sample mode uses both to check its pages one by one (`docs/pitfalls.md` §2).
 //!
 //! A picture needs the feature `shots` (GPUI's `test-support`, which draws a window off-screen); without it
-//! [`shoot`] says so and ends the app.
+//! [`shoot`] says so and ends the app. What a screen reader is told of the window — its tree of roles and names —
+//! [`listen`] writes down, with or without the feature.
 
 use std::path::PathBuf;
-#[cfg(feature = "shots")]
 use std::time::Duration;
 
 use gpui_kit::*;
 
-/// How many frames a picture waits for: what a page reads in the background comes in over the first ones.
-#[cfg(feature = "shots")]
+/// How many frames a picture, or the tree a screen reader hears, waits for: what a page reads in the background comes
+/// in over the first ones.
 const SHOT_FRAMES: u32 = 6;
 /// How far apart those frames are.
-#[cfg(feature = "shots")]
 const SHOT_FRAME: Duration = Duration::from_millis(120);
 
 /// A desktop painted behind the glass: pools of colour, about as soft as macOS blurs what lies behind a window.
@@ -83,4 +82,36 @@ pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
 pub fn shoot(_: AnyWindowHandle, _: PathBuf, cx: &mut App) {
     eprintln!("a picture needs a build with `--features shots`");
     cx.quit();
+}
+
+/// Writes what a screen reader is told of `window` into `path` as JSON — each node's role, name, value, state and
+/// children, and in a debug build the element and the line of code that made it — then ends the app. The window is
+/// asked as a screen reader asks it, so GPUI builds the tree; on macOS only, elsewhere an assistive technology must be
+/// running. An app's sample mode uses it to check that every part on a page has a name and the right role.
+pub fn listen(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let _ = window.update(cx, |_, window, _| {
+            crate::shell::native::wake_accessibility(window)
+        });
+        for _ in 0..SHOT_FRAMES {
+            cx.background_executor().timer(SHOT_FRAME).await;
+            let _ = window.update(cx, |_, window, cx| {
+                window.refresh();
+                let drawn = window.draw(cx);
+                drawn.clear(cx);
+            });
+        }
+        let written = window
+            .update(cx, |_, window, _| window.debug_a11y_tree_json())
+            .map_err(|err| err.to_string())
+            .and_then(|tree| {
+                tree.ok_or_else(|| "no assistive technology woke the tree".to_string())
+            })
+            .and_then(|tree| std::fs::write(&path, tree).map_err(|err| err.to_string()));
+        if let Err(err) = written {
+            eprintln!("the tree was not written: {err}");
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
 }

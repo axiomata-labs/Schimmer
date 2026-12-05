@@ -255,7 +255,11 @@ impl Drawing<'_> {
         let words = inline(nodes, &self.palette);
         let (text, looks) = (words.text, words.looks);
         if words.links.is_empty() {
+            // Its words as a screen reader reads them: GPUI tells it nothing of drawn text by itself.
             return div()
+                .id(self.next_id("words"))
+                .role(Role::Label)
+                .aria_value(text.clone())
                 .child(StyledText::new(text).with_highlights(looks))
                 .into_any_element();
         }
@@ -269,6 +273,7 @@ impl Drawing<'_> {
             .read(cx)
             .clone();
         let at = lit.get().min(ranges.len() - 1);
+        let said = SharedString::from(text.to_string());
         let styled = if focused {
             // The lit link wears the well, where the keys are.
             let mut looks = looks;
@@ -295,6 +300,9 @@ impl Drawing<'_> {
         let (clicked, key_addresses, count) = (addresses.clone(), addresses, ranges.len());
         div()
             .id((id.clone(), "keys"))
+            // Read as its words, as a paragraph without links is; its links are opened with the arrows and Enter.
+            .role(Role::Label)
+            .aria_value(said)
             .track_focus(&focus.tab_stop(true))
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.modifiers.modified() {
@@ -334,8 +342,13 @@ impl Drawing<'_> {
         let palette = self.palette;
         Some(match node {
             Node::Heading(heading) => {
+                let spoken = inline(&heading.children, &palette).text;
                 let words = self.words(&heading.children, window, cx);
                 div()
+                    .id(self.next_id("heading"))
+                    .role(Role::Heading)
+                    .aria_level(usize::from(heading.depth))
+                    .aria_label(spoken)
                     .font_weight(FontWeight::SEMIBOLD)
                     .map(|head| match (self.small, heading.depth) {
                         (true, 1 | 2) => head.text_base(),
@@ -367,18 +380,32 @@ impl Drawing<'_> {
                             (None, false) => "•".into(),
                         };
                         let blocks = self.blocks(children, window, cx);
+                        let item = self.next_id("item");
+                        let mark = div()
+                            .flex_none()
+                            .w(px(LIST_INDENT - ITEM_GAP * 2.))
+                            .flex()
+                            .justify_end()
+                            .text_color(palette.quiet)
+                            .child(sign);
+                        // A task's box is read as one that is ticked or not; a bullet or a number is said by the
+                        // list itself.
+                        let mark = match checked {
+                            Some(done) => mark
+                                .id((item.clone(), "done"))
+                                .role(Role::CheckBox)
+                                .aria_toggled(if done { Toggled::True } else { Toggled::False })
+                                .into_any_element(),
+                            None => mark.into_any_element(),
+                        };
                         div()
+                            .id(item)
+                            .role(Role::ListItem)
+                            .aria_position_in_set(place + 1)
+                            .aria_size_of_set(list.children.len())
                             .flex()
                             .gap(px(ITEM_GAP * 2.))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(LIST_INDENT - ITEM_GAP * 2.))
-                                    .flex()
-                                    .justify_end()
-                                    .text_color(palette.quiet)
-                                    .child(sign),
-                            )
+                            .child(mark)
                             .child(
                                 div()
                                     .flex_1()
@@ -392,6 +419,8 @@ impl Drawing<'_> {
                     })
                     .collect();
                 div()
+                    .id(self.next_id("list"))
+                    .role(Role::List)
                     .flex()
                     .flex_col()
                     .gap(px(ITEM_GAP))
@@ -401,6 +430,8 @@ impl Drawing<'_> {
             Node::Blockquote(quote) => {
                 let blocks = self.blocks(&quote.children, window, cx);
                 div()
+                    .id(self.next_id("quote"))
+                    .role(Role::Blockquote)
                     .relative()
                     .pl(px(QUOTE_PAD))
                     .text_color(palette.quiet)
@@ -476,7 +507,16 @@ impl Drawing<'_> {
                             .get(column)
                             .and_then(Node::children)
                             .map(|children| self.words(children, window, cx));
+                        // Each cell says where it stands; its words are read inside it.
                         div()
+                            .id(self.next_id("cell"))
+                            .role(if row == 0 {
+                                Role::ColumnHeader
+                            } else {
+                                Role::Cell
+                            })
+                            .aria_row_index(row)
+                            .aria_column_index(column)
                             .px(px(CELL_PAD_X))
                             .py(px(CELL_PAD_Y))
                             .border_b_1()
@@ -494,6 +534,10 @@ impl Drawing<'_> {
             })
             .collect();
         div()
+            .id(self.next_id("table"))
+            .role(Role::Table)
+            .aria_row_count(rows.len())
+            .aria_column_count(columns)
             .grid()
             .grid_cols(u16::try_from(columns).unwrap_or(u16::MAX))
             .children(cells)

@@ -10,7 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Spring, spring};
 use gpui_kit::*;
 
-use super::{EDGE, Key, focus_of};
+use super::{Key, focus_of};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -94,7 +94,11 @@ impl Gauge {
 impl RenderOnce for Gauge {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let (track, ink, value) = (palette.ink.opacity(EDGE), palette.chosen, self.value);
+        let (track, ink, value) = (
+            palette.ink.opacity(palette.edge),
+            palette.chosen,
+            self.value,
+        );
         div()
             .id(self.id)
             .role(Role::Meter)
@@ -270,7 +274,7 @@ impl RenderOnce for Carousel {
                     .bg(if index == shown {
                         palette.ink
                     } else {
-                        palette.ink.opacity(EDGE * 2.)
+                        palette.ink.opacity(palette.mark_edge)
                     })
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {

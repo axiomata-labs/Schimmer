@@ -154,12 +154,13 @@ pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
 pub use toolbar::{ToggleGroup, ToggleItem, Toolbar};
 
+use std::panic::Location;
 use std::time::Duration;
 
 use gpui_kit::base::Spring;
 use gpui_kit::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement as _, Styled as _, Window, div,
+    MouseButton, ParentElement as _, SharedString, Styled as _, Text, Window, div,
 };
 
 use crate::shell::{Palette, light_ground};
@@ -173,10 +174,10 @@ const DIP: f32 = 1.;
 /// How faint a part is that cannot be used.
 pub(crate) const DISABLED: f32 = 0.45;
 /// How strongly a control's edge shows: the ink, faint — it reads on a slab and on a card, light or dark.
-const EDGE: f32 = 0.16;
+pub(crate) const EDGE: f32 = 0.16;
 /// How strongly the edge of an empty mark shows — a check, a radio, a switch that is off: a state that must be seen,
-/// so stronger than a key's edge.
-const MARK_EDGE: f32 = 0.32;
+/// so 3 : 1 on a card, light or dark (WCAG 1.4.11).
+pub(crate) const MARK_EDGE: f32 = 0.46;
 /// How deep the empty track of a switch or a slider lies on a light ground: the ink, faint. A well a shade darker
 /// than paper hardly shows there under a light thumb.
 const TRACK_DEEP: f32 = 0.14;
@@ -205,10 +206,31 @@ trait Inert: InteractiveElement + Sized {
 
 impl<E: InteractiveElement> Inert for E {}
 
+/// Words a screen reader reads where they stand, drawn as any words are. GPUI tells a screen reader nothing of a
+/// plain string in the window — `.child("…")` is seen, not heard —, only of an element with an id and a role: these
+/// are one, read as a label. A part's own words go through it; so do an app's words that say something on their own,
+/// not on a part that names itself — a table's cells, a line in a list, a paragraph of the app's. `id` is unique
+/// among its siblings.
+pub fn words(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Text {
+    Text::new(id.into(), text.into())
+}
+
+/// The id of a part's words where the part takes no id: where the app made it and what it says. Two such parts side
+/// by side — two cards titled alike in a loop aside — differ in one or the other, and GPUI ends a debug build on two
+/// nodes with one id once a screen reader listens (`docs/pitfalls.md`).
+pub(crate) fn made_at(at: &'static Location<'static>, words: &str) -> ElementId {
+    ElementId::Name(SharedString::from(format!(
+        "{}:{}:{}:{words}",
+        at.file(),
+        at.line(),
+        at.column()
+    )))
+}
+
 /// A line drawn in content — a rule under a head, the edge of a chip or a frame on a card: the ink, faint, as a
 /// control's edge is. A slab's lit rim (`Palette::slab_edge`) is no such line: on a light card it vanishes.
 pub fn line(palette: &Palette) -> Hsla {
-    palette.ink.opacity(EDGE)
+    palette.ink.opacity(palette.edge)
 }
 
 /// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink

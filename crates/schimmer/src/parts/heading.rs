@@ -1,12 +1,13 @@
 //! What orders a page: a divider between what does not belong together, a section's heading over what does, an
 //! empty state where nothing is yet, and an avatar for a person or a voice.
 
+use std::panic::Location;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::EDGE;
 use crate::shell::Palette;
 
 /// A section heading's room above and below, px: more above, so it belongs to what follows.
@@ -59,13 +60,16 @@ impl Divider {
 impl RenderOnce for Divider {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        div().flex_none().bg(palette.ink.opacity(EDGE)).map(|line| {
-            if self.down {
-                line.w(px(HAIRLINE)).self_stretch()
-            } else {
-                line.h(px(HAIRLINE)).w_full()
-            }
-        })
+        div()
+            .flex_none()
+            .bg(palette.ink.opacity(palette.edge))
+            .map(|line| {
+                if self.down {
+                    line.w(px(HAIRLINE)).self_stretch()
+                } else {
+                    line.h(px(HAIRLINE)).w_full()
+                }
+            })
     }
 }
 
@@ -114,10 +118,12 @@ impl RenderOnce for SectionHeading {
                     .text_color(palette.ink)
                     .child(self.title),
             )
-            .children(
-                self.note
-                    .map(|note| div().text_sm().text_color(palette.quiet).child(note)),
-            )
+            .children(self.note.map(|note| {
+                div()
+                    .text_sm()
+                    .text_color(palette.quiet)
+                    .child(super::words("note", note))
+            }))
     }
 }
 
@@ -129,16 +135,20 @@ pub struct EmptyState {
     says: SharedString,
     lead: Option<SharedString>,
     key: Option<AnyElement>,
+    /// Where the app made it: the id of its words.
+    at: &'static Location<'static>,
 }
 
 impl EmptyState {
     /// An empty state with `icon` and the sentence `says` ("Noch keine Stimmen.").
+    #[track_caller]
     pub fn new(icon: IconName, says: impl Into<SharedString>) -> Self {
         Self {
             icon,
             says: says.into(),
             lead: None,
             key: None,
+            at: Location::caller(),
         }
     }
 
@@ -191,12 +201,20 @@ impl RenderOnce for EmptyState {
                             .text_base()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.ink)
-                            .child(self.says),
+                            .child(super::words(
+                                super::made_at(self.at, &self.says),
+                                self.says.clone(),
+                            )),
                     )
-                    .children(
-                        self.lead
-                            .map(|lead| div().text_sm().text_color(palette.quiet).child(lead)),
-                    ),
+                    .children(self.lead.map(|lead| {
+                        div()
+                            .text_sm()
+                            .text_color(palette.quiet)
+                            .child(super::words(
+                                (super::made_at(self.at, &self.says), "lead"),
+                                lead,
+                            ))
+                    })),
             )
             .children(self.key)
     }

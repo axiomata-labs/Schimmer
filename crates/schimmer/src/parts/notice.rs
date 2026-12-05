@@ -109,7 +109,7 @@ impl RenderOnce for Notice {
         let id = self.id.clone();
         div()
             .id(self.id)
-            // Its words are its own children: a screen reader reads them once, without a label besides.
+            // Its words are its own children, each a label a screen reader reads ([`super::words`]).
             .role(if urgent { Role::Alert } else { Role::Status })
             .w_full()
             .flex()
@@ -139,10 +139,15 @@ impl RenderOnce for Notice {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(self.title),
+                            .child(super::words((id.clone(), "title"), self.title)),
                     )
                     .when_some(self.text, |words, text| {
-                        words.child(div().text_sm().text_color(palette.quiet).child(text))
+                        words.child(
+                            div()
+                                .text_sm()
+                                .text_color(palette.quiet)
+                                .child(super::words((id.clone(), "text"), text)),
+                        )
                     }),
             )
             .when_some(self.action, |notice, (label, handler)| {

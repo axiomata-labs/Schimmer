@@ -29,6 +29,7 @@ pub struct Choice {
     chosen: usize,
     disabled: bool,
     pick: Option<Picked>,
+    name: Option<SharedString>,
 }
 
 impl Choice {
@@ -43,6 +44,7 @@ impl Choice {
             chosen: 0,
             disabled: false,
             pick: None,
+            name: None,
         }
     }
 
@@ -55,6 +57,12 @@ impl Choice {
     /// Whether it cannot be changed: it shows what is chosen, fainter.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// What it chooses, as a screen reader names the group — "Period", "View"; each option is named by its word.
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
         self
     }
 
@@ -110,6 +118,7 @@ impl RenderOnce for Choice {
                     .disabled(disabled)
                     // A screen reader hears one of a group, and which is chosen.
                     .role(Role::RadioButton)
+                    .accessibility_label(label.clone())
                     .aria_selected(here)
                     .track_focus(&focuses[index])
                     .when_some(on_key.filter(|_| !disabled), |option, pick| {
@@ -152,6 +161,7 @@ impl RenderOnce for Choice {
             div()
                 .id(self.id.clone())
                 .role(Role::RadioGroup)
+                .when_some(self.name, |choice, name| choice.aria_label(name))
                 .relative()
                 .flex()
                 .flex_none()

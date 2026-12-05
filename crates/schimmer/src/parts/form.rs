@@ -101,14 +101,14 @@ impl RenderOnce for FormField {
             .text_sm()
             .font_weight(FontWeight::MEDIUM)
             .text_color(palette.ink)
-            .child(self.label)
+            .child(super::words((id.clone(), "label"), self.label))
             .when(self.required, |label| {
                 label.child(div().text_color(palette.quiet).child(REQUIRED))
             });
         let under = match (self.fault, self.help) {
             (Some(fault), _) => Some(
                 div()
-                    .id((id, "fault"))
+                    .id((id.clone(), "fault"))
                     .role(Role::Alert)
                     .flex()
                     .items_center()
@@ -116,14 +116,14 @@ impl RenderOnce for FormField {
                     .text_xs()
                     .text_color(palette.danger)
                     .child(Icon::new(IconName::TriangleAlert).xsmall())
-                    .child(fault)
+                    .child(super::words("text", fault))
                     .into_any_element(),
             ),
             (None, Some(help)) => Some(
                 div()
                     .text_xs()
                     .text_color(palette.quiet)
-                    .child(help)
+                    .child(super::words((id.clone(), "help"), help))
                     .into_any_element(),
             ),
             (None, None) => None,

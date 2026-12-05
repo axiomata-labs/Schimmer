@@ -588,7 +588,8 @@ fn grid_row(
                 SharedString::from(format!("cell-{index}-{place}")),
             )))
             .role(Role::GridCell)
-            .aria_column_index(place + 1)
+            // AccessKit counts from 0, where ARIA counts from 1.
+            .aria_column_index(place)
             // The cursor's cell wears the ring while the grid has the focus and the keys moved it, and a screen reader
             // hears it as the focused cell.
             .keyed_ring(drawn.focused && here, window, cx)
@@ -661,7 +662,7 @@ fn head(
         .track_focus(&focus.clone().tab_stop(drawn.usable))
         .accessibility_label(name)
         .role(Role::ColumnHeader)
-        .aria_column_index(place + 1)
+        .aria_column_index(place)
         .flex()
         .flex_1()
         .min_w_0()
@@ -1040,10 +1041,10 @@ impl RenderOnce for DataGrid {
         let header = two_parts(still_heads, moving_heads, &drawn)
             .id((self.id.clone(), "head-row"))
             .role(Role::Row)
-            .aria_row_index(1)
+            .aria_row_index(0)
             .h(px(HEAD_HEIGHT))
             .border_b_1()
-            .border_color(palette.ink.opacity(EDGE))
+            .border_color(palette.ink.opacity(palette.edge))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(palette.quiet)
@@ -1113,7 +1114,7 @@ impl RenderOnce for DataGrid {
                     );
                     row.id(("row", index))
                         .role(Role::Row)
-                        .aria_row_index(index + 2)
+                        .aria_row_index(index + 1)
                         .aria_selected(chosen)
                         .h(px(ROW_HEIGHT))
                         .text_sm()

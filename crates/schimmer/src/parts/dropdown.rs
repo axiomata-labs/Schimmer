@@ -248,6 +248,7 @@ impl RenderOnce for SplitKey {
         let hung = hang(&self.id, &self.items, self.take, None, window, cx);
         let (state, items) = (hung.state.clone(), Rc::new(self.items));
         let run = self.run;
+        let label = self.label.clone();
         let action = Key::new((self.id.clone(), "run"), self.label)
             .half(Half::Start)
             .disabled(self.disabled)
@@ -270,6 +271,8 @@ impl RenderOnce for SplitKey {
         div()
             .id(self.id)
             .role(Role::Group)
+            // The pair is named by what its key does; the half beside it says it opens more.
+            .aria_label(label)
             .flex_none()
             .relative()
             .flex()

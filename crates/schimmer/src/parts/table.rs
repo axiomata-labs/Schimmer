@@ -149,7 +149,8 @@ impl Table {
         }
     }
 
-    /// A row: a cell for each column, in their order — words, figures, or any part.
+    /// A row: a cell for each column, in their order — words, figures, or any part. A screen reader reads a cell's
+    /// words where they are [`super::words`]: plain strings it does not hear.
     pub fn row(mut self, cells: impl IntoIterator<Item = impl IntoElement>) -> Self {
         self.rows.push(
             cells
@@ -470,7 +471,7 @@ impl RenderOnce for Table {
                         .items_center()
                         .h(px(HEAD_HEIGHT))
                         .border_b_1()
-                        .border_color(palette.ink.opacity(EDGE))
+                        .border_color(palette.ink.opacity(palette.edge))
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.quiet)

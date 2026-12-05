@@ -9,7 +9,7 @@ use gpui_kit::*;
 use schimmer::parts::{
     ActivityEntry, ActivityFeed, Avatar, AvatarStack, Badge, BadgeTone, Chip, Column, DataGrid,
     Divider, EmptyState, Facts, Figure, GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress,
-    Row, SectionHeading, Skeleton, Spinner, Table, Trend,
+    Row, SectionHeading, Skeleton, Spinner, Table, Trend, words,
 };
 
 use super::{Ctx, Entry, Group};
@@ -317,10 +317,11 @@ fn table(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         ("Ben", "English", "8 s"),
         ("Clara", "German", "21 s"),
     ] {
+        // Words a screen reader reads, not only sees.
         table = table.row([
-            div().child(name),
-            div().child(language),
-            div().child(length),
+            words("name", name),
+            words("language", language),
+            words("length", length),
         ]);
     }
     div().w(px(420.)).child(table).into_any_element()

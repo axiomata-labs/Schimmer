@@ -126,6 +126,16 @@ pub fn mask_blur(window: &Window, slabs: &[(Bounds<Pixels>, f32)], height: f32) 
     }
 }
 
+/// Wakes the system's side of the window's accessibility, as a screen reader does when it first asks the window what
+/// it holds: from then on GPUI builds the tree each frame ([`Window::debug_a11y_tree_json`]). On macOS only; elsewhere
+/// the tree is built once an assistive technology asks.
+pub fn wake_accessibility(window: &Window) {
+    #[cfg(target_os = "macos")]
+    mac::wake_accessibility(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use gpui_kit::{App, Bounds, Pixels, ResizeEdge, Window};
@@ -242,6 +252,25 @@ mod mac {
                 }
             })
             .detach();
+    }
+
+    pub fn wake_accessibility(window: &Window) {
+        let Some(view) = ns_view(window) else {
+            return;
+        };
+        // SAFETY: the view is the window's own, alive while the window is; `window`, `contentView` and
+        // `accessibilityChildren` are plain NSView, NSWindow and NSAccessibility messages, sent on the main thread.
+        // AccessKit's adapter answers for the content view, and activates as it is first asked.
+        unsafe {
+            let native: *mut AnyObject = msg_send![view, window];
+            if native.is_null() {
+                return;
+            }
+            let content: *mut AnyObject = msg_send![native, contentView];
+            if !content.is_null() {
+                let _: *mut AnyObject = msg_send![content, accessibilityChildren];
+            }
+        }
     }
 
     pub fn drop_system_shadow(window: &Window) {

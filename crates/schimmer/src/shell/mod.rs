@@ -21,7 +21,8 @@
 mod dress;
 mod frame;
 pub mod layout;
-mod native;
+pub(crate) mod native;
+mod needs;
 mod paint;
 mod seam;
 
@@ -36,6 +37,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
+pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, veiled};
@@ -593,6 +595,8 @@ pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, 
     cx.set_global(Look(glass));
     // The library's typeface, unless the app chose its own (Q12).
     crate::font::install(cx);
+    // What the system's settings for access ask: less motion, more contrast, solid slabs.
+    needs::follow(cx);
 }
 
 /// Gives the app's own colours to the grounds of the look (Q22): the rail, the slabs, the cards, the wells, the chosen,
@@ -732,6 +736,9 @@ impl Shell {
 
 impl RenderOnce for Shell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Every word is measured in rems: scaled here, from the theme's size as gpui-kit's root sets it, the words of
+        // the whole window grow or shrink.
+        window.set_rem_size(gpui_kit::component::ActiveTheme::theme(cx).font_size * text_scale(cx));
         let first_fold = self.rail.as_ref().and_then(|rail| rail.folded);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| State {
             folded_by_hand: first_fold,

@@ -158,6 +158,7 @@ fn radios(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn choice(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, chosen| store.choice = chosen);
     Choice::new("period", ["Day", "Week", "Month"])
+        .name("Period")
         .chosen(ctx.store.choice)
         .on_pick(move |chosen, _, cx| set(chosen, cx))
         .into_any_element()
@@ -165,6 +166,7 @@ fn choice(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn choice_disabled(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Choice::new("period-disabled", ["Day", "Week", "Month"])
+        .name("Period")
         .chosen(1)
         .disabled(true)
         .into_any_element()
@@ -173,6 +175,7 @@ fn choice_disabled(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn tabs_line(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, tab| store.tab = tab);
     Tabs::new("tabs-line", ["Overview", "Drafts", "History"])
+        .name("Views")
         .count(1, "3")
         .chosen(ctx.store.tab)
         .on_pick(move |tab, _, cx| set(tab, cx))
@@ -182,6 +185,7 @@ fn tabs_line(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn tabs_pills(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, tab| store.tab = tab);
     Tabs::new("tabs-pills", ["All", "Voices", "Takes"])
+        .name("Filter")
         .look(TabsLook::Pills)
         .chosen(ctx.store.tab)
         .on_pick(move |tab, _, cx| set(tab, cx))

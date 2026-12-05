@@ -3,7 +3,9 @@
 //! own colours (Q22) on all of it at once. It grew from the gallery, which stays the library's bench.
 //!
 //! `cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]`; a picture without a
-//! screen: `--features shots` and `--shot FILE.png [--window WxH]`.
+//! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
+//! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
+//! `--contrast`.
 
 mod groups;
 mod sample;
@@ -17,7 +19,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    Card, Choice, CodeView, ColorField, ColorNames, Key, Statement, Tabs, TabsLook,
+    Card, Choice, CodeView, ColorField, ColorNames, Key, Statement, Tabs, TabsLook, words,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -196,6 +198,7 @@ impl Catalog {
             .gap(px(FLOAT_PAD))
             .child(
                 Choice::new("appearance", ["Graphit", "Papier"])
+                    .name("Appearance")
                     .chosen(usize::from(sight.light))
                     .on_pick(pick(|sight, index| Sight {
                         light: index == 1,
@@ -204,6 +207,7 @@ impl Catalog {
             )
             .child(
                 Choice::new("glass", ["Solid", "Glass"])
+                    .name("Slabs")
                     .chosen(usize::from(sight.glass))
                     .on_pick(pick(|sight, index| Sight {
                         glass: index == 1,
@@ -212,6 +216,7 @@ impl Catalog {
             )
             .child(
                 Choice::new("side", ["Left", "Top", "Bottom"])
+                    .name("Navigation")
                     .chosen(match sight.side {
                         Side::Left => 0,
                         Side::Top => 1,
@@ -258,10 +263,16 @@ impl Catalog {
                 .iter()
                 .enumerate()
                 .filter(|(at, _)| only_state.is_none_or(|only| only == *at))
-                .map(|(_, state)| {
+                .map(|(shown, state)| {
+                    let id = SharedString::from(format!("state-{index}-{at}-{shown}"));
                     v_flex()
                         .gap(px(LABEL_GAP))
-                        .child(div().text_xs().text_color(palette.quiet).child(state.label))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(palette.quiet)
+                                .child(words(id, state.label)),
+                        )
                         .child((state.show)(&ctx, window, cx))
                         .into_any_element()
                 })
@@ -283,7 +294,10 @@ impl Catalog {
             let card = Card::new().title(entry.title).child(
                 v_flex()
                     .gap(px(CARD_GAP))
-                    .child(div().text_sm().text_color(palette.quiet).child(entry.about))
+                    .child(div().text_sm().text_color(palette.quiet).child(words(
+                        SharedString::from(format!("about-{index}-{at}")),
+                        entry.about,
+                    )))
                     .child(
                         h_flex()
                             .flex_wrap()
@@ -298,6 +312,7 @@ impl Catalog {
                                 entry.states.iter().map(|state| state.label),
                             )
                             .look(TabsLook::Pills)
+                            .name(format!("States of {}", entry.title))
                             .chosen(chosen)
                             .on_pick(pick),
                         )
@@ -521,6 +536,14 @@ fn main() {
         },
     };
     let shot = value("--shot").map(PathBuf::from);
+    let heard = value("--a11y").map(PathBuf::from);
+    let text_scale = value("--text-scale").map(|scale| {
+        scale.parse::<f32>().unwrap_or_else(|_| {
+            eprintln!("--text-scale takes a number, such as 1.25; not {scale:?}");
+            std::process::exit(2)
+        })
+    });
+    let contrast = flag("--contrast");
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -584,6 +607,19 @@ fn main() {
         cx.on_action(|_: &NewWindow, cx| groups::windows::open_second(cx));
         set_menus(sight, cx);
         shell::dress(sight.appearance(), sight.glass(), None, cx);
+        if text_scale.is_some() {
+            shell::set_text_scale(text_scale, cx);
+        }
+        if contrast {
+            shell::set_needs(
+                Some(shell::Needs {
+                    more_contrast: true,
+                    solid: true,
+                    ..shell::needs(cx)
+                }),
+                cx,
+            );
+        }
         let opening = Opening::main(width, height)
             .least(WINDOW_LEAST.0, WINDOW_LEAST.1)
             .side(sight.side)
@@ -611,6 +647,8 @@ fn main() {
             Ok((window, _)) => {
                 if let Some(path) = shot {
                     schimmer::look::shoot(window, path, cx);
+                } else if let Some(path) = heard {
+                    schimmer::look::listen(window, path, cx);
                 }
             }
             Err(err) => {

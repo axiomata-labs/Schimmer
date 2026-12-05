@@ -9,7 +9,7 @@ use gpui_kit::base::{Spring, Switch as BaseSwitch, SwitchTrack, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HALFWAY, Inert as _, MARK_EDGE, focus_of, track};
+use super::{DISABLED, HALFWAY, Inert as _, focus_of, track};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -118,7 +118,7 @@ impl RenderOnce for Switch {
                     .when(lit <= HALFWAY, |track| {
                         track
                             .border_1()
-                            .border_color(palette.ink.opacity(MARK_EDGE))
+                            .border_color(palette.ink.opacity(palette.mark_edge))
                     })
                     .keyed_ring(focused, window, cx)
                     .child(

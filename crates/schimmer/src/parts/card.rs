@@ -2,6 +2,8 @@
 //! and its switches, a section of a page. Its parts draw in the card's roles ([`crate::shell::OnCard`]), so they read
 //! on a card of any colour, also one that is light on a dark slab.
 
+use std::panic::Location;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -12,6 +14,8 @@ pub const CARD_CORNER: f32 = 18.;
 /// The room inside a card, and between what it holds, px.
 const PAD: f32 = 18.;
 const GAP: f32 = 14.;
+/// The level of a card's title among the page's headings: under a section's heading (level 2).
+const CARD_LEVEL: usize = 3;
 
 /// A card. Its children stand one under the other.
 #[derive(IntoElement)]
@@ -19,15 +23,19 @@ pub struct Card {
     title: Option<SharedString>,
     children: Vec<AnyElement>,
     style: StyleRefinement,
+    /// Where the app titled it: the id of its title.
+    at: &'static Location<'static>,
 }
 
 impl Card {
     /// An empty card.
+    #[track_caller]
     pub fn new() -> Self {
         Self {
             title: None,
             children: Vec::new(),
             style: StyleRefinement::default(),
+            at: Location::caller(),
         }
     }
 
@@ -44,8 +52,10 @@ impl Card {
     }
 
     /// A heading over what it holds.
+    #[track_caller]
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self.at = Location::caller();
         self
     }
 }
@@ -106,7 +116,17 @@ impl RenderOnce for Card {
                 .flex_col()
                 .gap(px(GAP))
                 .when_some(self.title, |body, title| {
-                    body.child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
+                    // The heading of what the card holds, under the page's section headings.
+                    body.child(
+                        div()
+                            .id(super::made_at(self.at, &title))
+                            .role(Role::Heading)
+                            .aria_level(CARD_LEVEL)
+                            .aria_label(title.clone())
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(title),
+                    )
                 })
                 .children(self.children),
         ))

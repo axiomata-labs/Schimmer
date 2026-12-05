@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, LIGHT_UP, focus_of, mix, roving, stepped};
+use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, mix, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -52,6 +52,7 @@ pub struct Tabs {
     look: TabsLook,
     disabled: bool,
     pick: Option<Picked>,
+    name: Option<SharedString>,
 }
 
 impl Tabs {
@@ -67,7 +68,15 @@ impl Tabs {
             look: TabsLook::default(),
             disabled: false,
             pick: None,
+            name: None,
         }
+    }
+
+    /// What the tabs move between, as a screen reader names the list — "Views", "States"; each tab is named by its
+    /// word. Worth giving where a page holds more than one row of tabs.
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     /// A count on tab `index`: what waits there, or how many there are.
@@ -238,6 +247,7 @@ impl RenderOnce for Tabs {
         let tabs = div()
             .id(self.id.clone())
             .role(Role::TabList)
+            .when_some(self.name, |tabs, name| tabs.aria_label(name))
             .aria_orientation(Orientation::Horizontal)
             .relative()
             .flex()
@@ -248,7 +258,8 @@ impl RenderOnce for Tabs {
                 TabsLook::Pills => PILL_GAP,
             }))
             .when(look == TabsLook::Line, |tabs| {
-                tabs.border_b_1().border_color(palette.ink.opacity(EDGE))
+                tabs.border_b_1()
+                    .border_color(palette.ink.opacity(palette.edge))
             })
             .when(disabled, |tabs| tabs.opacity(DISABLED))
             .child(spots.marker(chosen, Way::Across, palette.chosen, radius))

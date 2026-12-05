@@ -18,7 +18,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _, Key, Popover, focus_of, line};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, focus_of, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -28,8 +28,6 @@ const DAY_SIDE: f32 = 36.;
 const DAY_GAP: f32 = 2.;
 /// How far the month's name stands in, so it lines up with the days' digits, px.
 const HEAD_INSET: f32 = 8.;
-/// How strongly today's ring shows: twice a control's edge, so it is seen beside a chosen day.
-const TODAY_EDGE: f32 = 2. * EDGE;
 /// The room between the calendar's head, the weekdays and the weeks, px.
 const CALENDAR_GAP: f32 = 8.;
 /// The weeks a month is shown in: always six, so the calendar never changes its height.
@@ -457,7 +455,8 @@ impl RenderOnce for Calendar {
                     })
                     .when(day == today && !ends, |cell| {
                         cell.border_1()
-                            .border_color(palette.ink.opacity(TODAY_EDGE))
+                            // Today's ring as strong as an empty mark's edge: seen beside a chosen day.
+                            .border_color(palette.ink.opacity(palette.mark_edge))
                     })
                     .when(!open, |cell| cell.opacity(DISABLED).cursor_not_allowed())
                     .when(open, |cell| {
@@ -708,7 +707,7 @@ impl RenderOnce for DateField {
             .when(usable, |pill| {
                 let keyed = toggling.clone();
                 pill.cursor_pointer()
-                    .hover(move |style| style.border_color(palette.ink.opacity(EDGE)))
+                    .hover(move |style| style.border_color(palette.ink.opacity(palette.edge)))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         toggling.update(cx, |state, cx| {

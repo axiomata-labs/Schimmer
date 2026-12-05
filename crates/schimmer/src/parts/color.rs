@@ -14,7 +14,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, Inert as _, Popover, focus_of, line};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Popover, focus_of, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on};
 
@@ -893,7 +893,7 @@ impl RenderOnce for ColorField {
             .text_color(palette.ink)
             .when(usable, |pill| {
                 pill.cursor_pointer()
-                    .hover(move |style| style.border_color(palette.ink.opacity(EDGE)))
+                    .hover(move |style| style.border_color(palette.ink.opacity(palette.edge)))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         toggling.update(cx, |state, cx| {

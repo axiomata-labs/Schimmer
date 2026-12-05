@@ -1115,8 +1115,9 @@ pub struct LongList {
 }
 
 impl LongList {
-    /// A list named `name` for a screen reader ("Stimmen") of `count` rows, each drawn by `row` when it comes into
-    /// sight — its words, laid out in a row `ROW_HEIGHT` high.
+    /// A list named `name` for a screen reader ("Voices") of `count` rows, each drawn by `row` when it comes into
+    /// sight — its words, laid out in a row `ROW_HEIGHT` high. A screen reader names a row by its words where they
+    /// are [`super::words`]: plain strings it does not hear.
     pub fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,

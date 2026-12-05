@@ -11,7 +11,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _, MARK_EDGE, focus_of, plain_arrow, roving, stepped};
+use super::{DISABLED, Inert as _, focus_of, plain_arrow, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -120,7 +120,8 @@ impl RenderOnce for Check {
                     .rounded(px(MARK_RADIUS))
                     .bg(if filled { palette.chosen } else { palette.well })
                     .when(!filled, |mark| {
-                        mark.border_1().border_color(palette.ink.opacity(MARK_EDGE))
+                        mark.border_1()
+                            .border_color(palette.ink.opacity(palette.mark_edge))
                     })
                     .keyed_ring(focused, window, cx)
                     .children(
@@ -275,7 +276,8 @@ impl RenderOnce for Radios {
                             .rounded_full()
                             .bg(if chosen { palette.chosen } else { palette.well })
                             .when(!chosen, |mark| {
-                                mark.border_1().border_color(palette.ink.opacity(MARK_EDGE))
+                                mark.border_1()
+                                    .border_color(palette.ink.opacity(palette.mark_edge))
                             })
                             .keyed_ring(focused, window, cx)
                             .when(chosen, |mark| {

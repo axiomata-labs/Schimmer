@@ -8,9 +8,10 @@ use std::panic::Location;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, Element, ElementId, Global, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Window, hsla, px,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Rgba, Window, hsla, px,
 };
 
+use crate::parts::{EDGE, MARK_EDGE};
 use crate::theme::Glass;
 
 /// The glass the shell was dressed with ([`super::dress`]).
@@ -41,11 +42,29 @@ const DARK_INK: f32 = 0.07;
 const LIGHT_INK: f32 = 0.96;
 /// How strongly the quiet ink shows against the ink.
 const QUIET: f32 = 0.58;
+/// How strongly the library's own quiet words show: on Papier's slab still 4.5 : 1 (WCAG's least for words).
+const LIBRARY_QUIET: f32 = 0.6;
+/// WCAG's least contrast for words of ordinary size, which an accent's words and a warning's reach where the system
+/// asks for more contrast.
+const READABLE: f32 = 4.5;
+/// How far a colour's lightness is moved at a time until its words read, and at most how often.
+const LIGHTNESS_STEP: f32 = 0.01;
+const LIGHTNESS_STEPS: usize = 60;
 /// How deep a well sinks below a dark ground and a light one: black, this strong.
 const DARK_WELL: f32 = 0.28;
 const LIGHT_WELL: f32 = 0.06;
 /// How strongly the page behind a dialog is dimmed on Graphit and on Papier: more on Papier, whose page is bright.
 const DARK_SCRIM: f32 = 0.45;
+/// How strongly a control's edge and a line in content show, and the edge of an empty mark (a check, a radio, a
+/// switch that is off), where the system asks for more contrast (else `parts::EDGE` and `parts::MARK_EDGE`).
+const CONTRAST_EDGE: f32 = 0.5;
+const CONTRAST_MARK_EDGE: f32 = 0.7;
+/// How strongly quiet words show where the system asks for more contrast: nearly the ink, still a step below it.
+const CONTRAST_QUIET: f32 = 0.85;
+/// How strongly a slab's and the rail's edge show then.
+const CONTRAST_SLAB_EDGE: f32 = 0.45;
+/// How much deeper a well lies then.
+const CONTRAST_WELL: f32 = 2.;
 const LIGHT_SCRIM: f32 = 0.28;
 
 /// The hues of a chart's series after the first: blue, teal, violet, amber, rose, green — far apart on the wheel,
@@ -75,6 +94,39 @@ fn luminance(colour: Hsla) -> f32 {
         }
     };
     0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
+}
+
+/// The contrast ratio (WCAG) of `ink` laid over `ground` as an opaque colour, 1 to 21.
+pub(crate) fn contrast_ratio(ink: Hsla, ground: Hsla) -> f32 {
+    let (ink, ground) = (ink.to_rgb(), ground.opacity(1.).to_rgb());
+    // Each channel laid over the ground by the ink's own alpha.
+    let blend = |a: f32, b: f32| a * ink.a + b * (1. - ink.a);
+    let laid = Rgba {
+        r: blend(ink.r, ground.r),
+        g: blend(ink.g, ground.g),
+        b: blend(ink.b, ground.b),
+        a: 1.,
+    };
+    let (laid, ground) = (luminance(laid.into()), luminance(ground.into()));
+    (laid.max(ground) + 0.05) / (laid.min(ground) + 0.05)
+}
+
+/// `colour` made lighter or darker, a step at a time, until `ink` on it — or it on `ink`, the same ratio — reads.
+/// Away from `ink`: darker when the ink is light.
+fn readable(colour: Hsla, ink: Hsla) -> Hsla {
+    let step = if luminance(ink.opacity(1.)) > luminance(colour.opacity(1.)) {
+        -LIGHTNESS_STEP
+    } else {
+        LIGHTNESS_STEP
+    };
+    let mut colour = colour;
+    for _ in 0..LIGHTNESS_STEPS {
+        if contrast_ratio(ink, colour) >= READABLE {
+            break;
+        }
+        colour.l = (colour.l + step).clamp(0., 1.);
+    }
+    colour
 }
 
 /// Whether words on `ground` read better dark than light: by the contrast ratio of each ink against it (WCAG).
@@ -237,6 +289,12 @@ pub struct Palette {
     pub success: Hsla,
     /// What lies over the page behind a dialog: it dims the page, so the dialog is what is seen.
     pub scrim: Hsla,
+    /// How strongly a control's edge and a line in content show, of the ink.
+    pub edge: f32,
+    /// How strongly the edge of an empty mark shows, of the ink — a check, a radio, a switch that is off, today's ring.
+    pub mark_edge: f32,
+    /// Whether the system asks for more contrast ([`super::Needs`]): edges, quiet words and wells are stronger.
+    pub contrast: bool,
 }
 
 impl Palette {
@@ -248,9 +306,11 @@ impl Palette {
             on: false,
             ..Glass::default()
         });
-        // Only where the blur can be masked to the slabs are they see-through; elsewhere solid (Q6).
+        let needs = super::needs(cx);
+        // Only where the blur can be masked to the slabs are they see-through; elsewhere solid (Q6) — and where the
+        // system asks for solid slabs.
         let glass = Glass {
-            on: glass.on && super::MASKED_GLASS,
+            on: glass.on && super::MASKED_GLASS && !needs.solid,
             ..glass
         };
         let see = if glass.on {
@@ -281,10 +341,10 @@ impl Palette {
                 slab_edge: grey(1., 0.08),
                 card: grey(0.21, card_see),
                 card_ink: grey(0.95, 1.),
-                card_quiet: grey(0.95, 0.6),
+                card_quiet: grey(0.95, LIBRARY_QUIET),
                 well: grey(0., DARK_WELL),
                 ink: grey(0.95, 1.),
-                quiet: grey(0.95, 0.6),
+                quiet: grey(0.95, LIBRARY_QUIET),
                 chosen: grey(0.95, 1.),
                 chosen_ink: grey(0.1, 1.),
                 accent: theme.primary,
@@ -293,6 +353,9 @@ impl Palette {
                 warning: theme.warning,
                 success: theme.success,
                 scrim: grey(0., DARK_SCRIM),
+                edge: EDGE,
+                mark_edge: MARK_EDGE,
+                contrast: false,
             }
         } else {
             Self {
@@ -311,10 +374,10 @@ impl Palette {
                 slab_edge: grey(1., 0.9),
                 card: grey(1., card_see),
                 card_ink: grey(0.07, 1.),
-                card_quiet: grey(0.07, 0.56),
+                card_quiet: grey(0.07, LIBRARY_QUIET),
                 well: grey(0., LIGHT_WELL),
                 ink: grey(0.07, 1.),
-                quiet: grey(0.07, 0.56),
+                quiet: grey(0.07, LIBRARY_QUIET),
                 chosen: grey(0.07, 1.),
                 chosen_ink: grey(1., 1.),
                 accent: theme.primary,
@@ -323,16 +386,59 @@ impl Palette {
                 warning: theme.warning,
                 success: theme.success,
                 scrim: grey(0., LIGHT_SCRIM),
+                edge: EDGE,
+                mark_edge: MARK_EDGE,
+                contrast: false,
             }
         };
         let palette = match own {
             Some(own) => base.coloured(own, see, card_see, rail_see),
             None => base,
         };
+        let palette = if needs.more_contrast {
+            palette.contrasted()
+        } else {
+            palette
+        };
         if cx.try_global::<OnCards>().is_some_and(|cards| cards.0 > 0) {
             palette.on_card()
         } else {
             palette
+        }
+    }
+
+    /// The palette where the system asks for more contrast: what was faint — edges, quiet words, wells, the slabs'
+    /// rims — is stronger, so a part stands out from what it lies on and a quiet word still reads.
+    pub fn contrasted(self) -> Self {
+        let quiet = |colour: Hsla| Hsla {
+            a: colour.a.max(CONTRAST_QUIET),
+            ..colour
+        };
+        let rim = |colour: Hsla| Hsla {
+            a: colour.a.max(CONTRAST_SLAB_EDGE),
+            ..colour
+        };
+        Self {
+            rail_quiet: quiet(self.rail_quiet),
+            card_quiet: quiet(self.card_quiet),
+            quiet: quiet(self.quiet),
+            rail_edge: rim(self.rail_edge),
+            slab_edge: if self.dark {
+                grey(1., CONTRAST_SLAB_EDGE)
+            } else {
+                grey(0., CONTRAST_SLAB_EDGE)
+            },
+            well: Hsla {
+                a: (self.well.a * CONTRAST_WELL).min(1.),
+                ..self.well
+            },
+            // The primary action's words read on it, and a warning's words on a card.
+            accent: readable(self.accent, self.accent_ink),
+            danger: readable(self.danger, self.card),
+            edge: CONTRAST_EDGE,
+            mark_edge: CONTRAST_MARK_EDGE,
+            contrast: true,
+            ..self
         }
     }
 
@@ -516,7 +622,10 @@ impl Palette {
 
 #[cfg(test)]
 mod tests {
+    use gpui_kit::TestAppContext;
+
     use super::*;
+    use crate::theme::Appearance;
 
     fn library(dark: bool) -> Palette {
         let ink = if dark { grey(0.95, 1.) } else { grey(0.07, 1.) };
@@ -548,6 +657,95 @@ mod tests {
             warning: hsla(0.1, 0.9, 0.5, 1.),
             success: hsla(0.38, 0.6, 0.4, 1.),
             scrim: grey(0., LIGHT_SCRIM),
+            edge: EDGE,
+            mark_edge: MARK_EDGE,
+            contrast: false,
+        }
+    }
+
+    /// The library's own palette, dressed in `appearance`, solid, with the system asking `needs`.
+    fn dressed(
+        appearance: Appearance,
+        needs: super::super::Needs,
+        cx: &mut TestAppContext,
+    ) -> Palette {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            super::super::dress(appearance, Glass::default(), None, cx);
+            super::super::set_needs(Some(needs), cx);
+            Palette::of(cx)
+        })
+    }
+
+    /// WCAG's least contrast for what marks a control's state (1.4.11).
+    const MARKS: f32 = 3.;
+
+    #[gpui_kit::test]
+    fn words_and_marks_read_on_every_ground_and_more_so_under_more_contrast(
+        cx: &mut TestAppContext,
+    ) {
+        for more_contrast in [false, true] {
+            let asked = super::super::Needs {
+                more_contrast,
+                solid: true,
+                ..Default::default()
+            };
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                let palette = dressed(appearance, asked, cx);
+                assert_eq!(palette.contrast, more_contrast);
+                let mut words = vec![
+                    (palette.quiet, palette.slab, "quiet words on a slab"),
+                    (palette.card_quiet, palette.card, "quiet words on a card"),
+                    (
+                        palette.rail_quiet,
+                        palette.rail_top,
+                        "a page's name in the rail",
+                    ),
+                    (palette.ink, palette.card, "words on a card"),
+                ];
+                if more_contrast {
+                    words.push((
+                        palette.accent_ink,
+                        palette.accent,
+                        "the primary action's words",
+                    ));
+                    words.push((palette.danger, palette.card, "a warning's words on a card"));
+                }
+                for (ink, ground, what) in words {
+                    let seen = contrast_ratio(ink, ground);
+                    assert!(
+                        seen >= READABLE,
+                        "{what}, {appearance:?}, contrast {more_contrast}: {seen:.2} : 1"
+                    );
+                }
+                let mark = contrast_ratio(palette.ink.opacity(palette.mark_edge), palette.card);
+                assert!(
+                    mark >= MARKS,
+                    "an empty check's edge, {appearance:?}: {mark:.2} : 1"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn more_contrast_makes_the_faint_strong_and_leaves_the_rest() {
+        for dark in [false, true] {
+            let (plain, strong) = (library(dark), library(dark).contrasted());
+            assert!(strong.contrast);
+            assert!(strong.quiet.a > plain.quiet.a, "quiet words read");
+            assert!(
+                strong.quiet.a < strong.ink.a,
+                "and stay a step below the ink"
+            );
+            assert!(strong.edge > plain.edge && strong.mark_edge > plain.mark_edge);
+            assert!(strong.well.a > plain.well.a);
+            assert_eq!((strong.ink, strong.card), (plain.ink, plain.card));
+            assert_eq!(
+                (strong.accent.h, strong.accent.s),
+                (plain.accent.h, plain.accent.s),
+                "the accent stays orange, only deeper or brighter"
+            );
         }
     }
 

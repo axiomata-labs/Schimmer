@@ -167,7 +167,7 @@ impl RenderOnce for DropZone {
                     .size(px(DROP_SIGN))
                     .text_color(palette.quiet),
             )
-            .child(self.says)
+            .child(super::words("says", self.says))
             .child(
                 Key::new((self.id, "choose"), self.key)
                     .disabled(!usable)

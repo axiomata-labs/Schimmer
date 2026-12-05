@@ -150,11 +150,12 @@ impl RenderOnce for ToggleGroup {
                     } else {
                         gpui_kit::Toggled::False
                     })
+                    // Its word is drawn, not read: it names the key, as its tooltip does a key with only a sign.
+                    .accessibility_label(name.clone())
                     .when(wordless, |key| {
-                        key.accessibility_label(name.clone())
-                            .tooltip(move |window, cx| {
-                                super::Tip::new(name.clone()).build(window, cx)
-                            })
+                        key.tooltip(move |window, cx| {
+                            super::Tip::new(name.clone()).build(window, cx)
+                        })
                     })
                     // The arrows move the focus along the group; they turn nothing.
                     .when(!disabled, |key| {

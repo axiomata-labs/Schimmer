@@ -12,7 +12,7 @@ use gpui_kit::base::{SliderIndicator, SliderThumb, SliderTrack};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, EDGE, HALFWAY, Inert as _, focus_of, track};
+use super::{CONTROL_HEIGHT, DISABLED, HALFWAY, Inert as _, focus_of, track};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
@@ -256,7 +256,7 @@ impl RenderOnce for Slider {
                     .rounded_full()
                     .bg(thumb)
                     .border_1()
-                    .border_color(ink_on(thumb).opacity(EDGE))
+                    .border_color(ink_on(thumb).opacity(palette.edge))
                     .shadow(palette.float_shadow())
                     .when(usable, |thumb| thumb.cursor_grab())
                     .keyed_ring(focused, window, cx)

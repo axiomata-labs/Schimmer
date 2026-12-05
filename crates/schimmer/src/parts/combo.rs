@@ -48,7 +48,7 @@ pub struct Combobox {
 }
 
 impl Combobox {
-    /// A field over `state` suggesting `options`, named `name` for a screen reader ("Stadt").
+    /// A field over `state` suggesting `options`, named `name` for a screen reader ("City").
     pub fn new(
         id: impl Into<ElementId>,
         state: &Entity<InputState>,
@@ -276,6 +276,7 @@ impl RenderOnce for Combobox {
         div()
             .id(self.id.clone())
             .role(Role::ComboBox)
+            .aria_label(self.name.clone())
             .aria_expanded(expanded)
             .relative()
             .w_full()

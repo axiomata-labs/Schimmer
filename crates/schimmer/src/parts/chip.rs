@@ -4,6 +4,8 @@
 //! still and cannot be pressed: a count or a state beside a name — quiet in a well, in the accent where something
 //! lives, in the colour of danger where something failed.
 
+use std::panic::Location;
+
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -129,6 +131,8 @@ impl RenderOnce for Chip {
             // A chip that can be pressed is a toggle: a stop for the Tab key, and says whether it is chosen.
             Some(on_click) => BaseButton::new(self.id)
                 .track_focus(&focus)
+                // Its word is drawn, not read: it is the chip's name too.
+                .accessibility_label(self.label.clone())
                 .disabled(self.disabled)
                 .selected(chosen)
                 .aria_toggled(if chosen {
@@ -159,7 +163,7 @@ impl RenderOnce for Chip {
                 .h_full()
                 .pl(px(CHIP_PAD))
                 .pr(px(pad_right))
-                .child(self.label)
+                .child(super::words((self.id, "label"), self.label))
                 .into_any_element(),
         };
         debug_assert!(
@@ -204,14 +208,18 @@ pub enum BadgeTone {
 pub struct Badge {
     label: SharedString,
     tone: BadgeTone,
+    /// Where the app made it: the id of its words.
+    at: &'static Location<'static>,
 }
 
 impl Badge {
     /// A quiet badge with `label` on it.
+    #[track_caller]
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
             tone: BadgeTone::default(),
+            at: Location::caller(),
         }
     }
 
@@ -244,6 +252,9 @@ impl RenderOnce for Badge {
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(ink)
-            .child(self.label)
+            .child(super::words(
+                super::made_at(self.at, &self.label),
+                self.label,
+            ))
     }
 }

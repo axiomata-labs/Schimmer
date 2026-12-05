@@ -47,7 +47,7 @@ pub fn group() -> Group {
                 states: vec![state!("Tools", toolbar), state!("Toggles", toggles)],
             },
             Entry {
-                title: "Hover-Karte",
+                title: "Hover card",
                 about: "More about something named, when the pointer rests on it for a moment.",
                 states: vec![state!("Card", hover_card)],
             },

@@ -347,7 +347,8 @@ impl RenderOnce for CodeView {
         let mut start = 0;
         let lines: Vec<AnyElement> = code
             .split('\n')
-            .map(|line| {
+            .enumerate()
+            .map(|(index, line)| {
                 let range = start..start + line.len();
                 start = range.end + 1;
                 let highlights: Vec<(Range<usize>, HighlightStyle)> = found
@@ -365,7 +366,11 @@ impl RenderOnce for CodeView {
                     .collect();
                 // An empty line keeps its height.
                 let shown = if line.is_empty() { " " } else { line };
+                // Each line is read as words: a screen reader hears no drawn text by itself.
                 div()
+                    .id(index)
+                    .role(Role::Label)
+                    .aria_value(SharedString::from(line.to_string()))
                     .whitespace_nowrap()
                     .child(StyledText::new(shown.to_string()).with_highlights(highlights))
                     .into_any_element()

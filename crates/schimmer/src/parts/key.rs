@@ -12,8 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{
-    CONTROL_HEIGHT, DIP, DISABLED, EDGE, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT,
-    focus_of,
+    CONTROL_HEIGHT, DIP, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT, focus_of,
 };
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on, light_ground};
@@ -245,7 +244,7 @@ impl RenderOnce for Key {
             (Kind::Plain, false) => (
                 palette.card,
                 palette.card_ink,
-                palette.card_ink.opacity(EDGE),
+                palette.card_ink.opacity(palette.edge),
             ),
             (Kind::Quiet, false) => (
                 gpui_kit::transparent_black(),
@@ -292,10 +291,18 @@ impl RenderOnce for Key {
                 })
             })
             .when_some(self.expanded, |key, open| key.aria_expanded(open))
-            .when_some(self.spoken, |key, spoken| key.accessibility_label(spoken))
-            .when_some(self.tooltip.clone().filter(|_| wordless), |key, name| {
-                key.accessibility_label(name)
-            })
+            // Its name to a screen reader: what it was told to say, else its word — the word on it is drawn, not
+            // read — else, for a key with only a sign, its tooltip.
+            .when_some(
+                self.spoken.or_else(|| {
+                    if wordless {
+                        self.tooltip.clone()
+                    } else {
+                        Some(self.label.clone())
+                    }
+                }),
+                |key, name| key.accessibility_label(name),
+            )
             .when_some(self.tooltip, |key, tooltip| {
                 let keys = self.tooltip_keys;
                 key.tooltip(move |window, cx| {

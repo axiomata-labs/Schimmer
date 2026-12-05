@@ -95,6 +95,7 @@ impl RenderOnce for Disclosure {
             .child(
                 BaseButton::new(self.id)
                     .track_focus(&focus)
+                    .accessibility_label(self.title.clone())
                     .disabled(!usable)
                     .aria_expanded(open)
                     .when_some(self.on_toggle.filter(|_| usable), |heading, toggle| {

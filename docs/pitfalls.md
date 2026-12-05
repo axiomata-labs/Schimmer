@@ -21,6 +21,23 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
 - **A scroll area follows its end** with `ScrollHandle::scroll_to_bottom`, applied in the same frame's layout. Whether
   the reader stands at the end is read at render from the offset as the reader left it and the end as last laid out,
   so a reader who scrolled away is never pulled back (`ScrollArea::follow_end`).
+- **A screen reader hears no plain string.** GPUI tells AccessKit only of an element with an id *and* a role; a
+  `&str` or `SharedString` given as a child is drawn, never read. A key named only by the word on it is "button" to
+  VoiceOver. A part names itself (`accessibility_label`, `aria_label`) or draws its words with `parts::words(id,
+  text)`, GPUI's `Text`, read as a label; a key, a cell or an option is then named by the words under it. An app does
+  the same for its own words in a table's cell or a list's row (`docs/accessibility.md`).
+- **The tree is built only while something asks for it.** GPUI builds no accessibility tree in tests (the test
+  platform has no adapter) and in a window only once an assistive technology has asked it. `look::listen` asks the
+  window as VoiceOver does (`accessibilityChildren` on the content view) and writes the tree as JSON;
+  `tools/a11y/` runs it over every state of the catalog.
+- **Two nodes with one id end a debug build.** GPUI panics on a duplicate accessibility id in a debug build ("Duplicate
+  a11y node id"), and only while the tree is built — with VoiceOver on. An id is scoped by the ids above it: words
+  under an element without an id need an id of their own that differs from their siblings' (a form's fields side by
+  side, two setting rows), e.g. `(field_id, "label")`.
+- **GPUI reads none of the system's settings for access.** `App::reduce_motion` stays `false` unless someone sets it;
+  macOS's reduced motion, more contrast and less transparency, GNOME's animations and high contrast reach no app by
+  themselves. The shell reads them (`shell/needs.rs`) when it is dressed and every three seconds after. GNOME's text
+  scaling comes as `App::text_scale_factor` and is applied to nothing: the shell sets the window's rem by it.
 
 ## 2. Looking at a page without a screen
 

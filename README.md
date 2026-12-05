@@ -31,9 +31,13 @@ a key to an editor's surface.
   - Boards whose items are dragged into order.
 - **Every part is complete**
   - It takes focus and answers Enter and Space.
-  - It has a name a screen reader can say.
+  - It has a name a screen reader can say; headings, lists and tables say what they are.
   - It shows at once under reduced motion.
   - It keeps its click to itself.
+- **The system's settings for access**
+  - Reduced motion, more contrast and less transparency are read from macOS and GNOME, and followed while the app
+    runs: edges and quiet words grow stronger, the slabs turn solid.
+  - The words scale with GNOME's text size, or with an app's own setting (`shell::set_text_scale`), up to 1.5.
 - **Tools for developers**
   - A file's changes (`DiffView`) and a graph of steps (`GraphView`).
   - A terminal's screen (feature `terminal`) and an editor's surface (feature `editor`), with a language server's
@@ -76,6 +80,7 @@ code that runs.
 cargo run -p schimmer-katalog                       # Graphit
 cargo run -p schimmer-katalog -- --light --glass    # Papier, with the desktop shining through
 cargo run -p schimmer-katalog -- --rail top         # the rail along the top (or: bottom)
+cargo run -p schimmer-katalog -- --contrast --text-scale 1.25   # more contrast, larger words
 ```
 
 ## Getting started
@@ -140,6 +145,8 @@ Linux, GPUI needs the usual development packages (`libxkbcommon-dev`, `libwaylan
 ## Further reading
 
 - [`docs/plans/library.md`](docs/plans/library.md) — what Schimmer is becoming, and in which order.
+- [`docs/accessibility.md`](docs/accessibility.md) — what a screen reader is told, the pass over the whole catalog,
+  and what an app must still do.
 - [`docs/pitfalls.md`](docs/pitfalls.md) — what GPUI gives, how a page is looked at without a screen, and what cost
   time to find out.
 - [`AGENTS.md`](AGENTS.md) — the rules of this repository: no app's texts in the library, one recipe per surface,
