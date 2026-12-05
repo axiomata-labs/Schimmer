@@ -1708,6 +1708,7 @@ fn rail_view(
                 .child(sign)
                 .child(
                     div()
+                        .debug_selector(|| format!("rail-label:{index}"))
                         .flex_1()
                         .min_w_0()
                         .line_height(relative(LABEL_LINE))
@@ -1920,4 +1921,57 @@ fn rail_keys(
     } else {
         row.flex_row().w_full()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use gpui_kit::assets::IconName;
+    use gpui_kit::{
+        AppContext as _, Context, IntoElement, Render, TestAppContext, VisualTestContext, Window,
+        WindowOptions, div,
+    };
+
+    use super::{Page, Rail, Shell, Slab};
+
+    /// What Inter's ascent and descent take together, of the font size: a label's box at least this tall keeps the
+    /// dots over a capital and the tail under the line.
+    const INTER_EXTENT: f32 = 1.21;
+    /// The size of a rail page's words, of the rem: GPUI's `text_sm`.
+    const RAIL_TEXT: f32 = 0.875;
+
+    /// A window with a rail of one page, whose label has a capital umlaut.
+    struct Railed;
+
+    impl Render for Railed {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let page = Page::new(IconName::Inbox, "Überblick", Rc::new(|_, _| {}));
+            Shell::new("railed")
+                .rail(Rail::new().pages([page]).chosen(0))
+                .slab(Slab::new("only", div()))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_rail_page_keeps_room_for_the_dots_over_its_capital(cx: &mut TestAppContext) {
+        let window = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Railed))
+                .expect("a test window opens")
+                .0
+        });
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let label = visual
+            .debug_bounds("rail-label:0")
+            .expect("the page's label is drawn");
+        let font = visual.update(|window, _| window.rem_size() * RAIL_TEXT);
+        assert!(
+            label.size.height >= font * INTER_EXTENT,
+            "the label's box ({:?}) clips what rises above a {font:?} capital",
+            label.size.height,
+        );
+    }
 }
