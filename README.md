@@ -1,15 +1,156 @@
 # Schimmer
 
-The look and the parts the family's apps are made of — Hauch, Lirvel, later Glut's window and the Studio — on GPUI
-through gpui-kit: the themes Graphit and Papier, the window as slabs floating over the desktop, the parts drawn on them,
-and which of an app's two languages to show. It knows no app.
+[![CI](https://github.com/axiomata-labs/Schimmer/actions/workflows/ci.yml/badge.svg)](https://github.com/axiomata-labs/Schimmer/actions/workflows/ci.yml)
+![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
+![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 
-- [`docs/plans/library.md`](docs/plans/library.md) — what Schimmer becomes, and in which order.
-- [`docs/pitfalls.md`](docs/pitfalls.md) — what GPUI gives, how a page is looked at, and what cost time.
-- [`AGENTS.md`](AGENTS.md) — the rules of this repository.
+**A GUI library for desktop apps in Rust, on GPUI through [gpui-kit](https://crates.io/crates/gpui-kit).** Your
+window is a set of slabs that float over the desktop. There is a rail to move between pages, two themes (Graphit,
+dark, and Papier, light) and glass the desktop can shine through. Schimmer draws every part on the slabs itself, from
+a key to an editor's surface.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.png">
+  <img alt="The Schimmer catalog: a rail of pages on the left and a slab with keys and switches, over glass"
+       src="docs/images/hero-dark.png">
+</picture>
+
+## What is in it
+
+- **The shell**
+  - Slabs over the desktop and a rail on the left, top or bottom that folds.
+  - Slabs give way as drawers when the window narrows, and floats lie over the page.
+  - The system's blur is masked to the slabs.
+  - A margin around them resizes the window, with its own frame on Linux.
+- **The parts a full GUI framework needs**
+  - Keys, switches, choices, tabs, sliders and fields.
+  - Forms, menus, a command palette, popovers, dialogs and toasts.
+  - Dates and times, trees, breadcrumbs, long lists, a table and a data grid for many rows.
+  - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
+  - Boards whose items are dragged into order.
+- **Every part is complete**
+  - It takes focus and answers Enter and Space.
+  - It has a name a screen reader can say.
+  - It shows at once under reduced motion.
+  - It keeps its click to itself.
+- **Tools for developers**
+  - A file's changes (`DiffView`) and a graph of steps (`GraphView`).
+  - A terminal's screen (feature `terminal`) and an editor's surface (feature `editor`), with a language server's
+    suggestions and hover card. The app keeps its own parser and editor core; Schimmer draws them and passes on the
+    keys, text and pointer.
+- **Everything else an app needs**
+  - Inter and JetBrains Mono built in.
+  - One undo history (⌘Z / ⇧⌘Z).
+  - Menus written once: the system's menu bar on macOS, a bar in the window elsewhere.
+  - The system's file dialogs.
+  - Two languages for an app's texts.
+
+## Gallery
+
+These are pictures from the catalog. The catalog's texts are in German.
+
+| | |
+|---|---|
+| ![An editor: syntax colours, the cursor's line, a selection, matched brackets and a squiggle](docs/images/editor.png) | ![A language server's hover card: problems with their signs, the path, the signature and the docs](docs/images/language-server.png) |
+| **Editor** — the surface of a code editor; the app's core lays out the rows. | **Language server** — problems, the hover card, suggestions and a fix at its foot. |
+| ![A terminal: a prompt, colours, the 256-colour palette and true colour](docs/images/terminal.png) | ![A diff, unified and side by side, with changed words marked](docs/images/diff.png) |
+| **Terminal** — the cells an app's parser made, drawn and listened to. | **Diff** — unified or side by side, changed words marked, gaps folded. |
+| ![Line, bar, donut and scatter charts](docs/images/charts.png) | ![A data grid in the light theme: sortable heads and a hundred thousand rows](docs/images/data-grid.png) |
+| **Charts** — lines and areas, bars, shares, points, a heatmap. | **Data grid** — 100,000 rows, only the visible ones built; sort, resize, reorder. |
+| ![Two calendars: a single day and a range](docs/images/calendar.png) | ![A colour picker with a field, hue and alpha sliders and swatches](docs/images/colour.png) |
+| **Calendar** — a day or a range, moved through with the arrow keys. | **Colour** — area, hue, opacity, hex and swatches. |
+| ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
+| **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
+
+The rail can stand at the top as well, here in Papier:
+
+<img alt="The catalog in the light theme with the rail along the top" src="docs/images/rail-top-light.png">
+
+## The catalog
+
+`crates/katalog` is an app that shows every part in its states. Each sample's code is shown beside it, and it is the
+code that runs.
+
+```sh
+cargo run -p schimmer-katalog                       # Graphit
+cargo run -p schimmer-katalog -- --light --glass    # Papier, with the desktop shining through
+cargo run -p schimmer-katalog -- --rail top         # the rail along the top (or: bottom)
+```
+
+## Getting started
+
+Schimmer is not on crates.io yet; depend on it through git. It pins gpui-kit exactly, so an app pins the same
+version:
+
+```toml
+[dependencies]
+schimmer = { git = "https://github.com/axiomata-labs/Schimmer", features = ["editor", "terminal"] }
+gpui-kit = "=0.12.0"
+```
+
+The smallest app is a window with a rail and one slab. Shortened here; the whole file is
+[`examples/hello.rs`](crates/schimmer/examples/hello.rs):
+
+```rust
+fn main() {
+    application().with_assets(Assets).run(|cx| {
+        gpui_kit::init(cx);
+        theme::install(cx);
+        shell::bind_keys(cx);
+        shell::dress(Appearance::System, Glass::default(), None, cx);
+        let opening = Opening::main(900., 600.).title("Hello");
+        window::open(&opening, cx, |_, cx| cx.new(|_| Hello { page: 0 })).ok();
+        cx.activate(true);
+    });
+}
+
+impl Render for Hello {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rail = Rail::new()
+            .pages([/* Page::new(icon, label, on_pick), … */])
+            .chosen(self.page);
+        let content = v_flex()
+            .child(div().text_lg().child("Hello, Schimmer"))
+            .child(Key::new("greet", "Greet").primary().on_click(|_, _, _| {}));
+        Shell::new("hello").rail(rail).slab(Slab::new("only", content))
+    }
+}
+```
+
+```sh
+cargo run -p schimmer --example hello
+```
+
+### Feature flags
+
+| Feature | What it adds |
+|---|---|
+| `editor` | `parts::editor`: an editor's surface, with `SuggestionList` and `CodeCard` for a language server |
+| `terminal` | `parts::terminal`: a terminal's screen |
+| `shots` | `look::shoot`: draws a window into a PNG without a screen, for an app's sample mode and tests |
+
+### Platforms
+
+macOS, Linux and Windows; the gate runs on all three in CI. Rust 1.89 or newer, edition 2024. On
+Linux, GPUI needs the usual development packages (`libxkbcommon-dev`, `libwayland-dev`, `libvulkan-dev`,
+`libfontconfig-dev`, …). [`tools/linux/Dockerfile`](tools/linux/Dockerfile) lists them all, and
+[`tools/linux/README.md`](tools/linux/README.md) shows how to run the gate in Docker.
+
+## Further reading
+
+- [`docs/plans/library.md`](docs/plans/library.md) — what Schimmer is becoming, and in which order.
+- [`docs/pitfalls.md`](docs/pitfalls.md) — what GPUI gives, how a page is looked at without a screen, and what cost
+  time to find out.
+- [`AGENTS.md`](AGENTS.md) — the rules of this repository: no app's texts in the library, one recipe per surface,
+  orange only for what lives or the one primary action, no magic values.
 
 ```sh
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Licensed under either of Apache License, Version 2.0 or MIT license at your option.
+## License
+
+The code is licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT),
+at your option. The bundled fonts, Inter and JetBrains Mono, are under the SIL Open Font License 1.1. An app that ships
+Schimmer ships their `OFL.txt` too (`crates/schimmer/fonts/*/OFL.txt`).
