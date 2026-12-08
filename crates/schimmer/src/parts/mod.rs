@@ -160,14 +160,45 @@ use std::time::Duration;
 use gpui_kit::base::Spring;
 use gpui_kit::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement as _, SharedString, Styled as _, Text, Window, div,
+    MouseButton, ParentElement as _, Pixels, Rems, SharedString, Styled as _, Text, Window, div,
+    rems,
 };
 
 use crate::shell::{Palette, light_ground};
 
-/// The height of a control: a key, a choice, a tab of pills, px.
+/// The size of the words the parts are drawn for, px: the theme's (`theme.json`). The shell sets the window's rem to it
+/// times the words' scale ([`crate::shell::text_scale`]).
+pub const WORDS: f32 = 14.;
+
+/// A length that grows and shrinks with the words: `value` px where they stand at their own size ([`WORDS`]), twice
+/// that where the owner asks for words twice as large. Every size of a part is one, so a key, a field or a row of a
+/// table holds its words at any scale; an app lays out its own pages with it for the same reason.
+pub fn grown(value: f32) -> Rems {
+    rems(value / WORDS)
+}
+
+/// [`grown`] measured now, in the window's pixels: for a length that is counted rather than laid out — a row of a
+/// long list, a step of a drag, a point drawn on a canvas.
+pub fn grown_px(value: f32, window: &Window) -> Pixels {
+    window.rem_size() * (value / WORDS)
+}
+
+/// Sets the words to the look's own size ([`WORDS`]) in a test's windows, as the shell's dress does in an app's: the
+/// theme's root sets every window's rem from it in each frame.
+#[cfg(test)]
+pub(crate) fn words_at_own_size(cx: &mut App) {
+    gpui_kit::component::Theme::update(cx, |theme| theme.font_size = gpui_kit::px(WORDS));
+}
+
+/// How much larger the words stand in `window` than their own size ([`WORDS`]): a length measured there, divided by
+/// it, is the length a part names in its constants.
+pub(crate) fn words_scale(window: &Window) -> f32 {
+    f32::from(window.rem_size()) / WORDS
+}
+
+/// The height of a control: a key, a choice, a tab of pills, px at the words' own size ([`grown`]).
 pub const CONTROL_HEIGHT: f32 = 32.;
-/// The height of the one primary action: the largest thing to press on a page, px.
+/// The height of the one primary action: the largest thing to press on a page, px at the words' own size.
 pub const PRIMARY_HEIGHT: f32 = 36.;
 /// How far a key dips while pressed, px.
 const DIP: f32 = 1.;
@@ -316,7 +347,66 @@ fn roving(focus: &FocusHandle, index: usize, stop: usize) -> FocusHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::step;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Pixels, Render,
+        Styled as _, TestAppContext, Window, WindowOptions, canvas, div, px, rems,
+    };
+
+    use super::{CONTROL_HEIGHT, Key, WORDS, grown, step, words_at_own_size};
+
+    /// A key, and the room it takes kept.
+    struct OneKey(Rc<Cell<Option<Bounds<Pixels>>>>);
+
+    impl Render for OneKey {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let into = Rc::clone(&self.0);
+            div()
+                .relative()
+                .flex()
+                .child(Key::new("key", "Speichern"))
+                .child(
+                    canvas(move |bounds, _, _| into.set(Some(bounds)), |_, (), _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+        }
+    }
+
+    /// How tall a key stands with the words at `scale` times their own size.
+    fn key_height(scale: f32, cx: &mut TestAppContext) -> f32 {
+        let room = Rc::new(Cell::new(None));
+        let kept = Rc::clone(&room);
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            words_at_own_size(cx);
+            gpui_kit::component::Theme::update(cx, |theme| theme.font_size = px(WORDS * scale));
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| OneKey(kept))
+            })
+            .expect("a window opens");
+        });
+        cx.run_until_parked();
+        f32::from(room.get().expect("drawn").size.height)
+    }
+
+    #[test]
+    fn a_grown_length_is_its_pixels_at_the_words_own_size() {
+        assert_eq!(grown(WORDS), rems(1.));
+        assert_eq!(grown(2. * WORDS), rems(2.));
+    }
+
+    #[gpui_kit::test]
+    fn a_key_is_as_tall_as_a_control_at_the_words_own_size(cx: &mut TestAppContext) {
+        assert_eq!(key_height(1., cx), CONTROL_HEIGHT);
+    }
+
+    #[gpui_kit::test]
+    fn a_key_grows_with_the_words(cx: &mut TestAppContext) {
+        assert_eq!(key_height(2., cx), 2. * CONTROL_HEIGHT);
+    }
 
     #[test]
     fn the_arrows_step_to_a_neighbour_along_the_group_and_stop_at_either_end() {

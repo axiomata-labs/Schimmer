@@ -157,15 +157,17 @@ impl Spots {
         .inset_0()
     }
 
-    /// The marker at option `chosen`, a flat `colour` with corners of `radius`. It fills the control (which must be
+    /// The marker at option `chosen`, a flat `colour` with corners of `radius` (which grows with the words where it is
+    /// [`grown`](super::grown)). It fills the control (which must be
     /// `relative`) and comes before the options, so it is painted under them.
     pub fn marker(
         &self,
         chosen: usize,
         way: Way,
         colour: Hsla,
-        radius: Pixels,
+        radius: impl Into<AbsoluteLength>,
     ) -> impl IntoElement {
+        let radius = radius.into();
         let state = Rc::clone(&self.0);
         canvas(
             |_, _, _| (),
@@ -200,7 +202,9 @@ impl Spots {
                         point(spot.right(), origin.y + px(far)),
                     ),
                 };
-                window.paint_quad(fill(drawn, colour).corner_radii(radius));
+                window.paint_quad(
+                    fill(drawn, colour).corner_radii(radius.to_pixels(window.rem_size())),
+                );
             },
         )
         .absolute()

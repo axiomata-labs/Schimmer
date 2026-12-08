@@ -15,7 +15,7 @@ use super::key::Half;
 use super::marker::Spots;
 use super::menu::{Aside, MenuState, close_when_left, menu_sheet, turn};
 use super::overlay::{HANG, MenuItem, Taken};
-use super::{Key, focus_of};
+use super::{Key, focus_of, grown, grown_px};
 
 /// The least width of a menu that hangs from a key, px: a menu as narrow as a short word would cut its items.
 const MENU_LEAST: f32 = 180.;
@@ -69,7 +69,7 @@ fn hang(
             items,
             None,
             point(held.left(), held.bottom() + px(HANG)),
-            held.size.width.max(px(MENU_LEAST)),
+            held.size.width.max(grown_px(MENU_LEAST, window)),
             &spots,
             shown,
             take.unwrap_or_else(|| Rc::new(|_, _, _| {})),
@@ -277,7 +277,7 @@ impl RenderOnce for SplitKey {
             .relative()
             .flex()
             .items_center()
-            .gap(px(SPLIT_GAP))
+            .gap(grown(SPLIT_GAP))
             .child(measured(hung.at))
             .child(action)
             .child(more)
@@ -420,7 +420,7 @@ impl RenderOnce for MenuBar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(BAR_GAP))
+            .gap(grown(BAR_GAP))
             .children(menus)
     }
 }

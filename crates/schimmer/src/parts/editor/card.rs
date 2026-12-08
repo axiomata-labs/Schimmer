@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 use super::model::Severity;
 use super::paint::paint_sign;
+use crate::parts::grown;
 use crate::parts::lines::{Span, Token};
 use crate::parts::overlay::{SHEET_CORNER, sheet};
 use crate::parts::space::dressed;
@@ -113,7 +114,8 @@ pub struct CodeCard {
     signature: Option<Signature>,
     markdown: Option<SharedString>,
     action: Option<Action>,
-    most: Size<Pixels>,
+    /// Its widest and tallest as the app gave them; `None` for the default, which grows with the words.
+    most: Option<Size<Pixels>>,
     hover: Option<Hovered>,
     open: Option<Opened>,
 }
@@ -130,7 +132,7 @@ impl CodeCard {
             signature: None,
             markdown: None,
             action: None,
-            most: size(px(MOST_WIDTH), px(MOST_HEIGHT)),
+            most: None,
             hover: None,
             open: None,
         }
@@ -201,7 +203,7 @@ impl CodeCard {
     /// Its widest and tallest, px — say 60 % and 40 % of the editor ([`super::EditorMetrics`]); it scrolls beyond,
     /// its foot staying.
     pub fn most(mut self, most: Size<Pixels>) -> Self {
-        self.most = most;
+        self.most = Some(most);
         self
     }
 
@@ -222,7 +224,7 @@ impl CodeCard {
 fn rule(palette: &Palette) -> Div {
     div()
         .flex_none()
-        .h(px(RULE))
+        .h(grown(RULE))
         .bg(palette.ink.opacity(RULE_INK))
 }
 
@@ -239,7 +241,7 @@ fn problem_row(index: usize, problem: Problem, palette: &Palette) -> AnyElement 
         // A group, so a screen reader says its name: the severity's word and the message.
         .role(Role::Group)
         .flex()
-        .gap(px(SIGN_GAP))
+        .gap(grown(SIGN_GAP))
         .items_start()
         .aria_label(SharedString::from(spoken))
         .child(
@@ -250,8 +252,8 @@ fn problem_row(index: usize, problem: Problem, palette: &Palette) -> AnyElement 
                 },
             )
             .flex_none()
-            .w(px(SIGN_COLUMN))
-            .h(px(SIGN_LINE)),
+            .w(grown(SIGN_COLUMN))
+            .h(grown(SIGN_LINE)),
         )
         .child(
             div()
@@ -262,7 +264,7 @@ fn problem_row(index: usize, problem: Problem, palette: &Palette) -> AnyElement 
                 .child(
                     div()
                         .text_sm()
-                        .line_height(px(SIGN_LINE))
+                        .line_height(grown(SIGN_LINE))
                         .text_color(palette.card_ink)
                         .child(problem.message),
                 )
@@ -280,7 +282,7 @@ impl RenderOnce for CodeCard {
         let palette = slab.on_card();
         let mono = cx.theme().mono_font_family.clone();
         let problems = (!self.problems.is_empty()).then(|| {
-            div().flex().flex_col().gap(px(LINE_GAP)).children(
+            div().flex().flex_col().gap(grown(LINE_GAP)).children(
                 self.problems
                     .into_iter()
                     .enumerate()
@@ -312,7 +314,7 @@ impl RenderOnce for CodeCard {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(LINE_GAP))
+                .gap(grown(LINE_GAP))
                 .children(path)
                 .children(code)
                 .children(signature)
@@ -365,12 +367,12 @@ impl RenderOnce for CodeCard {
         )
         .absolute()
         .bottom_0()
-        .h(px(FADE));
+        .h(grown(FADE));
         // Inside the sheet's round corners where the fade reaches its bottom; over a foot the corners are below it.
         let fade = if self.action.is_some() {
             fade.left_0().right_0()
         } else {
-            let corner = px(SHEET_CORNER - SHEET_EDGE);
+            let corner = grown(SHEET_CORNER - SHEET_EDGE);
             fade.left(corner).right(corner)
         };
         let foot = self.action.map(|action| {
@@ -385,8 +387,8 @@ impl RenderOnce for CodeCard {
                         .flex()
                         .items_center()
                         .justify_end()
-                        .gap(px(FOOT_GAP))
-                        .p(px(FOOT_PAD))
+                        .gap(grown(FOOT_GAP))
+                        .p(grown(FOOT_PAD))
                         .child(
                             Key::new((self.id.clone(), "action"), action.label)
                                 .quiet()
@@ -413,8 +415,8 @@ impl RenderOnce for CodeCard {
                             .id((self.id.clone(), "scroll"))
                             .flex()
                             .flex_col()
-                            .gap(px(CARD_GAP))
-                            .p(px(CARD_PAD))
+                            .gap(grown(CARD_GAP))
+                            .p(grown(CARD_PAD))
                             .min_h_0()
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
@@ -429,8 +431,10 @@ impl RenderOnce for CodeCard {
             .role(Role::Tooltip)
             .aria_label(self.name)
             .occlude()
-            .max_w(self.most.width)
-            .max_h(self.most.height)
+            .map(|card| match self.most {
+                Some(most) => card.max_w(most.width).max_h(most.height),
+                None => card.max_w(grown(MOST_WIDTH)).max_h(grown(MOST_HEIGHT)),
+            })
             .flex()
             .flex_col()
             // A click on the card is the card's: the editor under it is not pressed, and keeps the focus.

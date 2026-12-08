@@ -10,7 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Spring, spring};
 use gpui_kit::*;
 
-use super::{Key, focus_of};
+use super::{Key, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -109,7 +109,7 @@ impl RenderOnce for Gauge {
             .aria_max_numeric_value(f64::from(PERCENT))
             .relative()
             .flex_none()
-            .size(px(self.side))
+            .size(grown(self.side))
             .flex()
             .items_center()
             .justify_center()
@@ -253,7 +253,7 @@ impl RenderOnce for Carousel {
                     .bottom_0()
                     .w_full()
                     .left(relative(index as f32 - at))
-                    .rounded(px(SLIDE_CORNER))
+                    .rounded(grown(SLIDE_CORNER))
                     .overflow_hidden()
                     .child(slide)
             });
@@ -269,7 +269,7 @@ impl RenderOnce for Carousel {
                     .role(Role::Button)
                     .aria_label(name)
                     .aria_selected(index == shown)
-                    .size(px(DOT))
+                    .size(grown(DOT))
                     .rounded_full()
                     .bg(if index == shown {
                         palette.ink
@@ -294,7 +294,7 @@ impl RenderOnce for Carousel {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(DOTS_GAP))
+            .gap(grown(DOTS_GAP))
             .child(
                 div()
                     .id((self.id.clone(), "slides"))
@@ -318,15 +318,15 @@ impl RenderOnce for Carousel {
                     })
                     .relative()
                     .w_full()
-                    .h(px(self.height))
+                    .h(grown(self.height))
                     .overflow_hidden()
-                    .rounded(px(SLIDE_CORNER))
+                    .rounded(grown(SLIDE_CORNER))
                     .keyed_ring(focused, window, cx)
                     .children(slides)
                     .child(
                         div()
                             .absolute()
-                            .left(px(SIDE_INSET))
+                            .left(grown(SIDE_INSET))
                             .top_0()
                             .bottom_0()
                             .flex()
@@ -344,7 +344,7 @@ impl RenderOnce for Carousel {
                     .child(
                         div()
                             .absolute()
-                            .right(px(SIDE_INSET))
+                            .right(grown(SIDE_INSET))
                             .top_0()
                             .bottom_0()
                             .flex()
@@ -364,7 +364,7 @@ impl RenderOnce for Carousel {
                 div()
                     .flex()
                     .justify_center()
-                    .gap(px(DOTS_GAP))
+                    .gap(grown(DOTS_GAP))
                     .children(dots),
             )
     }

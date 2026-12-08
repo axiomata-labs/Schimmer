@@ -12,7 +12,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::focus_of;
+use super::{focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -162,10 +162,10 @@ impl RenderOnce for Rating {
             div()
                 .id(index as usize)
                 .relative()
-                .size(px(side))
+                .size(grown(side))
                 .child(
                     Icon::new(IconName::Star)
-                        .size(px(side))
+                        .size(grown(side))
                         .text_color(palette.quiet),
                 )
                 // The filled star over the empty one, cut at the share it fills: a clip is a rectangle, which is
@@ -178,7 +178,11 @@ impl RenderOnce for Rating {
                         .h_full()
                         .w(relative(full))
                         .overflow_hidden()
-                        .child(Icon::new(IconName::StarFill).size(px(side)).text_color(ink)),
+                        .child(
+                            Icon::new(IconName::StarFill)
+                                .size(grown(side))
+                                .text_color(ink),
+                        ),
                 )
         };
         let spoken = self.spoken.unwrap_or_else(|| {
@@ -202,7 +206,7 @@ impl RenderOnce for Rating {
             .id(self.id.clone())
             .flex()
             .flex_none()
-            .gap(px(STAR_GAP))
+            .gap(grown(STAR_GAP))
             .aria_label(self.name)
             .aria_value(spoken)
             .map(|row| {

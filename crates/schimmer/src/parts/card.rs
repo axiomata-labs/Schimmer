@@ -7,6 +7,7 @@ use std::panic::Location;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::{OnCard, Palette};
 
 /// A card's corner, px.
@@ -103,9 +104,9 @@ impl RenderOnce for Card {
         let mut card = div()
             .flex()
             .flex_col()
-            .gap(px(GAP))
-            .p(px(PAD))
-            .rounded(px(CARD_CORNER))
+            .gap(grown(GAP))
+            .p(grown(PAD))
+            .rounded(grown(CARD_CORNER))
             .bg(palette.card)
             .text_color(palette.card_ink);
         // What the app asks of the card's frame — its width, its room — goes over the card's own.
@@ -114,7 +115,7 @@ impl RenderOnce for Card {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(GAP))
+                .gap(grown(GAP))
                 .when_some(self.title, |body, title| {
                     // The heading of what the card holds, under the page's section headings.
                     body.child(

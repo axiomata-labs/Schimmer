@@ -20,7 +20,7 @@ use gpui_kit::*;
 use markdown::mdast::{AlignKind, Node};
 use markdown::{ParseOptions, to_mdast};
 
-use super::{CodeView, line};
+use super::{CodeView, grown, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -383,7 +383,7 @@ impl Drawing<'_> {
                         let item = self.next_id("item");
                         let mark = div()
                             .flex_none()
-                            .w(px(LIST_INDENT - ITEM_GAP * 2.))
+                            .w(grown(LIST_INDENT - ITEM_GAP * 2.))
                             .flex()
                             .justify_end()
                             .text_color(palette.quiet)
@@ -404,7 +404,7 @@ impl Drawing<'_> {
                             .aria_position_in_set(place + 1)
                             .aria_size_of_set(list.children.len())
                             .flex()
-                            .gap(px(ITEM_GAP * 2.))
+                            .gap(grown(ITEM_GAP * 2.))
                             .child(mark)
                             .child(
                                 div()
@@ -412,7 +412,7 @@ impl Drawing<'_> {
                                     .min_w_0()
                                     .flex()
                                     .flex_col()
-                                    .gap(px(ITEM_GAP))
+                                    .gap(grown(ITEM_GAP))
                                     .children(blocks),
                             )
                             .into_any_element()
@@ -423,7 +423,7 @@ impl Drawing<'_> {
                     .role(Role::List)
                     .flex()
                     .flex_col()
-                    .gap(px(ITEM_GAP))
+                    .gap(grown(ITEM_GAP))
                     .children(items)
                     .into_any_element()
             }
@@ -433,18 +433,18 @@ impl Drawing<'_> {
                     .id(self.next_id("quote"))
                     .role(Role::Blockquote)
                     .relative()
-                    .pl(px(QUOTE_PAD))
+                    .pl(grown(QUOTE_PAD))
                     .text_color(palette.quiet)
                     .flex()
                     .flex_col()
-                    .gap(px(BLOCK_GAP))
+                    .gap(grown(BLOCK_GAP))
                     .child(
                         div()
                             .absolute()
                             .left_0()
                             .top_0()
                             .bottom_0()
-                            .w(px(QUOTE_BAR))
+                            .w(grown(QUOTE_BAR))
                             .rounded_full()
                             .bg(line(&palette)),
                     )
@@ -462,7 +462,7 @@ impl Drawing<'_> {
                     .into_any_element()
             }
             Node::ThematicBreak(_) => div()
-                .h(px(RULE))
+                .h(grown(RULE))
                 .w_full()
                 .bg(line(&palette))
                 .into_any_element(),
@@ -479,7 +479,7 @@ impl Drawing<'_> {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(BLOCK_GAP))
+                    .gap(grown(BLOCK_GAP))
                     .children(blocks)
                     .into_any_element()
             }
@@ -517,8 +517,8 @@ impl Drawing<'_> {
                             })
                             .aria_row_index(row)
                             .aria_column_index(column)
-                            .px(px(CELL_PAD_X))
-                            .py(px(CELL_PAD_Y))
+                            .px(grown(CELL_PAD_X))
+                            .py(grown(CELL_PAD_Y))
                             .border_b_1()
                             .border_color(line(&palette))
                             .when(row == 0, |cell| cell.font_weight(FontWeight::SEMIBOLD))
@@ -593,7 +593,7 @@ impl RenderOnce for Markdown {
             .id(self.id.clone())
             .flex()
             .flex_col()
-            .gap(px(BLOCK_GAP))
+            .gap(grown(BLOCK_GAP))
             .when(self.small, |words| words.text_sm())
             .text_color(palette.ink)
             .font_family(cx.theme().font_family.clone())

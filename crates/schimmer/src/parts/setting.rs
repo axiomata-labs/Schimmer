@@ -9,7 +9,7 @@ use std::panic::Location;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 
-use super::Key;
+use super::{Key, grown};
 use crate::shell::Palette;
 
 /// A setting row's least height, and the room between its words and its control, px.
@@ -97,14 +97,14 @@ impl RenderOnce for SettingRow {
             .flex()
             .flex_col()
             .w_full()
-            .min_h(px(ROW_HEIGHT))
-            .py(px(ROW_PAD))
-            .gap(px(REST_GAP))
+            .min_h(grown(ROW_HEIGHT))
+            .py(grown(ROW_PAD))
+            .gap(grown(REST_GAP))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(CONTROL_GAP))
+                    .gap(grown(CONTROL_GAP))
                     .w_full()
                     .child(
                         div()

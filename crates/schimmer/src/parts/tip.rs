@@ -10,8 +10,8 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::Kbd;
 use super::overlay::sheet;
+use super::{Kbd, grown};
 use crate::shell::Palette;
 
 /// The room round its words and between its words and its keys, px.
@@ -59,17 +59,17 @@ impl Render for Tip {
         // A tooltip lies beside the window's root, not in it, so it takes the typeface itself.
         div()
             .font_family(cx.theme().font_family.clone())
-            .p(px(TIP_OFFSET))
+            .p(grown(TIP_OFFSET))
             .child(
                 BaseTooltip::new("schimmer-tip").child(
                     sheet(&palette)
-                        .rounded(px(TIP_CORNER))
+                        .rounded(grown(TIP_CORNER))
                         .flex()
                         .items_center()
-                        .gap(px(TIP_GAP))
-                        .max_w(px(TIP_MAX))
-                        .px(px(TIP_PAD_X))
-                        .py(px(TIP_PAD_Y))
+                        .gap(grown(TIP_GAP))
+                        .max_w(grown(TIP_MAX))
+                        .px(grown(TIP_PAD_X))
+                        .py(grown(TIP_PAD_Y))
                         .text_sm()
                         .child(self.text.clone())
                         .when_some(self.keys.clone(), |sheet, keys| sheet.child(Kbd::new(keys))),

@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, mix, roving, stepped};
+use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, grown, mix, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -166,9 +166,9 @@ impl RenderOnce for Tabs {
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .h(px(COUNT))
-                        .min_w(px(COUNT))
-                        .px(px(COUNT_PAD))
+                        .h(grown(COUNT))
+                        .min_w(grown(COUNT))
+                        .px(grown(COUNT_PAD))
                         .rounded_full()
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -187,7 +187,7 @@ impl RenderOnce for Tabs {
                         .left_0()
                         .right_0()
                         .bottom_0()
-                        .h(px(LINE))
+                        .h(grown(LINE))
                         .child(spots.note(index))
                         .into_any_element(),
                     TabsLook::Pills => spots.note(index).into_any_element(),
@@ -217,15 +217,16 @@ impl RenderOnce for Tabs {
                     })
                     .relative()
                     .flex_none()
-                    .gap(px(COUNT_GAP))
+                    .gap(grown(COUNT_GAP))
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colour)
                     .map(|tab| match look {
-                        TabsLook::Line => tab.h(px(LINE_TAB)).px(px(LINE_PAD)),
-                        TabsLook::Pills => {
-                            tab.h(px(CONTROL_HEIGHT)).px(px(PILL_PAD)).rounded_full()
-                        }
+                        TabsLook::Line => tab.h(grown(LINE_TAB)).px(grown(LINE_PAD)),
+                        TabsLook::Pills => tab
+                            .h(grown(CONTROL_HEIGHT))
+                            .px(grown(PILL_PAD))
+                            .rounded_full(),
                     })
                     .when(usable && !here, |tab| {
                         tab.cursor_pointer()
@@ -239,8 +240,8 @@ impl RenderOnce for Tabs {
             })
             .collect();
         let radius = match look {
-            TabsLook::Line => px(LINE / 2.),
-            TabsLook::Pills => px(CONTROL_HEIGHT / 2.),
+            TabsLook::Line => grown(LINE / 2.),
+            TabsLook::Pills => grown(CONTROL_HEIGHT / 2.),
         };
         // A tab list of its own, not gpui-base's `Tabs`: that one (since gpui-kit 0.12) gives each tab a focus of its
         // own and moves it with the arrows without choosing; here the arrows choose (`stepped`) and stop at the ends.
@@ -253,7 +254,7 @@ impl RenderOnce for Tabs {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(match look {
+            .gap(grown(match look {
                 TabsLook::Line => LINE_GAP,
                 TabsLook::Pills => PILL_GAP,
             }))

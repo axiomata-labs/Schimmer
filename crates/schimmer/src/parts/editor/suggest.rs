@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::card::ordered;
+use crate::parts::grown;
 use crate::parts::lines::Token;
 use crate::parts::overlay::{ITEM_CORNER, SHEET_INSET, sheet};
 use crate::parts::{DISABLED, tip};
@@ -184,7 +185,7 @@ impl SuggestionList {
         self
     }
 
-    /// Its width, px.
+    /// Its width, px at the words' own size: it grows with them ([`crate::parts::grown`]).
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
@@ -241,7 +242,7 @@ impl RenderOnce for SuggestionList {
             .id(self.id.clone())
             .role(Role::ListBox)
             .aria_label(self.name)
-            .w(px(self.width))
+            .w(grown(self.width))
             .occlude()
             // A click on the list is the list's: the editor under it is not pressed, and keeps the focus.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -251,8 +252,8 @@ impl RenderOnce for SuggestionList {
                     .id((self.id, "items"))
                     .flex()
                     .flex_col()
-                    .p(px(SHEET_INSET))
-                    .max_h(px(ROW_HEIGHT * shown + SHEET_INSET * 2.))
+                    .p(grown(SHEET_INSET))
+                    .max_h(grown(ROW_HEIGHT * shown + SHEET_INSET * 2.))
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
                     .children(items),
@@ -300,8 +301,8 @@ fn suggestion_row(
             .unwrap_or(palette.quiet);
         div()
             .flex_none()
-            .size(px(BADGE))
-            .rounded(px(BADGE_CORNER))
+            .size(grown(BADGE))
+            .rounded(grown(BADGE_CORNER))
             .bg(colour.opacity(BADGE_GROUND))
             .text_color(colour)
             .font_family(mono.clone())
@@ -322,10 +323,10 @@ fn suggestion_row(
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(ROW_GAP))
-        .h(px(ROW_HEIGHT))
-        .px(px(ROW_PAD))
-        .rounded(px(ITEM_CORNER))
+        .gap(grown(ROW_GAP))
+        .h(grown(ROW_HEIGHT))
+        .px(grown(ROW_PAD))
+        .rounded(grown(ITEM_CORNER))
         .when(lit, |row| row.bg(palette.well))
         .when(!lit && enabled, |row| row.hover(move |row| row.bg(hovered)))
         .when(!enabled, |row| row.opacity(DISABLED))
@@ -337,7 +338,7 @@ fn suggestion_row(
             row.child(
                 div()
                     .flex_none()
-                    .w(px(NUMBER_WIDTH))
+                    .w(grown(NUMBER_WIDTH))
                     .text_color(palette.quiet)
                     .font_family(mono.clone())
                     .text_sm()

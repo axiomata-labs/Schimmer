@@ -19,7 +19,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    Card, Choice, CodeView, ColorField, ColorNames, Key, Statement, Tabs, TabsLook, words,
+    Card, Choice, CodeView, ColorField, ColorNames, Key, Statement, Tabs, TabsLook, grown, words,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -195,9 +195,9 @@ impl Catalog {
             }
         };
         h_flex()
-            .h(px(FLOAT_HEIGHT))
-            .px(px(FLOAT_PAD))
-            .gap(px(FLOAT_PAD))
+            .h(grown(FLOAT_HEIGHT))
+            .px(grown(FLOAT_PAD))
+            .gap(grown(FLOAT_PAD))
             .child(
                 Choice::new("appearance", ["Graphit", "Papier"])
                     .name("Appearance")
@@ -245,8 +245,8 @@ impl Catalog {
             catalog: cx.entity().downgrade(),
         };
         let mut page = v_flex()
-            .pb(px(FLOAT_ROOM))
-            .gap(px(PAGE_GAP))
+            .pb(grown(FLOAT_ROOM))
+            .gap(grown(PAGE_GAP))
             .child(Statement::new(group.title).lead(group.lead));
         for (at, entry) in group.entries.iter().enumerate() {
             if self.only.as_deref().is_some_and(|only| only != entry.title) {
@@ -268,7 +268,7 @@ impl Catalog {
                 .map(|(shown, state)| {
                     let id = SharedString::from(format!("state-{index}-{at}-{shown}"));
                     v_flex()
-                        .gap(px(LABEL_GAP))
+                        .gap(grown(LABEL_GAP))
                         .child(
                             div()
                                 .text_xs()
@@ -295,7 +295,7 @@ impl Catalog {
             let code_id = SharedString::from(format!("code-{index}-{at}"));
             let card = Card::new().title(entry.title).child(
                 v_flex()
-                    .gap(px(CARD_GAP))
+                    .gap(grown(CARD_GAP))
                     .child(div().text_sm().text_color(palette.quiet).child(words(
                         SharedString::from(format!("about-{index}-{at}")),
                         entry.about,
@@ -304,7 +304,7 @@ impl Catalog {
                         h_flex()
                             .flex_wrap()
                             .items_start()
-                            .gap(px(STATES_GAP))
+                            .gap(grown(STATES_GAP))
                             .children(states),
                     )
                     .when(entry.states.len() > 1, |card| {
@@ -382,7 +382,7 @@ impl Catalog {
                 let value = if veil { value } else { value.alpha(1.) };
                 h_flex()
                     .justify_between()
-                    .gap(px(CARD_GAP))
+                    .gap(grown(CARD_GAP))
                     .child(div().text_sm().child(name))
                     .child(
                         ColorField::new(
@@ -409,7 +409,7 @@ impl Catalog {
             });
         let reset = cx.entity().downgrade();
         v_flex()
-            .gap(px(PAGE_GAP))
+            .gap(grown(PAGE_GAP))
             .child(
                 Statement::new("Own colours.")
                     .lead(if light {
@@ -421,7 +421,7 @@ impl Catalog {
             .child(
                 Card::new().title("Roles of the palette").child(
                     v_flex()
-                        .gap(px(CARD_GAP))
+                        .gap(grown(CARD_GAP))
                         .children(fields)
                         .child(div().text_sm().text_color(palette.quiet).child(
                             "Where an app colours a ground and no ink, Schimmer takes the ink from its \

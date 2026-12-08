@@ -6,7 +6,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     Command, CommandPalette, DropdownKey, HoverCard, Key, Link, MenuBar, MenuItem, SplitKey,
-    ToggleGroup, ToggleItem, Toolbar,
+    ToggleGroup, ToggleItem, Toolbar, grown,
 };
 use schimmer::undo::{self, Step};
 
@@ -152,7 +152,7 @@ fn hover_card(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         "About Ada Lovelace",
         Link::new("ada-link", "Ada Lovelace"),
         v_flex()
-            .gap(px(6.))
+            .gap(grown(6.))
             .child("Ada Lovelace")
             .child("Wrote the first program in 1843."),
     )
@@ -180,9 +180,9 @@ fn undo_steps(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     };
     let (back_name, again_name) = (undo::undo_name(cx), undo::redo_name(cx));
     h_flex()
-        .gap(px(8.))
+        .gap(grown(8.))
         .child(Key::new("less", "−").on_click(change(-1)))
-        .child(div().w(px(32.)).child(ctx.store.count.to_string()))
+        .child(div().w(grown(32.)).child(ctx.store.count.to_string()))
         .child(Key::new("more", "+").on_click(change(1)))
         .child(
             Key::new(

@@ -18,7 +18,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, focus_of};
+use super::{DISABLED, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -167,14 +167,14 @@ impl RenderOnce for SortBoard {
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(NAME_GAP))
+                .gap(grown(NAME_GAP))
                 .child(name)
                 .child(lane)
         });
         div()
             .flex()
             .items_start()
-            .gap(px(LANE_GAP))
+            .gap(grown(LANE_GAP))
             .w_full()
             .children(lanes)
     }
@@ -232,9 +232,9 @@ impl Render for Carried {
 /// to a lane that does not draw it.
 fn carried_card(name: &SharedString, palette: &Palette) -> Div {
     div()
-        .px(px(CARRIED_PAD.0))
-        .py(px(CARRIED_PAD.1))
-        .rounded(px(CARRIED_CORNER))
+        .px(grown(CARRIED_PAD.0))
+        .py(grown(CARRIED_PAD.1))
+        .rounded(grown(CARRIED_CORNER))
         .bg(palette.card)
         .text_color(palette.card_ink)
         .shadow(palette.float_shadow())
@@ -514,8 +514,8 @@ impl RenderOnce for SortLane {
             .aria_label(self.name)
             .flex()
             .flex_col()
-            .gap(px(ITEM_GAP))
-            .min_h(px(LANE_LEAST))
+            .gap(grown(ITEM_GAP))
+            .min_h(grown(LANE_LEAST))
             .when(self.fill, |lane| lane.w_full())
             .track_focus(&focus.clone().tab_stop(count > 0 && !self.disabled))
             .keyed_ring(focused && ring.is_none(), window, cx)
@@ -700,7 +700,7 @@ impl RenderOnce for SortLane {
 /// The line where a dragged item will land.
 fn landing_line(palette: &Palette) -> AnyElement {
     div()
-        .h(px(LANDING))
+        .h(grown(LANDING))
         .w_full()
         .rounded_full()
         .bg(palette.ink)

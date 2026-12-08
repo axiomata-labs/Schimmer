@@ -10,7 +10,7 @@ use gpui_kit::*;
 use schimmer::files::{self, Pick};
 use schimmer::menus;
 use schimmer::parts::terminal::{TerminalView, program_takes};
-use schimmer::parts::{Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, show_toast};
+use schimmer::parts::{Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, grown, show_toast};
 use schimmer::shell::{Shell, Side, Slab};
 use schimmer::window::{self, Opening};
 
@@ -97,7 +97,7 @@ fn shortcut_hints(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     div()
         .flex()
         .items_center()
-        .gap(px(12.))
+        .gap(grown(12.))
         .child(key)
         .children(keys.map(Kbd::new))
         .into_any_element()
@@ -138,7 +138,7 @@ fn sheet(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             Sheet::new("sheet", "New project")
                 .content(
                     v_flex()
-                        .gap(px(12.))
+                        .gap(grown(12.))
                         .child("A project holds the voices and sentences of a radio play.")
                         .child(TextField::new(&ctx.store.project).name("Project name")),
                 )
@@ -195,7 +195,7 @@ fn terminal_sheet(ctx: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
                 .width(TERMINAL_SHEET_WIDTH)
                 .content(
                     div()
-                        .h(px(TERMINAL_SHEET_HEIGHT))
+                        .h(grown(TERMINAL_SHEET_HEIGHT))
                         .on_key_down(move |event, _, cx| {
                             if closes_terminal_sheet(&event.keystroke) {
                                 cx.stop_propagation();
@@ -231,11 +231,11 @@ fn file_dialogs(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let answered = Rc::new(ctx.set(|store, chosen| store.chosen_paths = chosen));
     let (opened, folder, saved) = (answered.clone(), answered.clone(), answered);
     v_flex()
-        .gap(px(12.))
+        .gap(grown(12.))
         .child(
             div()
                 .flex()
-                .gap(px(8.))
+                .gap(grown(8.))
                 .child(Key::new("open-files", "Open …").on_click(move |_, _, cx| {
                     let opened = opened.clone();
                     files::open(&Pick::file().many(), cx, move |answer, cx| {
@@ -290,7 +290,7 @@ impl Render for Second {
         Shell::new("second").slab(Slab::new(
             "only",
             v_flex()
-                .gap(px(8.))
+                .gap(grown(8.))
                 .child(div().text_lg().child("A second window"))
                 .child("The same slabs, the same margin, the same glaze."),
         ))
@@ -308,7 +308,7 @@ impl Render for Settings {
         Shell::new("settings").slab(Slab::new(
             "general",
             v_flex()
-                .gap(px(8.))
+                .gap(grown(8.))
                 .child(div().text_lg().child("General"))
                 .child(
                     SettingRow::new("Recording")

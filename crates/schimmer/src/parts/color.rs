@@ -14,7 +14,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Popover, focus_of, line};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Popover, focus_of, grown, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on};
 
@@ -273,11 +273,11 @@ fn ring(x: f32, y: f32, colour: Hsla) -> Div {
         .absolute()
         .left(relative(x))
         .top(relative(y))
-        .ml(px(-RING_SIDE / 2.))
-        .mt(px(-RING_SIDE / 2.))
-        .size(px(RING_SIDE))
+        .ml(grown(-RING_SIDE / 2.))
+        .mt(grown(-RING_SIDE / 2.))
+        .size(grown(RING_SIDE))
         .rounded_full()
-        .border(px(RING_EDGE))
+        .border(grown(RING_EDGE))
         .border_color(ink_on(colour))
         .bg(colour)
         .shadow_sm()
@@ -527,8 +527,8 @@ impl RenderOnce for ColorPicker {
             field_keys,
         )
         .w_full()
-        .h(px(FIELD_HEIGHT))
-        .rounded(px(FIELD_CORNER))
+        .h(grown(FIELD_HEIGHT))
+        .rounded(grown(FIELD_CORNER))
         .bg(linear_gradient(
             90.,
             linear_color_stop(gpui_kit::white(), 0.),
@@ -539,7 +539,7 @@ impl RenderOnce for ColorPicker {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(FIELD_CORNER))
+                .rounded(grown(FIELD_CORNER))
                 .bg(linear_gradient(
                     180.,
                     linear_color_stop(gpui_kit::transparent_black(), 0.),
@@ -581,7 +581,7 @@ impl RenderOnce for ColorPicker {
         .aria_min_numeric_value(0.)
         .aria_max_numeric_value(f64::from(DEGREES))
         .w_full()
-        .h(px(TRACK_HEIGHT))
+        .h(grown(TRACK_HEIGHT))
         .flex()
         .child(measure(hue_at))
         .children(sixths)
@@ -606,7 +606,7 @@ impl RenderOnce for ColorPicker {
                 (hsv.v * PERCENT).round()
             ))
             .w_full()
-            .h(px(TRACK_HEIGHT))
+            .h(grown(TRACK_HEIGHT))
             .rounded_full()
             .bg(checkerboard(palette.ink.opacity(CHECKER_INK), CHECKER))
             .child(measure(alpha_at))
@@ -697,14 +697,14 @@ impl RenderOnce for ColorPicker {
                     .aria_label(hex_of(swatch))
                     .aria_selected(here)
                     .track_focus(&focus.tab_stop(true))
-                    .size(px(SWATCH))
+                    .size(grown(SWATCH))
                     .rounded_full()
                     .bg(swatch)
                     .border_1()
                     .border_color(line(&palette))
                     .cursor_pointer()
                     .when(here, |dot| {
-                        dot.border(px(RING_EDGE)).border_color(palette.ink)
+                        dot.border(grown(RING_EDGE)).border_color(palette.ink)
                     })
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
@@ -726,8 +726,8 @@ impl RenderOnce for ColorPicker {
             .id(self.id)
             .flex()
             .flex_col()
-            .gap(px(PICKER_GAP))
-            .w(px(PICKER_WIDTH))
+            .gap(grown(PICKER_GAP))
+            .w(grown(PICKER_WIDTH))
             .relative()
             .child(following)
             .child(field)
@@ -737,11 +737,11 @@ impl RenderOnce for ColorPicker {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(FIELD_GAP))
+                    .gap(grown(FIELD_GAP))
                     .child(
                         div()
                             .flex_none()
-                            .size(px(DOT))
+                            .size(grown(DOT))
                             .rounded_full()
                             .bg(checkerboard(palette.ink.opacity(CHECKER_INK), CHECKER))
                             .child(div().size_full().rounded_full().bg(value)),
@@ -749,8 +749,8 @@ impl RenderOnce for ColorPicker {
                     .child(
                         div()
                             .flex_1()
-                            .h(px(CONTROL_HEIGHT))
-                            .px(px(FIELD_LEAD * 2.))
+                            .h(grown(CONTROL_HEIGHT))
+                            .px(grown(FIELD_LEAD * 2.))
                             .flex()
                             .items_center()
                             .rounded_full()
@@ -772,7 +772,7 @@ impl RenderOnce for ColorPicker {
                         .aria_label(self.names.swatches.clone())
                         .flex()
                         .flex_wrap()
-                        .gap(px(SWATCH_GAP))
+                        .gap(grown(SWATCH_GAP))
                         .children(swatches),
                 )
             })
@@ -881,10 +881,10 @@ impl RenderOnce for ColorField {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(FIELD_GAP))
-            .w(px(self.width))
-            .h(px(CONTROL_HEIGHT))
-            .pl(px(FIELD_LEAD))
+            .gap(grown(FIELD_GAP))
+            .w(grown(self.width))
+            .h(grown(CONTROL_HEIGHT))
+            .pl(grown(FIELD_LEAD))
             .rounded_full()
             .bg(palette.well)
             .border_1()
@@ -921,7 +921,7 @@ impl RenderOnce for ColorField {
             .child(
                 div()
                     .flex_none()
-                    .size(px(DOT))
+                    .size(grown(DOT))
                     .rounded_full()
                     .bg(checkerboard(palette.ink.opacity(CHECKER_INK), CHECKER))
                     .child(

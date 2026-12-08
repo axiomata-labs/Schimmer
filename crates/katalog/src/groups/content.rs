@@ -7,7 +7,7 @@ use gpui_kit::*;
 use schimmer::parts::{
     BarChart, Carousel, ChatAttachment, ChatInput, ChatLog, ChatMessage, CodeView, CopyKey, Gauge,
     Heatmap, LineChart, Markdown, MediaNames, MediaPlayer, PieChart, Points, ScatterChart,
-    ScrollArea, Series, Sparkline,
+    ScrollArea, Series, Sparkline, grown,
 };
 use schimmer::shell::Palette;
 
@@ -68,7 +68,7 @@ pub fn group() -> Group {
 
 fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(520.))
+        .w(grown(520.))
         .child(Markdown::new(
             "readme",
             concat!(
@@ -131,11 +131,11 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .on_stop(move |_, cx| stop((), cx))
         .on_attach("Attach file", move |_, cx| attach("Sketch.png", cx));
     div()
-        .w(px(560.))
-        .h(px(440.))
+        .w(grown(560.))
+        .h(grown(440.))
         .flex()
         .flex_col()
-        .gap(px(12.))
+        .gap(grown(12.))
         .child(
             div()
                 .flex_1()
@@ -226,7 +226,7 @@ fn audio(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     )
     .waveform(ctx.store.peaks.clone())
     .levels(levels(ctx.store).into());
-    div().w(px(560.)).child(player).into_any_element()
+    div().w(grown(560.)).child(player).into_any_element()
 }
 
 fn video(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
@@ -250,12 +250,12 @@ fn video(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .child("Sunrise");
     let player =
         player(ctx, "video", "Sunrise", media, |store| &mut store.video).surface(WIDESCREEN, frame);
-    div().w(px(560.)).child(player).into_any_element()
+    div().w(grown(560.)).child(player).into_any_element()
 }
 
 fn code(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(
             CodeView::new(
                 "code",
@@ -288,7 +288,7 @@ fn carousel(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             .into_any_element()
     });
     div()
-        .w(px(360.))
+        .w(grown(360.))
         .child(
             Carousel::new("slides", "Slides", slides, "Previous slide", "Next slide")
                 .shown(ctx.store.slide)
@@ -300,7 +300,7 @@ fn carousel(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn lines(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(520.))
+        .w(grown(520.))
         .child(
             LineChart::new(
                 "mentions",
@@ -319,7 +319,7 @@ fn lines(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn bars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(
             BarChart::new(
                 "takes",
@@ -334,7 +334,7 @@ fn bars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn scatter(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(520.))
+        .w(grown(520.))
         .child(
             ScatterChart::new(
                 "takes-scatter",
@@ -367,7 +367,7 @@ fn heatmap(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         [0., 2., 3., 4., 3., 1.],
     ];
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(
             Heatmap::new(
                 "busy",
@@ -393,7 +393,7 @@ fn pie(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn sparkline(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .gap(px(10.))
+        .gap(grown(10.))
         .child("Visibility 48 %")
         .child(Sparkline::new([30., 34., 31., 40., 44., 42., 48.]))
         .into_any_element()

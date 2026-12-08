@@ -9,7 +9,7 @@ use gpui_kit::base::{Spring, Switch as BaseSwitch, SwitchTrack, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HALFWAY, Inert as _, focus_of, track};
+use super::{DISABLED, HALFWAY, Inert as _, focus_of, grown, track};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -110,8 +110,8 @@ impl RenderOnce for Switch {
                     .checked(self.on)
                     .disabled(self.disabled)
                     .relative()
-                    .w(px(WIDTH))
-                    .h(px(HEIGHT))
+                    .w(grown(WIDTH))
+                    .h(grown(HEIGHT))
                     .rounded_full()
                     .bg(track)
                     // Off, the well alone would hardly show on a light slab: its edge says where it is.
@@ -124,9 +124,9 @@ impl RenderOnce for Switch {
                     .child(
                         div()
                             .absolute()
-                            .top(px(INSET))
-                            .left(px(INSET + left))
-                            .size(px(THUMB))
+                            .top(grown(INSET))
+                            .left(grown(INSET + left))
+                            .size(grown(THUMB))
                             .rounded_full()
                             .bg(thumb)
                             .shadow(palette.float_shadow()),

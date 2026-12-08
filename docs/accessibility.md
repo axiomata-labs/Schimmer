@@ -82,8 +82,15 @@ more contrast too: they guide the eye and mark no state.
 
 ### Text size
 
-At 1.5 the catalog stays whole: words grow, keys and fields hold them. Beyond that the controls, whose heights are
-fixed in pixels, would clip them; the scale is held between 0.75 and 1.5, also where the system asks for more.
+Every length of a part grows with the words (`parts::grown`: `n` px at their own size, a rem length), and so does the
+rail: at twice the size a key, a field, a table's row, a calendar's day and the rail's pages hold their words as at
+once. The scale is held between 0.75 and 2 — WCAG asks a page to bear twice its words (1.4.4) —, also where the system
+asks for more. What stays in pixels: the window's margins and the slabs' room, a split's seam, strokes and points drawn
+on a canvas, and a plane's content, which zooms of its own (the graph); the grid's widths for medium and wide slabs are
+measured in them too. An app lays out its own pages with `grown` too; the catalog does. A row of a table or the grid
+whose width the app fixes still cuts a long word short.
+
+![The catalog at twice the words' size, the rail folded](images/words-twice.png)
 
 ## Open, as cards
 
@@ -93,7 +100,6 @@ fixed in pixels, would clip them; the scale is held between 0.75 and 1.5, also w
   (3.7 : 1), danger's words on a card in Graphit (4.2 : 1), the edge of keys and fields (1.4–1.6 : 1, WCAG asks
   3 : 1 for a control's bounds). More contrast answers all three; in the normal look they are the owner's choice of
   colour.
-- **Controls that grow with the words** (#258): heights in rems instead of pixels, so the scale can go past 1.5.
 - **gpui-base's `TimeField` takes no name** (#259): to be asked of gpui-kit.
 
 ## What an app does
@@ -103,4 +109,5 @@ fixed in pixels, would clip them; the scale is held between 0.75 and 1.5, also w
 - Its own words in a table's cell, a long list's row or any text it draws itself: `parts::words(id, text)`, with an
   id unique among its siblings.
 - Its own settings for motion, contrast or text size: `shell::set_needs`, `shell::set_text_scale`.
+- Its own lengths with `parts::grown`, so its pages grow with the words as the parts do.
 - Check its pages: `look::listen(window, path, cx)` in its sample mode writes the tree of a page.

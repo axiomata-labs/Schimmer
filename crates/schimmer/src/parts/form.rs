@@ -12,6 +12,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::{grown, words_scale};
 use crate::shell::Palette;
 
 /// The room between a label, its control and the words under it, px.
@@ -97,7 +98,7 @@ impl RenderOnce for FormField {
             .unwrap_or_else(|| ElementId::from(self.label.clone()));
         let label = div()
             .flex()
-            .gap(px(REQUIRED_GAP))
+            .gap(grown(REQUIRED_GAP))
             .text_sm()
             .font_weight(FontWeight::MEDIUM)
             .text_color(palette.ink)
@@ -112,7 +113,7 @@ impl RenderOnce for FormField {
                     .role(Role::Alert)
                     .flex()
                     .items_center()
-                    .gap(px(LABEL_GAP))
+                    .gap(grown(LABEL_GAP))
                     .text_xs()
                     .text_color(palette.danger)
                     .child(Icon::new(IconName::TriangleAlert).xsmall())
@@ -131,7 +132,7 @@ impl RenderOnce for FormField {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(LABEL_GAP))
+            .gap(grown(LABEL_GAP))
             .min_w_0()
             .child(self.control)
             .children(under);
@@ -139,16 +140,16 @@ impl RenderOnce for FormField {
             Place::Above => div()
                 .flex()
                 .flex_col()
-                .gap(px(LABEL_GAP))
+                .gap(grown(LABEL_GAP))
                 .w_full()
                 .child(label)
                 .child(body),
             Place::Beside(column) => div()
                 .flex()
                 .items_start()
-                .gap(px(COLUMN_GAP))
+                .gap(grown(COLUMN_GAP))
                 .w_full()
-                .child(label.flex_none().w(px(column)).pt(px(LABEL_DROP)))
+                .child(label.flex_none().w(grown(column)).pt(grown(LABEL_DROP)))
                 .child(body.flex_1()),
         }
     }
@@ -203,7 +204,8 @@ fn place(beside: Option<f32>, width: f32) -> Place {
 impl RenderOnce for Form {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let width = window.use_keyed_state(self.id.clone(), cx, |_, _| 0_f32);
-        let place = place(self.beside, *width.read(cx));
+        // Measured in the window's pixels; the column and the gap are lengths at the words' own size.
+        let place = place(self.beside, *width.read(cx) / words_scale(window));
         let form_id = self.id.clone();
         div()
             .id(self.id)
@@ -212,7 +214,7 @@ impl RenderOnce for Form {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(FIELD_GAP))
+            .gap(grown(FIELD_GAP))
             .children(
                 self.fields
                     .into_iter()

@@ -14,6 +14,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::{grown, words_scale};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -417,13 +418,13 @@ impl RenderOnce for ImageCrop {
                     .top_0()
                     .bottom_0()
                     .left(at)
-                    .w(px(THIRDS_LINE)),
+                    .w(grown(THIRDS_LINE)),
                 div()
                     .absolute()
                     .left_0()
                     .right_0()
                     .top(at)
-                    .h(px(THIRDS_LINE)),
+                    .h(grown(THIRDS_LINE)),
             ]
             .map(|line| line.bg(on_picture.opacity(THIRDS_OPACITY)))
         });
@@ -456,15 +457,17 @@ impl RenderOnce for ImageCrop {
                 .top(relative(top))
                 .w(relative(frame.size.width))
                 .h(relative(frame.size.height))
-                .border(px(FRAME_LINE))
+                .border(grown(FRAME_LINE))
                 .border_color(on_picture)
                 .when(usable, |frame| frame.cursor_move())
                 .children(thirds),
         );
         // A small frame's handles take less room, and its edges none, so its middle can still be taken to move it.
         let laid = held.at.get().size;
+        // Measured in the window's pixels; the handles' reach is a length at the words' own size.
         let smaller_side = (f32::from(laid.width) * frame.size.width)
-            .min(f32::from(laid.height) * frame.size.height);
+            .min(f32::from(laid.height) * frame.size.height)
+            / words_scale(window);
         let measured_yet = laid.width > px(0.);
         let reach = if measured_yet {
             FULL_REACH.min(smaller_side / HANDLE_SHARE).max(HANDLE)
@@ -482,16 +485,16 @@ impl RenderOnce for ImageCrop {
                     .absolute()
                     .left(relative(left + frame.size.width * across))
                     .top(relative(top + frame.size.height * down))
-                    .ml(px(-reach / 2.))
-                    .mt(px(-reach / 2.))
-                    .size(px(reach))
+                    .ml(grown(-reach / 2.))
+                    .mt(grown(-reach / 2.))
+                    .size(grown(reach))
                     .flex()
                     .items_center()
                     .justify_center()
                     .when(usable, |handle| handle.cursor_crosshair())
                     .child(
                         div()
-                            .size(px(HANDLE))
+                            .size(grown(HANDLE))
                             .rounded_full()
                             .bg(on_picture)
                             .shadow(palette.float_shadow()),
@@ -527,7 +530,7 @@ impl RenderOnce for ImageCrop {
             .id(self.id)
             .w_full()
             // Room for the half of a handle that stands outside the picture.
-            .p(px(FULL_REACH / 2.))
+            .p(grown(FULL_REACH / 2.))
             .role(Role::Group)
             .aria_label(self.name)
             .aria_description(spoken(frame))

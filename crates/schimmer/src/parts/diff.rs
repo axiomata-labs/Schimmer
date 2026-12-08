@@ -27,7 +27,7 @@ use gpui_kit::*;
 
 use super::lines::{Shown, Span, highlights};
 use super::space::dressed;
-use super::{Key, focus_of, line};
+use super::{Key, focus_of, grown, grown_px, line, words_scale};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -589,6 +589,8 @@ struct Held {
     rows: RefCell<Option<Arc<[DiffRow]>>>,
     split: RefCell<Option<Arc<[SplitRow]>>>,
     layout: Cell<Option<DiffLayout>>,
+    /// The height of a row the list was laid out with: words of another size lay it out anew.
+    row: Cell<Pixels>,
     items: RefCell<Rc<[Item]>>,
     /// Each row's item.
     item_of: RefCell<Rc<[Option<usize>]>>,
@@ -616,6 +618,7 @@ impl Held {
             rows: RefCell::new(None),
             split: RefCell::new(None),
             layout: Cell::new(None),
+            row: Cell::new(Pixels::ZERO),
             items: RefCell::new(Rc::new([])),
             item_of: RefCell::new(Rc::new([])),
             across: Cell::new(0.),
@@ -635,9 +638,16 @@ impl Held {
         self.asked.get().or(self.seen.get())
     }
 
+    /// How much larger the words stand than their own size, as the rows were last laid out.
+    fn words(&self) -> f32 {
+        (f32::from(self.row.get()) / ROW).max(f32::EPSILON)
+    }
+
     /// How far the code can be scrolled across, px.
     fn most_across(&self) -> f32 {
-        (self.widest.get() + 2. * CODE_PAD - f32::from(self.code_bounds.get().size.width)).max(0.)
+        // The padding grows with the words, as the rows do.
+        let pad = CODE_PAD * self.words();
+        (self.widest.get() + 2. * pad - f32::from(self.code_bounds.get().size.width)).max(0.)
     }
 
     /// Scrolls the code across to `to`, px, within what it can.
@@ -911,7 +921,7 @@ impl Drawn {
                 div()
                     .font_family(self.mono.clone())
                     .text_size(self.font_size)
-                    .line_height(px(ROW))
+                    .line_height(grown(ROW))
                     .child(body),
             )
             .children(inserts)
@@ -970,12 +980,12 @@ impl Drawn {
             })
             .unwrap_or_default();
         div()
-            .h(px(HEAD_ROW))
+            .h(grown(HEAD_ROW))
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(KEYS_GAP))
-            .px(px(BAR_PAD))
+            .gap(grown(KEYS_GAP))
+            .px(grown(BAR_PAD))
             .bg(palette.well)
             .border_t_1()
             .border_color(line(palette))
@@ -988,7 +998,7 @@ impl Drawn {
                     .text_color(palette.quiet)
                     .child(label),
             )
-            .child(div().flex().gap(px(KEYS_GAP)).children(keys))
+            .child(div().flex().gap(grown(KEYS_GAP)).children(keys))
             .into_any_element()
     }
 
@@ -1025,11 +1035,11 @@ impl Drawn {
         let row = self.items[item].row_for(Pane::New);
         div()
             .relative()
-            .h(px(FOLD_ROW))
+            .h(grown(FOLD_ROW))
             .flex()
             .items_center()
-            .gap(px(KEYS_GAP))
-            .px(px(BAR_PAD))
+            .gap(grown(KEYS_GAP))
+            .px(grown(BAR_PAD))
             .bg(palette.well)
             .text_color(palette.quiet)
             .on_mouse_down(MouseButton::Left, self.press(row, Pane::Unified))
@@ -1044,11 +1054,11 @@ impl Drawn {
         let palette = &self.palette;
         div()
             .relative()
-            .h(px(FOLD_ROW))
+            .h(grown(FOLD_ROW))
             .flex()
             .items_center()
-            .gap(px(KEYS_GAP))
-            .px(px(BAR_PAD))
+            .gap(grown(KEYS_GAP))
+            .px(grown(BAR_PAD))
             .text_color(palette.quiet)
             .child(Icon::new(IconName::Info).small())
             .child(div().italic().min_w_0().truncate().child(note.clone()))
@@ -1063,7 +1073,7 @@ impl Drawn {
             .left_0()
             .top_0()
             .bottom_0()
-            .w(px(CURRENT_LINE))
+            .w(grown(CURRENT_LINE))
             .bg(self.palette.ink)
     }
 
@@ -1089,9 +1099,9 @@ impl Drawn {
         let press = self.press(row, pane);
         div()
             .flex_none()
-            .w(px(self.numbers))
+            .w(grown(self.numbers))
             .h_full()
-            .px(px(NUMBER_PAD))
+            .px(grown(NUMBER_PAD))
             .flex()
             .items_center()
             .justify_end()
@@ -1118,7 +1128,7 @@ impl Drawn {
         };
         div()
             .flex_none()
-            .w(px(SIGN))
+            .w(grown(SIGN))
             .h_full()
             .flex()
             .items_center()
@@ -1181,7 +1191,8 @@ impl Drawn {
                     .absolute()
                     .top_0()
                     .bottom_0()
-                    .left(px(CODE_PAD - self.held.across.get()))
+                    // How far the code is scrolled is in the window's pixels; the padding grows with the words.
+                    .left(grown(CODE_PAD - self.held.across.get() / self.held.words()))
                     .flex()
                     .items_center()
                     .whitespace_nowrap()
@@ -1233,7 +1244,7 @@ impl Drawn {
         let washes = self.washes(line.change);
         div()
             .relative()
-            .h(px(ROW))
+            .h(grown(ROW))
             .flex()
             .when_some(washes, |row, (ground, _, _)| row.bg(ground))
             .child(self.number(row, DiffSide::Old, line.old, washes.map(|w| w.1), current))
@@ -1292,13 +1303,13 @@ impl Drawn {
     /// A row side by side.
     fn pair(self: &Rc<Self>, item: usize, old: Option<usize>, new: Option<usize>) -> AnyElement {
         div()
-            .h(px(ROW))
+            .h(grown(ROW))
             .flex()
             .child(self.half(item, old, DiffSide::Old, new))
             .child(
                 div()
                     .flex_none()
-                    .w(px(DIVIDER))
+                    .w(grown(DIVIDER))
                     .h_full()
                     .bg(line(&self.palette)),
             )
@@ -1339,8 +1350,13 @@ impl RenderOnce for DiffView {
             (Some(old), Some(new)) => Arc::ptr_eq(old, new) || **old == **new,
             _ => false,
         };
+        let row = grown_px(ROW, window);
         let mut relaid = false;
-        if !(same_rows && same_split && held.layout.get() == Some(self.layout)) {
+        if !(same_rows
+            && same_split
+            && held.layout.get() == Some(self.layout)
+            && held.row.get() == row)
+        {
             let (items, item_of) = items_of(&self.rows, self.layout, self.split.as_deref());
             // The same rows in another layout stay at the row at the top; new rows at the place in the list.
             let kept = held.list.logical_scroll_top();
@@ -1353,7 +1369,8 @@ impl RenderOnce for DiffView {
                 Some(row) => item_of.get(row).copied().flatten(),
                 None => Some(kept.item_ix),
             };
-            held.list.reset_with_uniform_height(items.len(), px(ROW));
+            held.list.reset_with_uniform_height(items.len(), row);
+            held.row.set(row);
             if let Some(top) = top.filter(|top| *top < items.len()) {
                 held.list.scroll_to(ListOffset {
                     item_ix: top,
@@ -1435,7 +1452,8 @@ impl RenderOnce for DiffView {
             palette,
             mono: mono.clone(),
             font_size,
-            numbers: digits as f32 * advance + 2. * NUMBER_PAD,
+            // The digits' advance is measured in the window's pixels; the column is drawn grown.
+            numbers: digits as f32 * advance / words_scale(window) + 2. * NUMBER_PAD,
             split: self.layout == DiffLayout::Split,
             current_item,
             current_row,
@@ -1631,7 +1649,7 @@ impl RenderOnce for DiffView {
                     }
                     _ => {
                         let viewport = held.list.viewport_bounds().size.height;
-                        let page = (f32::from(viewport) / ROW).floor() as usize;
+                        let page = (viewport / held.row.get().max(px(1.))).floor() as usize;
                         if let Some(item) =
                             stepped(current_item, items.len(), page, key, modifiers.alt)
                         {
@@ -1661,7 +1679,7 @@ impl RenderOnce for DiffView {
             .on_key_down(keys)
             .text_color(palette.ink)
             .on_scroll(move |event, window, _| {
-                let delta = event.delta.pixel_delta(px(ROW));
+                let delta = event.delta.pixel_delta(grown_px(ROW, window));
                 if delta.x != Pixels::ZERO
                     && wheel_held.scroll_across(wheel_held.across.get() - f32::from(delta.x))
                 {

@@ -6,7 +6,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
     AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ImageCrop, Plane,
-    ScrollArea, SortBoard, SortItem, SortLane, SortMove,
+    ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
 };
 
 use schimmer::grid::Columns;
@@ -77,10 +77,10 @@ pub fn group() -> Group {
 
 fn scroll_area(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let lines = v_flex()
-        .gap(px(6.))
+        .gap(grown(6.))
         .children((1..=30).map(|line| div().child(format!("Line {line}"))));
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(ScrollArea::new("lines", "Lines", lines).height(160.))
         .into_any_element()
 }
@@ -112,7 +112,11 @@ fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         );
         dock = dock.area(area.chosen(*chosen));
     }
-    div().w(px(560.)).h(px(180.)).child(dock).into_any_element()
+    div()
+        .w(grown(560.))
+        .h(grown(180.))
+        .child(dock)
+        .into_any_element()
 }
 
 /// How large a thing on the sample's plane is, and its corner, in the plane's units.
@@ -189,8 +193,8 @@ fn plane(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     .rulers()
     .on_select(move |frame, keys, _, cx| choose((frame, keys.shift), cx));
     div()
-        .w(px(560.))
-        .h(px(320.))
+        .w(grown(560.))
+        .h(grown(320.))
         .child(plane)
         .into_any_element()
 }
@@ -206,7 +210,7 @@ fn crop(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, frame| store.crop = frame);
     let picture = std::path::PathBuf::from(CROPPED);
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(
             ImageCrop::new(
                 "crop",
@@ -224,7 +228,7 @@ fn crop_square(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, frame| store.crop_square = frame);
     let picture = std::path::PathBuf::from(CROPPED);
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(
             ImageCrop::new(
                 "crop-square",
@@ -241,10 +245,10 @@ fn crop_square(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn aspect(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(240.))
+        .w(grown(240.))
         .child(AspectRatio::new(
             16. / 9.,
-            div().size_full().rounded(px(12.)).border_1(),
+            div().size_full().rounded(grown(12.)).border_1(),
         ))
         .into_any_element()
 }
@@ -285,7 +289,7 @@ fn sort_list(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     let palette = Palette::of(cx);
     let items = ctx.store.lanes[0].1.iter().map(|name| item(name, &palette));
     div()
-        .w(px(280.))
+        .w(grown(280.))
         .child(
             SortLane::new("list", "todo", "To do", items)
                 .taken_name("picked up")
@@ -304,7 +308,7 @@ fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             .on_move(move |to, _, cx| moved(to.clone(), cx))
     });
     div()
-        .w(px(620.))
+        .w(grown(620.))
         .child(SortBoard::new(lanes))
         .into_any_element()
 }
@@ -312,9 +316,9 @@ fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 /// An item of the samples: its name in a well.
 fn item(name: &'static str, palette: &Palette) -> SortItem {
     let well = div()
-        .px(px(12.))
-        .py(px(8.))
-        .rounded(px(10.))
+        .px(grown(12.))
+        .py(grown(8.))
+        .rounded(grown(10.))
         .bg(palette.well)
         .child(name);
     SortItem::new(name, name, well)
@@ -324,7 +328,7 @@ fn columns(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let card = |title: &'static str, lines: usize| {
         Card::new().title(title).child(
             v_flex()
-                .gap(px(6.))
+                .gap(grown(6.))
                 .children((1..=lines).map(|line| format!("Line {line}"))),
         )
     };
@@ -336,5 +340,5 @@ fn columns(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .item("contacts", card("Contacts", 2))
         .item("notes", card("Notes", 7));
     // Its room gives it a width, as a slab does: the columns are counted from it.
-    div().w(px(720.)).child(columns).into_any_element()
+    div().w(grown(720.)).child(columns).into_any_element()
 }

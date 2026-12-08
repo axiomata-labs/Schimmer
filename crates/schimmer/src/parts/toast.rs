@@ -12,7 +12,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{HOVER_VEIL, focus_of};
+use super::{HOVER_VEIL, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette, ink_on};
 
@@ -182,9 +182,9 @@ impl RenderOnce for ToastHost {
                     .occlude()
                     .flex()
                     .items_center()
-                    .gap(px(PARTS_GAP))
-                    .h(px(TOAST_HEIGHT))
-                    .max_w(px(TOAST_MOST))
+                    .gap(grown(PARTS_GAP))
+                    .h(grown(TOAST_HEIGHT))
+                    .max_w(grown(TOAST_MOST))
                     .on_hover(move |over, _, cx| {
                         let hovered = &mut cx.default_global::<Toasts>().hovered;
                         if *over {
@@ -193,8 +193,8 @@ impl RenderOnce for ToastHost {
                             hovered.remove(&id);
                         }
                     })
-                    .pl(px(TOAST_PAD))
-                    .pr(px(TOAST_END))
+                    .pl(grown(TOAST_PAD))
+                    .pr(grown(TOAST_END))
                     .rounded_full()
                     .bg(palette.card)
                     .border_1()
@@ -208,7 +208,7 @@ impl RenderOnce for ToastHost {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .size(px(GRAVE_SIGN))
+                                .size(grown(GRAVE_SIGN))
                                 .rounded_full()
                                 .bg(palette.danger)
                                 .child(
@@ -233,7 +233,7 @@ impl RenderOnce for ToastHost {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .size(px(DISMISS))
+                                .size(grown(DISMISS))
                                 .rounded_full()
                                 .cursor_pointer()
                                 .hover(move |style| style.bg(palette.card_ink.opacity(HOVER_VEIL)))
@@ -250,13 +250,13 @@ impl RenderOnce for ToastHost {
             .collect();
         div()
             .absolute()
-            .top(px(TOAST_TOP))
+            .top(grown(TOAST_TOP))
             .left_0()
             .right_0()
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(TOAST_GAP))
+            .gap(grown(TOAST_GAP))
             .children(toasts)
     }
 }

@@ -27,7 +27,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::field::inked;
-use super::{DISABLED, HOVER_VEIL, Inert as _, Key, LABEL_LINE, Markdown, Tip, focus_of};
+use super::{DISABLED, HOVER_VEIL, Inert as _, Key, LABEL_LINE, Markdown, Tip, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -182,22 +182,22 @@ impl RenderOnce for ChatMessage {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(PIECE_GAP))
+                .gap(grown(PIECE_GAP))
                 .when(mine, |files| files.justify_end())
                 .children(self.files)
         });
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(PIECE_GAP))
+            .gap(grown(PIECE_GAP))
             .min_w_0()
             .children(words)
             .children(dots);
         let body = if mine {
             body.max_w(relative(MINE_WIDTH))
-                .px(px(BUBBLE_PAD_X))
-                .py(px(BUBBLE_PAD_Y))
-                .rounded(px(BUBBLE_CORNER))
+                .px(grown(BUBBLE_PAD_X))
+                .py(grown(BUBBLE_PAD_Y))
+                .rounded(grown(BUBBLE_CORNER))
                 .bg(palette.well)
         } else {
             body.w_full()
@@ -208,7 +208,7 @@ impl RenderOnce for ChatMessage {
             .aria_label(self.who.clone())
             .flex()
             .flex_col()
-            .gap(px(PIECE_GAP))
+            .gap(grown(PIECE_GAP))
             .w_full()
             .map(|message| {
                 if mine {
@@ -266,10 +266,10 @@ impl RenderOnce for Writing {
             .aria_label(self.name)
             .flex()
             .items_center()
-            .gap(px(DOT_GAP))
-            .h(px(DOTS_HEIGHT))
+            .gap(grown(DOT_GAP))
+            .h(grown(DOTS_HEIGHT))
             .children((0..DOTS).map(|index| {
-                let dot = div().size(px(DOT)).rounded_full().bg(palette.quiet);
+                let dot = div().size(grown(DOT)).rounded_full().bg(palette.quiet);
                 if still {
                     dot.opacity(DOT_STILL).into_any_element()
                 } else {
@@ -353,8 +353,8 @@ impl RenderOnce for ChatAttachment {
         let palette = Palette::of(cx);
         let sign = match self.picture {
             Some(picture) => img(picture)
-                .size(px(FILE_SIGN))
-                .rounded(px(FILE_SIGN_CORNER))
+                .size(grown(FILE_SIGN))
+                .rounded(grown(FILE_SIGN_CORNER))
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             None => div()
@@ -362,7 +362,7 @@ impl RenderOnce for ChatAttachment {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(FILE_SIGN))
+                .size(grown(FILE_SIGN))
                 .child(Icon::new(self.icon).text_color(palette.quiet))
                 .into_any_element(),
         };
@@ -389,12 +389,12 @@ impl RenderOnce for ChatAttachment {
         let content = div()
             .flex()
             .items_center()
-            .gap(px(FILE_PAD))
+            .gap(grown(FILE_PAD))
             .min_w_0()
             .h_full()
-            .pl(px(FILE_PAD))
-            .pr(px(if self.remove.is_some() { 0. } else { FILE_PAD }))
-            .rounded(px(FILE_CORNER))
+            .pl(grown(FILE_PAD))
+            .pr(grown(if self.remove.is_some() { 0. } else { FILE_PAD }))
+            .rounded(grown(FILE_CORNER))
             .child(sign)
             .child(words);
         let content = match self.open {
@@ -412,7 +412,7 @@ impl RenderOnce for ChatAttachment {
                     .cursor_pointer()
                     .min_w_0()
                     .h_full()
-                    .rounded(px(FILE_CORNER))
+                    .rounded(grown(FILE_CORNER))
                     .hover(move |style| style.bg(palette.ink.opacity(HOVER_VEIL)))
                     .keyed_ring(focused, window, cx)
                     .child(content)
@@ -439,8 +439,8 @@ impl RenderOnce for ChatAttachment {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(REMOVE))
-                .mr(px(FILE_PAD))
+                .size(grown(REMOVE))
+                .mr(grown(FILE_PAD))
                 .rounded_full()
                 .keyed_ring(focused, window, cx)
                 .child(Icon::new(IconName::Close).xsmall())
@@ -448,9 +448,9 @@ impl RenderOnce for ChatAttachment {
         div()
             .flex()
             .items_center()
-            .max_w(px(FILE_WIDEST))
-            .h(px(FILE_HEIGHT))
-            .rounded(px(FILE_CORNER))
+            .max_w(grown(FILE_WIDEST))
+            .h(grown(FILE_HEIGHT))
+            .rounded(grown(FILE_CORNER))
             .bg(palette.well)
             .text_color(palette.ink)
             .child(content)
@@ -503,7 +503,7 @@ impl RenderOnce for ChatLog {
             .flex_col()
             // A short conversation stands at the bottom, by the field, as a long one does.
             .justify_end()
-            .gap(px(MESSAGE_GAP))
+            .gap(grown(MESSAGE_GAP))
             .w_full()
             .min_h_full()
             .children(self.messages)
@@ -728,18 +728,18 @@ impl RenderOnce for ChatInput {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(PIECE_GAP))
-                .p(px(INPUT_INSET))
+                .gap(grown(PIECE_GAP))
+                .p(grown(INPUT_INSET))
                 .children(self.files)
         });
         div()
             .relative()
             .flex()
             .flex_col()
-            .gap(px(INPUT_GAP))
+            .gap(grown(INPUT_GAP))
             .w_full()
-            .p(px(INPUT_INSET))
-            .rounded(px(INPUT_CORNER))
+            .p(grown(INPUT_INSET))
+            .rounded(grown(INPUT_CORNER))
             .bg(palette.well)
             .text_color(palette.ink)
             .when(!usable, |field| {
@@ -756,7 +756,7 @@ impl RenderOnce for ChatInput {
                 div()
                     .flex()
                     .items_end()
-                    .gap(px(INPUT_GAP))
+                    .gap(grown(INPUT_GAP))
                     .children(attach)
                     .child(
                         div()

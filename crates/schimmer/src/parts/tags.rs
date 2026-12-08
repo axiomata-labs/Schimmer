@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::intercept::intercept_keys;
-use super::{CONTROL_HEIGHT, Chip, DISABLED, Inert as _};
+use super::{CONTROL_HEIGHT, Chip, DISABLED, Inert as _, grown};
 use crate::shell::{Palette, hold_still};
 
 /// The room inside the well and between its chips, px.
@@ -172,13 +172,13 @@ impl RenderOnce for Tags {
             .aria_label(self.name.clone())
             .relative()
             .w_full()
-            .min_h(px(CONTROL_HEIGHT))
+            .min_h(grown(CONTROL_HEIGHT))
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(TAGS_GAP))
-            .p(px(TAGS_INSET))
-            .rounded(px(TAGS_CORNER))
+            .gap(grown(TAGS_GAP))
+            .p(grown(TAGS_INSET))
+            .rounded(grown(TAGS_CORNER))
             .bg(palette.well)
             .text_color(palette.ink)
             .when(!usable, |field| {
@@ -194,7 +194,7 @@ impl RenderOnce for Tags {
             })
             .children(chips)
             .child(
-                div().flex_1().min_w(px(TYPING_MIN)).child(
+                div().flex_1().min_w(grown(TYPING_MIN)).child(
                     Input::new(&self.state)
                         .small()
                         .appearance(false)

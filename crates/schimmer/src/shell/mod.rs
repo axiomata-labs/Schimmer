@@ -40,7 +40,7 @@ pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
-use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, veiled};
+use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, grown, veiled};
 use crate::ring::KeyedRing as _;
 use crate::theme::{Appearance, Glass};
 use layout::{Edge, Want, arrange, fold_wanted};
@@ -70,6 +70,8 @@ pub const RAIL_LYING: f32 = 60.;
 const LYING_PAGE: f32 = 150.;
 /// The height of a page's row in the open rail, and the side of a page's key in a folded lying rail, px.
 const ROW: f32 = 38.;
+/// The room a page's focus ring takes round it, kept free inside the scroller of a standing rail's pages, px.
+const PAGE_RING_ROOM: f32 = 4.;
 /// The circle round a page's icon, px.
 const SIGN: f32 = 28.;
 /// The room between the rail's keys and its pages in a standing rail, px.
@@ -805,7 +807,9 @@ impl RenderOnce for Shell {
                 })
                 .collect()
         };
-        let rail_room = standing.then_some((RAIL_OPEN, RAIL_FOLDED));
+        // The rail grows with the words it holds.
+        let words = crate::parts::words_scale(window);
+        let rail_room = standing.then_some((RAIL_OPEN * words, RAIL_FOLDED * words));
         let fold_below = self.rail.as_ref().and_then(|rail| rail.fold_below);
         let wanted = fold_wanted(folded_by_hand, room, fold_below);
         let edge = state.read(cx).edge;
@@ -832,8 +836,8 @@ impl RenderOnce for Shell {
                 )
             });
             // Each key and the gap after it: the last gap is the room before the pages.
-            let keys_room = keys as f32 * (ROW + KEYS_GAP);
-            let needed = LIGHTS_ROOM + keys_room + pages as f32 * LYING_PAGE + FOLD_KEY;
+            let keys_room = keys as f32 * (ROW + KEYS_GAP) * words;
+            let needed = LIGHTS_ROOM + keys_room + (pages as f32 * LYING_PAGE + FOLD_KEY) * words;
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
@@ -846,7 +850,10 @@ impl RenderOnce for Shell {
                 LIGHTS_IN_SLAB
             } else if standing && folded {
                 let width = native::lights_width(window).unwrap_or(LIGHTS_WIDTH);
-                (MARGIN + (RAIL_FOLDED - width) / 2., LIGHTS_IN_RAIL.1)
+                (
+                    MARGIN + (RAIL_FOLDED * words - width) / 2.,
+                    LIGHTS_IN_RAIL.1,
+                )
             } else {
                 LIGHTS_IN_RAIL
             };
@@ -907,9 +914,9 @@ impl RenderOnce for Shell {
         let rail_width = if !standing {
             0.
         } else if folded {
-            RAIL_FOLDED + GAP
+            RAIL_FOLDED * words + GAP
         } else {
-            RAIL_OPEN + GAP
+            RAIL_OPEN * words + GAP
         };
         let keys_room = if drawers.is_empty() {
             0.
@@ -1571,7 +1578,7 @@ fn rail_view(
             // On Windows the rail's head is a title bar: the key in it keeps the pointer for itself.
             .map(frame::over_gap)
             .flex_none()
-            .size(px(FOLD_KEY))
+            .size(grown(FOLD_KEY))
             .justify_center()
             .rounded_full()
             .cursor_pointer()
@@ -1610,7 +1617,7 @@ fn rail_view(
         };
         let sign = div()
             .flex_none()
-            .size(px(SIGN))
+            .size(grown(SIGN))
             .flex()
             .items_center()
             .justify_center()
@@ -1636,9 +1643,9 @@ fn rail_view(
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .h(px(COUNT))
-                .min_w(px(COUNT))
-                .px(px(5.))
+                .h(grown(COUNT))
+                .min_w(grown(COUNT))
+                .px(grown(5.))
                 .rounded_full()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -1672,42 +1679,42 @@ fn rail_view(
         if folded && !lying {
             // The folded rail: the sign, its name small under it.
             base.w_full()
-                .py(px(6.))
+                .py(grown(6.))
                 .flex_col()
                 .justify_center()
-                .gap(px(4.))
-                .rounded(px(14.))
+                .gap(grown(4.))
+                .rounded(grown(14.))
                 .hover(|row| row.bg(palette.rail_wash))
                 .child(div().relative().child(sign).children(count.map(|count| {
                     div()
                         .absolute()
-                        .top(px(COUNT_OFFSET.0))
-                        .right(px(COUNT_OFFSET.1))
+                        .top(grown(COUNT_OFFSET.0))
+                        .right(grown(COUNT_OFFSET.1))
                         .child(count)
                 })))
                 .child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(grown(10.))
                         .line_height(relative(LABEL_LINE))
-                        .max_w(px(RAIL_FOLDED - FOLDED_NAME_INSET))
+                        .max_w(grown(RAIL_FOLDED - FOLDED_NAME_INSET))
                         .truncate()
                         .child(page.label),
                 )
                 .into_any_element()
         } else if folded {
-            base.size(px(ROW))
+            base.size(grown(ROW))
                 .justify_center()
                 .rounded_full()
                 .when(here, |row| row.bg(palette.rail_wash))
                 .child(sign)
                 .into_any_element()
         } else {
-            base.h(px(ROW))
+            base.h(grown(ROW))
                 .when(!lying, |row| row.w_full())
-                .pl(px(5.))
-                .pr(px(12.))
+                .pl(grown(5.))
+                .pr(grown(12.))
                 .justify_start()
-                .gap(px(10.))
+                .gap(grown(10.))
                 .rounded_full()
                 .text_sm()
                 .when(here, |row| row.bg(palette.rail_wash))
@@ -1734,9 +1741,9 @@ fn rail_view(
         {
             pages.push(
                 div()
-                    .pt(px(10.))
-                    .px(px(12.))
-                    .pb(px(4.))
+                    .pt(grown(10.))
+                    .px(grown(12.))
+                    .pb(grown(4.))
                     .text_xs()
                     .text_color(palette.rail_quiet)
                     .child(heading.clone())
@@ -1765,15 +1772,16 @@ fn rail_view(
         } else {
             palette.rail_edge
         })
+        // As round as the slabs, whose glass is masked to the same corners.
         .rounded(px(SLAB_RADIUS))
         .shadow(if alive {
             palette.alive_shadow()
         } else {
             palette.slab_shadow()
         })
-        .p(px(10.))
+        .p(grown(10.))
         .flex()
-        .gap(px(4.))
+        .gap(grown(4.))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -1797,25 +1805,23 @@ fn rail_view(
         surface
             .flex_col()
             .items_center()
-            .child(head.w_full().h(px(HEAD)))
-            .child(div().pb(px(8.)).child(fold_key))
-            .when_some(keys, |rail, keys| rail.child(keys.pb(px(KEYS_BELOW))))
-            .children(pages)
-            .child(div().flex_1())
+            .child(head.w_full().h(grown(HEAD)))
+            .child(div().pb(grown(8.)).child(fold_key))
+            .when_some(keys, |rail, keys| rail.child(keys.pb(grown(KEYS_BELOW))))
+            .child(standing_pages(pages, true))
             .children(apart)
     } else {
         surface
             .flex_col()
             .child(
                 head.w_full()
-                    .h(px(HEAD))
+                    .h(grown(HEAD))
                     .justify_end()
-                    .pr(px(4.))
+                    .pr(grown(4.))
                     .child(fold_key),
             )
-            .when_some(keys, |rail, keys| rail.child(keys.pb(px(KEYS_BELOW))))
-            .children(pages)
-            .child(div().flex_1())
+            .when_some(keys, |rail, keys| rail.child(keys.pb(grown(KEYS_BELOW))))
+            .child(standing_pages(pages, false))
             .children(apart)
     };
     let width = if lying {
@@ -1828,13 +1834,33 @@ fn rail_view(
     noted(
         div()
             .flex_none()
-            .when_some(width, |rail, width| rail.w(px(width)).h_full())
-            .when(width.is_none(), |rail| rail.w_full().h(px(RAIL_LYING))),
+            .when_some(width, |rail, width| rail.w(grown(width)).h_full())
+            .when(width.is_none(), |rail| rail.w_full().h(grown(RAIL_LYING))),
         spots,
         SLAB_RADIUS,
     )
     .child(surface)
     .into_any_element()
+}
+
+/// The pages of a standing rail, filling the room between its keys and the page apart: they scroll where a short
+/// window — or words grown large — leaves them less room than they take.
+fn standing_pages(pages: Vec<AnyElement>, folded: bool) -> impl IntoElement {
+    div()
+        .id("rail-pages")
+        .flex_1()
+        .min_h_0()
+        // Stretched, so the room for a page's focus ring, given back outside, widens it to the rail's inner width;
+        // the scroller clips what lies beyond it.
+        .self_stretch()
+        .p(grown(PAGE_RING_ROOM))
+        .m(grown(-PAGE_RING_ROOM))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .when(folded, |column| column.items_center())
+        .gap(grown(4.))
+        .children(pages)
 }
 
 /// The rail's keys in a row — or a column in a folded standing rail —: `None` where it has none. Folded or lying,
@@ -1873,7 +1899,7 @@ fn rail_keys(
                 .disabled(key.disabled)
                 .track_focus(&focus)
                 .accessibility_label(key.label.clone())
-                .h(px(ROW))
+                .h(grown(ROW))
                 .flex_none()
                 .rounded_full()
                 .bg(ground)
@@ -1900,8 +1926,8 @@ fn rail_keys(
                         key.flex_1()
                             .min_w_0()
                             .justify_center()
-                            .gap(px(KEY_ICON_GAP))
-                            .px(px(KEY_SIDE))
+                            .gap(grown(KEY_ICON_GAP))
+                            .px(grown(KEY_SIDE))
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(
@@ -1912,19 +1938,25 @@ fn rail_keys(
                                     .child(tip),
                             )
                     } else {
-                        key.w(px(ROW)).justify_center().tooltip(move |window, cx| {
-                            crate::parts::Tip::new(tip.clone()).build(window, cx)
-                        })
+                        key.w(grown(ROW))
+                            .justify_center()
+                            .tooltip(move |window, cx| {
+                                crate::parts::Tip::new(tip.clone()).build(window, cx)
+                            })
                     }
                 })
                 .into_any_element()
         })
         .collect();
-    let row = div().flex().gap(px(KEYS_GAP)).items_center().children(laid);
+    let row = div()
+        .flex()
+        .gap(grown(KEYS_GAP))
+        .items_center()
+        .children(laid);
     Some(if folded && !lying {
         row.flex_col()
     } else if lying {
-        row.flex_row().pr(px(KEYS_GAP))
+        row.flex_row().pr(grown(KEYS_GAP))
     } else {
         row.flex_row().w_full()
     })

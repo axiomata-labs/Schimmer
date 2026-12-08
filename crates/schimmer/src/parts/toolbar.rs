@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, focus_of, line, roving, stepped};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, focus_of, grown, line, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette};
 
@@ -175,9 +175,9 @@ impl RenderOnce for ToggleGroup {
                     })
                     .relative()
                     .flex_none()
-                    .h(px(TOGGLE_HEIGHT))
-                    .when(wordless, |key| key.w(px(TOGGLE_HEIGHT)))
-                    .when(!wordless, |key| key.px(px(TOGGLE_PAD)))
+                    .h(grown(TOGGLE_HEIGHT))
+                    .when(wordless, |key| key.w(grown(TOGGLE_HEIGHT)))
+                    .when(!wordless, |key| key.px(grown(TOGGLE_PAD)))
                     .rounded_full()
                     .bg(ground)
                     .text_sm()
@@ -203,9 +203,9 @@ impl RenderOnce for ToggleGroup {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(px(TOGGLE_GAP))
-                .h(px(CONTROL_HEIGHT))
-                .p(px(TOGGLE_INSET))
+                .gap(grown(TOGGLE_GAP))
+                .h(grown(CONTROL_HEIGHT))
+                .p(grown(TOGGLE_INSET))
                 .rounded_full()
                 .bg(palette.well)
                 .when(disabled, |group| {
@@ -255,9 +255,9 @@ impl RenderOnce for Toolbar {
             Some(tool) => tool,
             None => div()
                 .flex_none()
-                .w(px(1.))
-                .h(px(RULE_HEIGHT))
-                .mx(px(RULE_ROOM))
+                .w(grown(1.))
+                .h(grown(RULE_HEIGHT))
+                .mx(grown(RULE_ROOM))
                 .bg(rule)
                 .into_any_element(),
         });
@@ -267,7 +267,7 @@ impl RenderOnce for Toolbar {
                 .role(Role::Toolbar)
                 .aria_label(self.name)
                 .flex_none()
-                .p(px(TOOLBAR_INSET))
+                .p(grown(TOOLBAR_INSET))
                 .rounded_full()
                 .bg(palette.card)
                 .border_1()
@@ -276,7 +276,7 @@ impl RenderOnce for Toolbar {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(TOOLBAR_GAP))
+                        .gap(grown(TOOLBAR_GAP))
                         .children(items),
                 )),
         )

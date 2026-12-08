@@ -14,7 +14,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HOVER_VEIL, Inert as _, focus_of};
+use super::{DISABLED, HOVER_VEIL, Inert as _, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on};
 
@@ -119,7 +119,7 @@ impl RenderOnce for Chip {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(REMOVE))
+                .size(grown(REMOVE))
                 .rounded_full()
                 .text_color(ink)
                 .keyed_ring(focused, window, cx)
@@ -150,8 +150,8 @@ impl RenderOnce for Chip {
                 })
                 .when(!usable, |chip| chip.inert().cursor_not_allowed())
                 .h_full()
-                .pl(px(CHIP_PAD))
-                .pr(px(pad_right))
+                .pl(grown(CHIP_PAD))
+                .pr(grown(pad_right))
                 .rounded_full()
                 .keyed_ring(focused, window, cx)
                 .child(self.label)
@@ -161,8 +161,8 @@ impl RenderOnce for Chip {
                 .flex()
                 .items_center()
                 .h_full()
-                .pl(px(CHIP_PAD))
-                .pr(px(pad_right))
+                .pl(grown(CHIP_PAD))
+                .pr(grown(pad_right))
                 .child(super::words((self.id, "label"), self.label))
                 .into_any_element(),
         };
@@ -174,9 +174,9 @@ impl RenderOnce for Chip {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(REMOVE_GAP))
-            .h(px(CHIP_HEIGHT))
-            .pr(px(if removable { REMOVE_INSET } else { 0. }))
+            .gap(grown(REMOVE_GAP))
+            .h(grown(CHIP_HEIGHT))
+            .pr(grown(if removable { REMOVE_INSET } else { 0. }))
             .rounded_full()
             .bg(ground)
             .text_xs()
@@ -244,9 +244,9 @@ impl RenderOnce for Badge {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(BADGE_HEIGHT))
-            .min_w(px(BADGE_HEIGHT))
-            .px(px(BADGE_PAD))
+            .h(grown(BADGE_HEIGHT))
+            .min_w(grown(BADGE_HEIGHT))
+            .px(grown(BADGE_PAD))
             .rounded_full()
             .bg(ground)
             .text_xs()

@@ -13,6 +13,7 @@ use gpui_kit::*;
 
 use super::{
     CONTROL_HEIGHT, DIP, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT, focus_of,
+    grown,
 };
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on, light_ground};
@@ -323,16 +324,16 @@ impl RenderOnce for Key {
             })
             .relative()
             .flex_none()
-            .h(px(height))
-            .when(wordless, |key| key.w(px(height)))
-            .when(!wordless, |key| key.px(px(pad)))
-            .gap(px(ICON_GAP))
+            .h(grown(height))
+            .when(wordless, |key| key.w(grown(height)))
+            .when(!wordless, |key| key.px(grown(pad)))
+            .gap(grown(ICON_GAP))
             .rounded_full()
             .when(self.half == Some(Half::Start), |key| {
-                key.rounded_r(px(SEAM_CORNER)).pr(px(pad - ICON_GAP))
+                key.rounded_r(grown(SEAM_CORNER)).pr(grown(pad - ICON_GAP))
             })
             .when(self.half == Some(Half::End), |key| {
-                key.rounded_l(px(SEAM_CORNER))
+                key.rounded_l(grown(SEAM_CORNER))
             })
             .bg(ground)
             .border_1()
@@ -353,7 +354,7 @@ impl RenderOnce for Key {
             .when(usable, |key| {
                 key.cursor_pointer()
                     .hover(move |style| style.bg(hover))
-                    .active(move |style| style.bg(pressed).top(px(DIP)))
+                    .active(move |style| style.bg(pressed).top(grown(DIP)))
             })
             .when(!usable, |key| {
                 key.inert().cursor_not_allowed().opacity(DISABLED)

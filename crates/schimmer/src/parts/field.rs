@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL};
+use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, grown};
 use crate::shell::{Palette, hold_still};
 
 /// The room between the well's edge and what it holds, px.
@@ -61,8 +61,8 @@ fn well(palette: Palette, focused: bool, disabled: bool, window: &mut Window, cx
         .relative()
         .flex()
         .items_center()
-        .h(px(CONTROL_HEIGHT))
-        .px(px(INSET))
+        .h(grown(CONTROL_HEIGHT))
+        .px(grown(INSET))
         .rounded_full()
         .bg(palette.well)
         .text_color(palette.ink)
@@ -83,7 +83,7 @@ fn fault_edge(palette: &Palette, corner: Option<f32>) -> Div {
         .border_1()
         .border_color(palette.danger);
     match corner {
-        Some(corner) => edge.rounded(px(corner)),
+        Some(corner) => edge.rounded(grown(corner)),
         None => edge.rounded_full(),
     }
 }
@@ -151,7 +151,7 @@ impl RenderOnce for TextField {
         well(palette, focused, self.disabled, window, cx)
             .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
             .w_full()
-            .pl(px(LEAD))
+            .pl(grown(LEAD))
             .child(inked(&self.state, palette))
             .child(
                 Input::new(&self.state)
@@ -159,7 +159,7 @@ impl RenderOnce for TextField {
                     .appearance(false)
                     .disabled(self.disabled)
                     .cleanable(self.clearable)
-                    .gap(px(SIGN_GAP))
+                    .gap(grown(SIGN_GAP))
                     .when_some(self.name, |input, name| input.aria_label(name))
                     .when_some(self.icon, |input, icon| {
                         input.prefix(Icon::new(icon).small().text_color(palette.quiet))
@@ -261,7 +261,7 @@ impl RenderOnce for PasswordField {
         well(palette, focused, self.disabled, window, cx)
             .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
             .w_full()
-            .pl(px(LEAD))
+            .pl(grown(LEAD))
             .child(inked(&self.state, palette))
             .child(
                 Input::new(&self.state)
@@ -340,8 +340,8 @@ impl RenderOnce for TextArea {
         div()
             .relative()
             .w_full()
-            .p(px(INSET))
-            .rounded(px(AREA_CORNER))
+            .p(grown(INSET))
+            .rounded(grown(AREA_CORNER))
             .bg(palette.well)
             .text_color(palette.ink)
             .when(self.invalid, |area| {
@@ -409,7 +409,7 @@ fn step_key(
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(STEP_KEY))
+        .size(grown(STEP_KEY))
         .rounded_full()
         .text_color(palette.ink)
         .when(usable, |key| {
@@ -428,7 +428,7 @@ impl RenderOnce for NumberField {
         let (less, more) = self.steps;
         well(palette, focused, self.disabled, window, cx)
             .flex_none()
-            .w(px(NUMBER_WIDTH))
+            .w(grown(NUMBER_WIDTH))
             .child(inked(&self.state, palette))
             .child(
                 BaseNumberInput::new(&self.state)

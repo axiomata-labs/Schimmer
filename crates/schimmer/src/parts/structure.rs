@@ -16,7 +16,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Key, Link, focus_of, line};
+use super::{DISABLED, Key, Link, focus_of, grown, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -65,9 +65,9 @@ fn mark(palette: &Palette) -> Div {
     div()
         .absolute()
         .left_0()
-        .top(px(MARK_INSET))
-        .bottom(px(MARK_INSET))
-        .w(px(MARK))
+        .top(grown(MARK_INSET))
+        .bottom(grown(MARK_INSET))
+        .w(grown(MARK))
         .rounded_full()
         .bg(palette.chosen)
 }
@@ -134,7 +134,7 @@ impl RenderOnce for Breadcrumb {
             div()
                 .flex()
                 .items_center()
-                .gap(px(CRUMB_GAP))
+                .gap(grown(CRUMB_GAP))
                 .when(index > 0, |step| {
                     step.child(
                         Icon::new(IconName::ChevronRight)
@@ -151,7 +151,7 @@ impl RenderOnce for Breadcrumb {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(CRUMB_GAP))
+            .gap(grown(CRUMB_GAP))
             .text_sm()
             .text_color(palette.ink)
             .children(steps)
@@ -275,7 +275,7 @@ impl RenderOnce for Pagination {
                     .into_any_element(),
                     None => div()
                         .id((self.id.clone(), SharedString::from(format!("gap-{place}"))))
-                        .px(px(PAGES_GAP))
+                        .px(grown(PAGES_GAP))
                         .text_color(palette.quiet)
                         .child("…")
                         .into_any_element(),
@@ -287,7 +287,7 @@ impl RenderOnce for Pagination {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(PAGES_GAP))
+            .gap(grown(PAGES_GAP))
             .child(
                 Key::icon_only(
                     (self.id.clone(), "previous"),
@@ -374,7 +374,7 @@ impl RenderOnce for Stepper {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(STEP_SIGN))
+                    .size(grown(STEP_SIGN))
                     .rounded_full()
                     .bg(ground)
                     .border_1()
@@ -395,7 +395,7 @@ impl RenderOnce for Stepper {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(STEP_GAP))
+                    .gap(grown(STEP_GAP))
                     .text_sm()
                     .text_color(if here || done {
                         palette.ink
@@ -432,10 +432,10 @@ impl RenderOnce for Stepper {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(STEP_GAP))
+                    .gap(grown(STEP_GAP))
                     .child(step)
                     .when(index + 1 < count, |row| {
-                        row.child(div().w(px(STEP_LINE)).h(px(STEP_RULE)).bg(if done {
+                        row.child(div().w(grown(STEP_LINE)).h(grown(STEP_RULE)).bg(if done {
                             palette.ink
                         } else {
                             line(&palette)
@@ -451,7 +451,7 @@ impl RenderOnce for Stepper {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(STEP_GAP))
+            .gap(grown(STEP_GAP))
             .children(steps)
     }
 }
@@ -721,9 +721,9 @@ struct RowCarried {
 impl Render for RowCarried {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(ROW_PAD))
-            .py(px(ROW_GAP))
-            .rounded(px(ROW_CORNER))
+            .px(grown(ROW_PAD))
+            .py(grown(ROW_GAP))
+            .rounded(grown(ROW_CORNER))
             .bg(self.palette.card)
             .text_color(self.palette.card_ink)
             .shadow(self.palette.float_shadow())
@@ -867,7 +867,7 @@ impl RenderOnce for Tree {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(CHEVRON_SIDE))
+                    .size(grown(CHEVRON_SIDE))
                     .when(holds, |chevron| {
                         let path = path.clone();
                         chevron
@@ -895,11 +895,11 @@ impl RenderOnce for Tree {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(ROW_GAP))
-                    .h(px(ROW_HEIGHT))
-                    .pl(px(ROW_PAD + INDENT * row.depth as f32))
-                    .pr(px(ROW_PAD))
-                    .rounded(px(ROW_CORNER))
+                    .gap(grown(ROW_GAP))
+                    .h(grown(ROW_HEIGHT))
+                    .pl(grown(ROW_PAD + INDENT * row.depth as f32))
+                    .pr(grown(ROW_PAD))
+                    .rounded(grown(ROW_CORNER))
                     .text_sm()
                     .text_color(palette.ink)
                     .when(here, |row| row.bg(palette.well).child(mark(&palette)))
@@ -922,9 +922,9 @@ impl RenderOnce for Tree {
                     .when_some(landing.filter(|zone| *zone != Zone::Into), |row, zone| {
                         let line = div()
                             .absolute()
-                            .left(px(ROW_PAD))
-                            .right(px(ROW_PAD))
-                            .h(px(LANDING))
+                            .left(grown(ROW_PAD))
+                            .right(grown(ROW_PAD))
+                            .h(grown(LANDING))
                             .rounded_full()
                             .bg(palette.ink);
                         row.child(if zone == Zone::Before {
@@ -1227,9 +1227,9 @@ impl RenderOnce for LongList {
                             .w_full()
                             .flex()
                             .items_center()
-                            .h(px(ROW_HEIGHT))
-                            .px(px(ROW_PAD))
-                            .rounded(px(ROW_CORNER))
+                            .h(grown(ROW_HEIGHT))
+                            .px(grown(ROW_PAD))
+                            .rounded(grown(ROW_CORNER))
                             .text_sm()
                             .when(here, |row| row.bg(palette.well).child(mark(&palette)))
                             .when(!here && pick.is_some(), |row| {
@@ -1250,7 +1250,7 @@ impl RenderOnce for LongList {
         )
         .track_scroll(&scroll)
         .w_full()
-        .h(px(self.height));
+        .h(grown(self.height));
         let (keyed, pick) = (scroll.clone(), self.pick);
         div()
             .id(self.id)

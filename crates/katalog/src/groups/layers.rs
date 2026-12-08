@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, Tip, Toast,
+    Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, Tip, Toast, grown,
     show_toast,
 };
 
@@ -63,7 +63,7 @@ fn popover(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         "More about the voice",
         Key::new("popover-key", "More").on_click(move |_, _, cx| open(!shown, cx)),
         v_flex()
-            .gap(px(6.))
+            .gap(grown(6.))
             .child("Aurora")
             .child("German, 3 sentences"),
     )
@@ -110,8 +110,8 @@ fn context_menu(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     ContextMenu::new(
         "context",
         div()
-            .p(px(18.))
-            .rounded(px(14.))
+            .p(grown(18.))
+            .rounded(grown(14.))
             .border_1()
             .child("Right-click here"),
         [
@@ -160,13 +160,13 @@ fn tooltip(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn split(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(480.))
-        .h(px(140.))
+        .w(grown(480.))
+        .h(grown(140.))
         .child(Split::new(
             "split",
             "Width of the list",
-            div().p(px(12.)).child("List"),
-            div().p(px(12.)).child("Details"),
+            div().p(grown(12.)).child("List"),
+            div().p(grown(12.)).child("Details"),
         ))
         .into_any_element()
 }

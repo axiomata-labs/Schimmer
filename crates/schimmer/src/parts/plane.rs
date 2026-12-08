@@ -383,9 +383,10 @@ impl RenderOnce for Plane {
             }
             _ => None,
         };
+        let words = super::words_scale(window);
         let rulers = self.rulers.then(|| {
             let size = state.read(cx).bounds.size;
-            rulers(&grid_lines(view, size, spacing), &palette)
+            rulers(&grid_lines(view, size, spacing), &palette, words)
         });
 
         let (pressed, press_focus, press_selected) =
@@ -713,8 +714,11 @@ fn ruler_word(at: f32) -> SharedString {
 }
 
 /// The rulers along the top and the left edge, marked and numbered at the grid's strong lines; the corner where they
-/// meet is empty. Each ruler stands beside the other, its marks where the plane's lines are seen.
-fn rulers(grid: &GridLines, palette: &Palette) -> AnyElement {
+/// meet is empty. Each ruler stands beside the other, its marks where the plane's lines are seen. Its sizes are
+/// `words` times their own, as the words of its numbers are.
+fn rulers(grid: &GridLines, palette: &Palette, words: f32) -> AnyElement {
+    // The rulers hold numbers: they grow with the words, `words` times their own size; the plane's lines do not.
+    let sized = |length: f32| px(length * words);
     let mark = line(palette);
     let number = |place: f32| {
         div()
@@ -726,9 +730,9 @@ fn rulers(grid: &GridLines, palette: &Palette) -> AnyElement {
     let top = div()
         .absolute()
         .top_0()
-        .left(px(RULER_SIDE))
+        .left(sized(RULER_SIDE))
         .right_0()
-        .h(px(RULER))
+        .h(sized(RULER))
         .overflow_hidden()
         .bg(palette.slab)
         .border_b_1()
@@ -740,20 +744,20 @@ fn rulers(grid: &GridLines, palette: &Palette) -> AnyElement {
                 .map(|&(at, place, _)| {
                     div()
                         .absolute()
-                        .left(at - px(RULER_SIDE))
+                        .left(at - sized(RULER_SIDE))
                         .bottom_0()
                         .flex()
                         .items_end()
-                        .child(div().w(px(GRID_LINE)).h(px(RULER_MARK)).bg(mark))
-                        .child(number(place).pl(px(RULER_PAD)).pb(px(RULER_PAD)))
+                        .child(div().w(px(GRID_LINE)).h(sized(RULER_MARK)).bg(mark))
+                        .child(number(place).pl(sized(RULER_PAD)).pb(sized(RULER_PAD)))
                 }),
         );
     let left = div()
         .absolute()
-        .top(px(RULER))
+        .top(sized(RULER))
         .left_0()
         .bottom_0()
-        .w(px(RULER_SIDE))
+        .w(sized(RULER_SIDE))
         .overflow_hidden()
         .bg(palette.slab)
         .border_r_1()
@@ -765,22 +769,22 @@ fn rulers(grid: &GridLines, palette: &Palette) -> AnyElement {
                 .map(|&(at, place, _)| {
                     div()
                         .absolute()
-                        .top(at - px(RULER))
+                        .top(at - sized(RULER))
                         .left_0()
                         .right_0()
                         .flex()
                         .flex_col()
                         .items_end()
-                        .child(div().h(px(GRID_LINE)).w(px(RULER_MARK)).bg(mark))
-                        .child(number(place).pr(px(RULER_PAD)))
+                        .child(div().h(px(GRID_LINE)).w(sized(RULER_MARK)).bg(mark))
+                        .child(number(place).pr(sized(RULER_PAD)))
                 }),
         );
     let corner = div()
         .absolute()
         .top_0()
         .left_0()
-        .w(px(RULER_SIDE))
-        .h(px(RULER))
+        .w(sized(RULER_SIDE))
+        .h(sized(RULER))
         .bg(palette.slab)
         .border_b_1()
         .border_r_1()

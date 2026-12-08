@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{DISABLED, Kbd};
+use super::{DISABLED, Kbd, grown};
 use crate::shell::Palette;
 
 /// How long a sheet takes to come, and to go: it comes at ease and leaves quickly.
@@ -74,7 +74,7 @@ pub fn sheet(palette: &Palette) -> Div {
         .bg(palette.card.alpha(1.))
         .border_1()
         .border_color(palette.slab_edge)
-        .rounded(px(SHEET_CORNER))
+        .rounded(grown(SHEET_CORNER))
         .shadow(palette.float_shadow())
         .text_color(palette.card_ink)
 }
@@ -203,7 +203,7 @@ pub(super) fn items(
                 lit.min(items.len().saturating_sub(1)),
                 Way::Down,
                 palette.well,
-                px(ITEM_CORNER),
+                grown(ITEM_CORNER),
             )
             .into_any_element(),
     ];
@@ -236,10 +236,10 @@ pub(super) fn items(
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(ITEM_GAP))
-            .h(px(ITEM_HEIGHT))
-            .px(px(ITEM_PAD))
-            .rounded(px(ITEM_CORNER))
+            .gap(grown(ITEM_GAP))
+            .h(grown(ITEM_HEIGHT))
+            .px(grown(ITEM_PAD))
+            .rounded(grown(ITEM_CORNER))
             .text_sm()
             .text_color(ink)
             .child(spots.note(index))
@@ -249,9 +249,9 @@ pub(super) fn items(
                     div()
                         .absolute()
                         .top_0()
-                        .left(px(ITEM_PAD))
-                        .right(px(ITEM_PAD))
-                        .h(px(DIVIDER))
+                        .left(grown(ITEM_PAD))
+                        .right(grown(ITEM_PAD))
+                        .h(grown(DIVIDER))
                         .bg(palette.slab_edge),
                 )
             })

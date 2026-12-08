@@ -16,7 +16,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{EDGE, focus_of};
+use super::{EDGE, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -183,16 +183,16 @@ fn values_column(ticks: &[f32], format: &Format, palette: &Palette, height: f32)
     div()
         .relative()
         .flex_none()
-        .w(px(VALUES_WIDTH))
-        .h(px(height))
+        .w(grown(VALUES_WIDTH))
+        .h(grown(height))
         .text_xs()
         .text_color(palette.quiet)
         .children(ticks.iter().map(|tick| {
             div()
                 .absolute()
-                .right(px(CHART_GAP))
+                .right(grown(CHART_GAP))
                 .top(relative(1. - (tick - low) / span))
-                .mt(px(-LABEL_HALF))
+                .mt(grown(-LABEL_HALF))
                 .child(format(*tick))
         }))
 }
@@ -252,17 +252,17 @@ fn legend(names: &[SharedString], palette: &Palette) -> Div {
     div()
         .flex()
         .flex_wrap()
-        .gap(px(CHART_GAP * 2.))
+        .gap(grown(CHART_GAP * 2.))
         .text_xs()
         .text_color(palette.quiet)
         .children(names.iter().enumerate().map(|(index, name)| {
             div()
                 .flex()
                 .items_center()
-                .gap(px(CHART_GAP / 2.))
+                .gap(grown(CHART_GAP / 2.))
                 .child(
                     div()
-                        .size(px(LEGEND_DOT))
+                        .size(grown(LEGEND_DOT))
                         .rounded_full()
                         .bg(palette.series(index)),
                 )
@@ -337,7 +337,7 @@ fn frame(
         })
         .flex()
         .flex_col()
-        .gap(px(CHART_GAP))
+        .gap(grown(CHART_GAP))
         .on_key_down(move |event, _, cx| {
             if event.keystroke.modifiers.modified() || count == 0 {
                 return;
@@ -384,7 +384,7 @@ fn frame(
         .keyed_ring(focused, window, cx)
         .child(
             div()
-                .h(px(LABELS_HEIGHT))
+                .h(grown(LABELS_HEIGHT))
                 .truncate()
                 .text_sm()
                 .text_color(palette.ink)
@@ -533,7 +533,7 @@ impl RenderOnce for LineChart {
             },
         )
         .flex_1()
-        .h(px(self.height));
+        .h(grown(self.height));
         // Every label under its point while they fit; more, and every so many — the readout names each.
         let every = count.div_ceil(LABELS_MOST).max(1);
         let shown_labels: Vec<AnyElement> = self
@@ -550,8 +550,8 @@ impl RenderOnce for LineChart {
                 div()
                     .absolute()
                     .left(relative(x))
-                    .w(px(LABEL_WIDTH))
-                    .ml(px(-LABEL_WIDTH / 2.))
+                    .w(grown(LABEL_WIDTH))
+                    .ml(grown(-LABEL_WIDTH / 2.))
                     .flex()
                     .justify_center()
                     .truncate()
@@ -567,7 +567,7 @@ impl RenderOnce for LineChart {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(CHART_GAP))
+            .gap(grown(CHART_GAP))
             .child(
                 div()
                     .flex()
@@ -575,10 +575,10 @@ impl RenderOnce for LineChart {
                     .child(plot),
             )
             .child(
-                div().pl(px(VALUES_WIDTH)).child(
+                div().pl(grown(VALUES_WIDTH)).child(
                     div()
                         .relative()
-                        .h(px(LABELS_HEIGHT))
+                        .h(grown(LABELS_HEIGHT))
                         .text_xs()
                         .text_color(palette.quiet)
                         .children(shown_labels),
@@ -694,7 +694,7 @@ impl RenderOnce for BarChart {
             },
         )
         .flex_1()
-        .h(px(self.height));
+        .h(grown(self.height));
         let labels = self.labels.iter().take(count).cloned().map(|label| {
             div()
                 .flex_1()
@@ -706,7 +706,7 @@ impl RenderOnce for BarChart {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(CHART_GAP))
+            .gap(grown(CHART_GAP))
             .child(
                 div()
                     .flex()
@@ -715,7 +715,7 @@ impl RenderOnce for BarChart {
             )
             .child(
                 div()
-                    .pl(px(VALUES_WIDTH))
+                    .pl(grown(VALUES_WIDTH))
                     .flex()
                     .text_xs()
                     .text_color(palette.quiet)
@@ -872,11 +872,11 @@ impl RenderOnce for PieChart {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(PIE_GAP_BELOW))
+            .gap(grown(PIE_GAP_BELOW))
             .child(
                 div()
                     .relative()
-                    .size(px(side))
+                    .size(grown(side))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -992,8 +992,8 @@ impl RenderOnce for Sparkline {
             },
         )
         .flex_none()
-        .w(px(self.width))
-        .h(px(self.height))
+        .w(grown(self.width))
+        .h(grown(self.height))
     }
 }
 
@@ -1219,15 +1219,15 @@ impl RenderOnce for ScatterChart {
             },
         )
         .flex_1()
-        .h(px(self.height));
+        .h(grown(self.height));
         let labels: Vec<AnyElement> = x_ticks
             .iter()
             .map(|tick| {
                 div()
                     .absolute()
                     .left(relative(share_between(*tick, x_low, x_high)))
-                    .w(px(LABEL_WIDTH))
-                    .ml(px(-LABEL_WIDTH / 2.))
+                    .w(grown(LABEL_WIDTH))
+                    .ml(grown(-LABEL_WIDTH / 2.))
                     .flex()
                     .justify_center()
                     .truncate()
@@ -1243,7 +1243,7 @@ impl RenderOnce for ScatterChart {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(CHART_GAP))
+            .gap(grown(CHART_GAP))
             .child(
                 div()
                     .flex()
@@ -1256,10 +1256,10 @@ impl RenderOnce for ScatterChart {
                     .child(plot),
             )
             .child(
-                div().pl(px(VALUES_WIDTH)).child(
+                div().pl(grown(VALUES_WIDTH)).child(
                     div()
                         .relative()
-                        .h(px(LABELS_HEIGHT))
+                        .h(grown(LABELS_HEIGHT))
                         .text_xs()
                         .text_color(palette.quiet)
                         .children(labels),
@@ -1387,18 +1387,18 @@ impl RenderOnce for Heatmap {
             .flex_1()
             .flex()
             .flex_col()
-            .gap(px(HEAT_GAP))
+            .gap(grown(HEAT_GAP))
             .children((0..rows).map(|row| {
                 div()
                     .flex()
-                    .gap(px(HEAT_GAP))
-                    .h(px(HEAT_ROW))
+                    .gap(grown(HEAT_GAP))
+                    .h(grown(HEAT_ROW))
                     .children((0..columns).map(|column| {
                         let cell = row * columns + column;
                         div()
                             .flex_1()
                             .h_full()
-                            .rounded(px(HEAT_CORNER))
+                            .rounded(grown(HEAT_CORNER))
                             .map(|tile| match value_of(cell) {
                                 Some(value) => {
                                     tile.bg(palette.ink.opacity(heat(*value, low, high)))
@@ -1406,7 +1406,7 @@ impl RenderOnce for Heatmap {
                                 None => tile.bg(palette.well),
                             })
                             .when(lit == Some(cell), |tile| {
-                                tile.border(px(HEAT_RING)).border_color(palette.card)
+                                tile.border(grown(HEAT_RING)).border_color(palette.card)
                             })
                     }))
             }))
@@ -1417,15 +1417,15 @@ impl RenderOnce for Heatmap {
             );
         let names = div()
             .flex_none()
-            .w(px(HEAT_NAMES))
+            .w(grown(HEAT_NAMES))
             .flex()
             .flex_col()
-            .gap(px(HEAT_GAP))
+            .gap(grown(HEAT_GAP))
             .text_xs()
             .text_color(palette.quiet)
             .children(self.rows.iter().map(|name| {
                 div()
-                    .h(px(HEAT_ROW))
+                    .h(grown(HEAT_ROW))
                     .flex()
                     .items_center()
                     .truncate()
@@ -1434,9 +1434,9 @@ impl RenderOnce for Heatmap {
         // Every column's name while they fit; more, and every so many — the readout names each.
         let every = columns.div_ceil(LABELS_MOST).max(1);
         let heads = div()
-            .pl(px(HEAT_NAMES))
+            .pl(grown(HEAT_NAMES))
             .flex()
-            .gap(px(HEAT_GAP))
+            .gap(grown(HEAT_GAP))
             .text_xs()
             .text_color(palette.quiet)
             .children(self.columns.iter().enumerate().map(|(index, name)| {
@@ -1451,7 +1451,7 @@ impl RenderOnce for Heatmap {
         let scale = div()
             .flex()
             .items_center()
-            .gap(px(CHART_GAP / 2.))
+            .gap(grown(CHART_GAP / 2.))
             .text_xs()
             .text_color(palette.quiet)
             .child((self.format)(low))
@@ -1459,15 +1459,15 @@ impl RenderOnce for Heatmap {
                 let strength =
                     HEAT_LEAST + (1. - HEAT_LEAST) * step as f32 / (HEAT_STEPS - 1) as f32;
                 div()
-                    .size(px(HEAT_STEP))
-                    .rounded(px(HEAT_CORNER))
+                    .size(grown(HEAT_STEP))
+                    .rounded(grown(HEAT_CORNER))
                     .bg(palette.ink.opacity(strength))
             }))
             .child((self.format)(high));
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(CHART_GAP))
+            .gap(grown(CHART_GAP))
             .child(div().flex().child(names).child(grid))
             .child(heads)
             .child(scale);

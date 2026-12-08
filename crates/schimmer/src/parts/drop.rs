@@ -12,7 +12,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _, Key};
+use super::{DISABLED, Inert as _, Key, grown};
 use crate::shell::Palette;
 
 /// The room inside the well, and between its sign, words and key, px.
@@ -131,9 +131,9 @@ impl RenderOnce for DropZone {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(DROP_GAP))
-            .p(px(DROP_PAD))
-            .rounded(px(DROP_CORNER))
+            .gap(grown(DROP_GAP))
+            .p(grown(DROP_PAD))
+            .rounded(grown(DROP_CORNER))
             .bg(palette.well)
             .border_1()
             .border_dashed()
@@ -164,7 +164,7 @@ impl RenderOnce for DropZone {
             })
             .child(
                 Icon::new(IconName::File)
-                    .size(px(DROP_SIGN))
+                    .size(grown(DROP_SIGN))
                     .text_color(palette.quiet),
             )
             .child(super::words("says", self.says))

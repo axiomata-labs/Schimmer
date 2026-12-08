@@ -38,6 +38,11 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   macOS's reduced motion, more contrast and less transparency, GNOME's animations and high contrast reach no app by
   themselves. The shell reads them (`shell/needs.rs`) when it is dressed and every three seconds after. GNOME's text
   scaling comes as `App::text_scale_factor` and is applied to nothing: the shell sets the window's rem by it.
+- **The rem is set anew in every frame.** gpui-component's root sets each window's rem from the theme's font size as it
+  draws, so a rem set once is gone in the next frame: the shell sets it in its own render, after the root. A test
+  window without the shell draws at GPUI's 16 px, not the look's 14, and every `grown` length 8/7 as large; a test
+  that measures one sets the theme's size first (`parts::words_at_own_size`). Pixels a part counts with — a long
+  list's rows, a drag's steps — are `grown_px`, measured from the rem now, never the constant alone.
 
 ## 2. Looking at a page without a screen
 

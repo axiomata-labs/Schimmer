@@ -8,7 +8,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _};
+use super::{DISABLED, Inert as _, grown};
 use crate::shell::Palette;
 
 /// A cell's width and height, px.
@@ -79,9 +79,9 @@ impl RenderOnce for OtpField {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .w(px(CELL_WIDTH))
-                    .h(px(CELL_HEIGHT))
-                    .rounded(px(CELL_CORNER))
+                    .w(grown(CELL_WIDTH))
+                    .h(grown(CELL_HEIGHT))
+                    .rounded(grown(CELL_CORNER))
                     .bg(palette.well)
                     .text_color(palette.ink)
                     .text_xl()
@@ -105,7 +105,7 @@ impl RenderOnce for OtpField {
                 .child(
                     OtpInput::new(&self.state)
                         .flex()
-                        .gap(px(CELL_GAP))
+                        .gap(grown(CELL_GAP))
                         .children(cells),
                 )
                 .into_any_element()
@@ -115,7 +115,7 @@ impl RenderOnce for OtpField {
                 .inert()
                 .cursor_not_allowed()
                 .opacity(DISABLED)
-                .child(div().flex().gap(px(CELL_GAP)).children(cells))
+                .child(div().flex().gap(grown(CELL_GAP)).children(cells))
                 .into_any_element()
         }
     }

@@ -9,7 +9,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, mix, roving, stepped};
+use super::{
+    CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, grown, mix, roving, stepped,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -139,8 +141,8 @@ impl RenderOnce for Choice {
                     })
                     .relative()
                     .flex_none()
-                    .h(px(OPTION_HEIGHT))
-                    .px(px(OPTION_PAD))
+                    .h(grown(OPTION_HEIGHT))
+                    .px(grown(OPTION_PAD))
                     .rounded_full()
                     .text_sm()
                     // One weight for all: a heavier chosen one would push its neighbours aside.
@@ -166,14 +168,19 @@ impl RenderOnce for Choice {
                 .flex()
                 .flex_none()
                 .items_center()
-                .h(px(CONTROL_HEIGHT))
-                .p(px(INSET))
+                .h(grown(CONTROL_HEIGHT))
+                .p(grown(INSET))
                 .rounded_full()
                 .bg(palette.well)
                 .when(disabled, |choice| {
                     choice.inert().cursor_not_allowed().opacity(DISABLED)
                 })
-                .child(spots.marker(chosen, Way::Across, palette.chosen, px(OPTION_HEIGHT / 2.)))
+                .child(spots.marker(
+                    chosen,
+                    Way::Across,
+                    palette.chosen,
+                    grown(OPTION_HEIGHT / 2.),
+                ))
                 .children(options),
         )
     }

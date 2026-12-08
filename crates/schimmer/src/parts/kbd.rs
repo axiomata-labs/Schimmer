@@ -5,6 +5,7 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// A key's height and least width, px: a square for one letter.
@@ -57,16 +58,16 @@ impl RenderOnce for Kbd {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(KEY_GAP))
+            .gap(grown(KEY_GAP))
             .children(shown(&self.keys, self.mac).into_iter().map(|key| {
                 div()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .h(px(KEY_SIDE))
-                    .min_w(px(KEY_SIDE))
-                    .px(px(KEY_PAD))
-                    .rounded(px(KEY_CORNER))
+                    .h(grown(KEY_SIDE))
+                    .min_w(grown(KEY_SIDE))
+                    .px(grown(KEY_PAD))
+                    .rounded(grown(KEY_CORNER))
                     .bg(palette.well)
                     .text_xs()
                     .text_color(palette.quiet)

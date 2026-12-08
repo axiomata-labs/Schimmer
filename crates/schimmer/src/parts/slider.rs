@@ -12,7 +12,7 @@ use gpui_kit::base::{SliderIndicator, SliderThumb, SliderTrack};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, HALFWAY, Inert as _, focus_of, track};
+use super::{CONTROL_HEIGHT, DISABLED, HALFWAY, Inert as _, focus_of, grown, track};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on, light_ground};
 
@@ -249,10 +249,10 @@ impl RenderOnce for Slider {
                             })
                     })
                     .absolute()
-                    .top(px(-(THUMB - WELL) / 2.))
+                    .top(grown(-(THUMB - WELL) / 2.))
                     .left(relative(at))
-                    .ml(px(-THUMB / 2.))
-                    .size(px(THUMB))
+                    .ml(grown(-THUMB / 2.))
+                    .size(grown(THUMB))
                     .rounded_full()
                     .bg(thumb)
                     .border_1()
@@ -289,16 +289,16 @@ impl RenderOnce for Slider {
                     .flex()
                     .items_center()
                     .w_full()
-                    .h(px(CONTROL_HEIGHT))
+                    .h(grown(CONTROL_HEIGHT))
                     // Room for half a thumb at both ends, so it never leaves the control.
-                    .px(px(THUMB / 2.))
+                    .px(grown(THUMB / 2.))
                     .when(usable, |track| track.cursor_pointer())
                     .when(!usable, |track| track.inert().cursor_not_allowed())
                     .child(
                         SliderIndicator::new(&self.state)
                             .relative()
                             .w_full()
-                            .h(px(WELL))
+                            .h(grown(WELL))
                             .rounded_full()
                             .bg(track(&palette))
                             // A measure that rests in the middle shows where that is, also while nothing fills.
@@ -307,10 +307,10 @@ impl RenderOnce for Slider {
                                     div()
                                         .absolute()
                                         .left(relative(HALFWAY))
-                                        .ml(px(-REST_MARK / 2.))
-                                        .top(px(-REST_REACH))
-                                        .bottom(px(-REST_REACH))
-                                        .w(px(REST_MARK))
+                                        .ml(grown(-REST_MARK / 2.))
+                                        .top(grown(-REST_REACH))
+                                        .bottom(grown(-REST_REACH))
+                                        .w(grown(REST_MARK))
                                         .rounded_full()
                                         .bg(palette.quiet),
                                 )

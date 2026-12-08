@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use gpui_kit::assets::IconName;
 
-use super::{Key, Split, line};
+use super::{Key, Split, grown, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -163,7 +163,7 @@ impl RenderOnce for ScrollArea {
             let back = handle.clone();
             div()
                 .absolute()
-                .bottom(px(END_KEY_INSET))
+                .bottom(grown(END_KEY_INSET))
                 .left_0()
                 .right_0()
                 .flex()
@@ -184,7 +184,7 @@ impl RenderOnce for ScrollArea {
             .relative()
             .w_full()
             .map(|frame| match self.height {
-                Some(height) => frame.h(px(height)),
+                Some(height) => frame.h(grown(height)),
                 None => frame.h_full(),
             })
             .child(
@@ -339,8 +339,8 @@ impl Render for Dragged {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         super::sheet(&palette)
-            .px(px(DRAG_PAD * 2.))
-            .py(px(DRAG_PAD))
+            .px(grown(DRAG_PAD * 2.))
+            .py(grown(DRAG_PAD))
             .text_sm()
             .child(self.title.clone())
     }
@@ -500,12 +500,12 @@ impl RenderOnce for Dock {
                     .role(Role::Group)
                     .aria_label(name.clone())
                     .size_full()
-                    .min_w(px(AREA_LEAST))
+                    .min_w(grown(AREA_LEAST))
                     .flex()
                     .flex_col()
-                    .gap(px(AREA_PAD))
-                    .p(px(AREA_PAD))
-                    .rounded(px(AREA_CORNER))
+                    .gap(grown(AREA_PAD))
+                    .p(grown(AREA_PAD))
+                    .rounded(grown(AREA_CORNER))
                     .bg(palette.well)
                     .border_1()
                     .border_color(gpui_kit::transparent_black())
@@ -533,8 +533,8 @@ impl RenderOnce for Dock {
                             .aria_label(name.clone())
                             .flex()
                             .flex_wrap()
-                            .gap(px(TAB_GAP))
-                            .pb(px(AREA_PAD))
+                            .gap(grown(TAB_GAP))
+                            .pb(grown(AREA_PAD))
                             .border_b_1()
                             .border_color(line(&palette))
                             .children(keys),

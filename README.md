@@ -37,7 +37,8 @@ a key to an editor's surface.
 - **The system's settings for access**
   - Reduced motion, more contrast and less transparency are read from macOS and GNOME, and followed while the app
     runs: edges and quiet words grow stronger, the slabs turn solid.
-  - The words scale with GNOME's text size, or with an app's own setting (`shell::set_text_scale`), up to 1.5.
+  - The words scale with GNOME's text size, or with an app's own setting (`shell::set_text_scale`), up to twice
+    their size; every part grows with them (`parts::grown`).
 - **Tools for developers**
   - A file's changes (`DiffView`) and a graph of steps (`GraphView`).
   - A terminal's screen (feature `terminal`) and an editor's surface (feature `editor`), with a language server's

@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    Check, Choice, Key, Picker, Radio, Radios, Rating, Slider, Switch, Tabs, TabsLook,
+    Check, Choice, Key, Picker, Radio, Radios, Rating, Slider, Switch, Tabs, TabsLook, grown,
 };
 
 use super::{Ctx, Entry, Group};
@@ -194,14 +194,14 @@ fn tabs_pills(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn slider(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .w(px(260.))
+        .w(grown(260.))
         .child(Slider::new("volume", &ctx.store.volume, "Volume"))
         .into_any_element()
 }
 
 fn price(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .w(px(260.))
+        .w(grown(260.))
         .child(Slider::new("price", &ctx.store.price, "Price").ends("from", "to"))
         .into_any_element()
 }

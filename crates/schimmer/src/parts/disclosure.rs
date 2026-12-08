@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Divider, Inert as _, focus_of};
+use super::{DISABLED, Divider, Inert as _, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -113,9 +113,9 @@ impl RenderOnce for Disclosure {
                     .flex()
                     .items_center()
                     .justify_start()
-                    .gap(px(CHEVRON_GAP))
+                    .gap(grown(CHEVRON_GAP))
                     .w_full()
-                    .h(px(HEADING_HEIGHT))
+                    .h(grown(HEADING_HEIGHT))
                     .rounded_md()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
@@ -130,7 +130,7 @@ impl RenderOnce for Disclosure {
                     .child(self.title),
             )
             .when(open, |disclosure| {
-                disclosure.child(div().pb(px(OPENED_BELOW)).child(self.content))
+                disclosure.child(div().pb(grown(OPENED_BELOW)).child(self.content))
             })
     }
 }

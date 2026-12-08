@@ -15,6 +15,7 @@ use gpui_kit::*;
 
 use super::overlay::{SHEET_CORNER, WINDOW_ROOM, sheet};
 use super::popover::turned;
+use super::{grown, grown_px};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
 /// A sheet's width unless asked for another, px: room for a form's labels beside its fields.
@@ -130,6 +131,8 @@ impl RenderOnce for Sheet {
         // The window's room inside the frame an app's window may wear (Linux): the overlay covers that, not the frame.
         let room = crate::shell::room(window);
         let viewport = room.size;
+        // Its top: the window's margin, then a room that grows with the words as the sheet does.
+        let top = grown_px(TOP, window);
         let open = self.open;
         let shows = open || shown > 0.;
         let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
@@ -150,7 +153,7 @@ impl RenderOnce for Sheet {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .pt(px(MARGIN + TOP))
+                        .pt(px(MARGIN) + top)
                         // The dimming lies over the slabs and the rail, inside the window's margin: over the margin it
                         // would draw the window's frame onto the desktop.
                         .child(
@@ -174,14 +177,14 @@ impl RenderOnce for Sheet {
                                 .aria_label(title.clone())
                                 .flex()
                                 .flex_col()
-                                .gap(px(GAP))
-                                .w(px(self.width))
+                                .gap(grown(GAP))
+                                .w(grown(self.width))
                                 .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
-                                .max_h(viewport.height - px(2. * MARGIN + TOP))
-                                .p(px(PAD))
-                                .rounded(px(SHEET_CORNER))
+                                .max_h(viewport.height - px(2. * MARGIN) - top)
+                                .p(grown(PAD))
+                                .rounded(grown(SHEET_CORNER))
                                 .opacity(shown)
-                                .mt(px(-DROP * (1. - shown)))
+                                .mt(grown(-DROP * (1. - shown)))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_key_down(move |event, window, cx| {
                                     if open && escape_closes && event.keystroke.key == "escape" {
@@ -193,7 +196,7 @@ impl RenderOnce for Sheet {
                                     div()
                                         .flex()
                                         .flex_col()
-                                        .gap(px(GAP))
+                                        .gap(grown(GAP))
                                         .min_h_0()
                                         .child(
                                             div()
@@ -207,8 +210,8 @@ impl RenderOnce for Sheet {
                                                 .min_h_0()
                                                 .flex_shrink(1.)
                                                 .overflow_y_scroll()
-                                                .p(px(RING_ROOM))
-                                                .m(px(-RING_ROOM))
+                                                .p(grown(RING_ROOM))
+                                                .m(grown(-RING_ROOM))
                                                 .child(content)
                                         }))
                                         .when(!self.keys.is_empty(), |sheet| {
@@ -217,7 +220,7 @@ impl RenderOnce for Sheet {
                                                     .flex()
                                                     .flex_none()
                                                     .justify_end()
-                                                    .gap(px(KEYS_GAP))
+                                                    .gap(grown(KEYS_GAP))
                                                     .children(self.keys),
                                             )
                                         }),

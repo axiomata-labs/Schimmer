@@ -17,7 +17,7 @@ use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
     sheet,
 };
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, grown, grown_px};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -226,7 +226,7 @@ pub(super) fn menu_sheet(
                     .flex_col()
                     .min_w(least_width)
                     // It unrolls: its upper edge stays, its height comes.
-                    .h(px(menu_height(count) * shown))
+                    .h(grown(menu_height(count) * shown))
                     .overflow_hidden()
                     .opacity((shown / FADE_IN).min(1.))
                     // A press on what the menu hangs from is that one's to answer: it closes the menu itself.
@@ -244,7 +244,7 @@ pub(super) fn menu_sheet(
                             .flex_col()
                             .flex_1()
                             .min_h_0()
-                            .p(px(SHEET_INSET))
+                            .p(grown(SHEET_INSET))
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
                             .children(list),
@@ -397,10 +397,10 @@ impl RenderOnce for Picker {
             })
             .relative()
             .flex_none()
-            .w(px(self.width))
-            .h(px(CONTROL_HEIGHT))
-            .pl(px(PICKER_LEAD))
-            .pr(px(PICKER_END))
+            .w(grown(self.width))
+            .h(grown(CONTROL_HEIGHT))
+            .pl(grown(PICKER_LEAD))
+            .pr(grown(PICKER_END))
             .justify_between()
             .rounded_full()
             .bg(palette.well)
@@ -519,7 +519,7 @@ impl RenderOnce for ContextMenu {
                 &self.items,
                 None,
                 at.origin,
-                px(CONTEXT_WIDTH),
+                grown_px(CONTEXT_WIDTH, window),
                 &spots,
                 shown,
                 self.take.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),

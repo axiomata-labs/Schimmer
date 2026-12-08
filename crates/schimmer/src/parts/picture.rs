@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::overlay::Turning;
-use super::{DISABLED, HOVER_VEIL, focus_of};
+use super::{DISABLED, HOVER_VEIL, focus_of, grown, grown_px};
 use crate::ring::KeyedRing as _;
 use crate::shell::{MARGIN, Palette, SLAB_RADIUS};
 
@@ -110,7 +110,7 @@ fn framed(shown: &Shown, fit: Fit, frame_ratio: f32, corner: f32, palette: &Pale
         // Its frame's shape, not the picture's own: given none, the picture brings its own and grows out of the frame
         // instead of being fitted into it.
         .aspect_ratio(frame_ratio)
-        .rounded(px(corner))
+        .rounded(grown(corner))
         .object_fit(match fit {
             Fit::Cover => ObjectFit::Cover,
             Fit::Contain => ObjectFit::Contain,
@@ -124,7 +124,7 @@ fn framed(shown: &Shown, fit: Fit, frame_ratio: f32, corner: f32, palette: &Pale
                 .justify_center()
                 .child(
                     Icon::new(IconName::EyeOff)
-                        .size(px(FAILED_SIGN))
+                        .size(grown(FAILED_SIGN))
                         .text_color(quiet),
                 )
                 .into_any_element()
@@ -148,7 +148,7 @@ fn tile(
         .relative()
         .w_full()
         .aspect_ratio(ratio)
-        .rounded(px(corner))
+        .rounded(grown(corner))
         .overflow_hidden()
         .bg(palette.well)
         .child(framed(shown, fit, ratio, corner, &palette));
@@ -164,7 +164,7 @@ fn tile(
                     open_box(&state, Some(index), window, cx);
                 })
                 .w_full()
-                .rounded(px(corner))
+                .rounded(grown(corner))
                 .cursor_pointer()
                 .keyed_ring(focused, window, cx)
                 .child(frame)
@@ -181,7 +181,7 @@ fn tile(
     div()
         .flex()
         .flex_col()
-        .gap(px(CAPTION_GAP))
+        .gap(grown(CAPTION_GAP))
         .w_full()
         .child(frame)
         .children(
@@ -207,6 +207,7 @@ fn room(
     // The window's room inside the frame an app's window may wear (Linux).
     let window_room = crate::shell::room(window);
     let viewport = window_room.size;
+    let key_half = grown_px(BOX_KEY / 2., window);
     let room_size = size(
         viewport.width - px(2. * MARGIN),
         viewport.height - px(2. * MARGIN),
@@ -266,7 +267,7 @@ fn room(
             .flex()
             .items_center()
             .justify_center()
-            .size(px(BOX_KEY))
+            .size(grown(BOX_KEY))
             .rounded_full()
             .when(usable, |key| {
                 key.cursor_pointer()
@@ -322,7 +323,7 @@ fn room(
                     .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap(px(SET_GAP))
+                    .gap(grown(SET_GAP))
                     .bg(palette.rail_bottom.opacity(ROOM))
                     .opacity(shown)
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -375,23 +376,23 @@ fn room(
                     .child(
                         div()
                             .absolute()
-                            .top(px(BOX_EDGE))
-                            .right(px(BOX_EDGE))
+                            .top(grown(BOX_EDGE))
+                            .right(grown(BOX_EDGE))
                             .child(close_key),
                     )
                     .when(count > 1, |room| {
                         room.child(
                             div()
                                 .absolute()
-                                .left(px(BOX_EDGE))
-                                .top(room_size.height / 2. - px(BOX_KEY / 2.))
+                                .left(grown(BOX_EDGE))
+                                .top(room_size.height / 2. - key_half)
                                 .child(back_key),
                         )
                         .child(
                             div()
                                 .absolute()
-                                .right(px(BOX_EDGE))
-                                .top(room_size.height / 2. - px(BOX_KEY / 2.))
+                                .right(grown(BOX_EDGE))
+                                .top(room_size.height / 2. - key_half)
                                 .child(on_key),
                         )
                     })
@@ -599,7 +600,7 @@ impl RenderOnce for Pictures {
                     .w_full()
                     .grid()
                     .grid_cols(self.across)
-                    .gap(px(SET_GAP))
+                    .gap(grown(SET_GAP))
                     .children(tiles),
             )
             .children(room)

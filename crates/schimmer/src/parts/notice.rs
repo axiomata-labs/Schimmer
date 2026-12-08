@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::Key;
+use super::{Key, grown};
 use crate::shell::Palette;
 
 /// The room round its words, and between sign, words and keys, px.
@@ -114,10 +114,10 @@ impl RenderOnce for Notice {
             .w_full()
             .flex()
             .items_start()
-            .gap(px(NOTICE_GAP))
-            .px(px(NOTICE_PAD_X))
-            .py(px(NOTICE_PAD_Y))
-            .rounded(px(NOTICE_CORNER))
+            .gap(grown(NOTICE_GAP))
+            .px(grown(NOTICE_PAD_X))
+            .py(grown(NOTICE_PAD_Y))
+            .rounded(grown(NOTICE_CORNER))
             .bg(ground)
             .border_1()
             .border_color(edge)
@@ -125,7 +125,7 @@ impl RenderOnce for Notice {
             .child(
                 div()
                     .flex_none()
-                    .pt(px(SIGN_DROP))
+                    .pt(grown(SIGN_DROP))
                     .child(Icon::new(icon).small().text_color(colour)),
             )
             .child(
@@ -134,7 +134,7 @@ impl RenderOnce for Notice {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(LINE_GAP))
+                    .gap(grown(LINE_GAP))
                     .child(
                         div()
                             .text_sm()

@@ -21,7 +21,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::slider::{THUMB, WELL, keyed, thumb_colour};
-use super::{CONTROL_HEIGHT, DISABLED, DropdownKey, Key, MenuItem, focus_of, track};
+use super::{
+    CONTROL_HEIGHT, DISABLED, DropdownKey, Key, MenuItem, focus_of, grown, grown_px, track,
+};
 use crate::audio::{meter, waveform_played};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on};
@@ -363,14 +365,14 @@ impl RenderOnce for Bar {
             .id(self.id.clone())
             .relative()
             .w_full()
-            .h(px(if self.peaks.is_some() {
+            .h(grown(if self.peaks.is_some() {
                 WAVE_HEIGHT
             } else {
                 CONTROL_HEIGHT
             }))
             .flex()
             .items_center()
-            .px(px(inset))
+            .px(grown(inset))
             .role(Role::Slider)
             .aria_label(self.name.clone())
             .aria_value(self.spoken.clone())
@@ -425,7 +427,8 @@ impl RenderOnce for Bar {
                             f32::from(event.position.x),
                             f32::from(bounds.origin.x),
                             f32::from(bounds.size.width),
-                            inset,
+                            // The inset is drawn grown; the pointer is in the window's pixels.
+                            f32::from(grown_px(inset, window)),
                         );
                         pressed(value_at(share), window, cx);
                     })
@@ -440,7 +443,7 @@ impl RenderOnce for Bar {
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
-                            inset,
+                            f32::from(grown_px(inset, window)),
                         );
                         dragged(value_at(share), window, cx);
                     })
@@ -471,7 +474,7 @@ fn well(share: f32, palette: &Palette) -> Div {
     div()
         .relative()
         .w_full()
-        .h(px(WELL))
+        .h(grown(WELL))
         .rounded_full()
         .bg(track(palette))
         .child(
@@ -487,10 +490,10 @@ fn well(share: f32, palette: &Palette) -> Div {
         .child(
             div()
                 .absolute()
-                .top(px(-(THUMB - WELL) / 2.))
+                .top(grown(-(THUMB - WELL) / 2.))
                 .left(relative(share))
-                .ml(px(-THUMB / 2.))
-                .size(px(THUMB))
+                .ml(grown(-THUMB / 2.))
+                .size(grown(THUMB))
                 .rounded_full()
                 .bg(thumb)
                 .border_1()
@@ -520,8 +523,8 @@ fn wave(peaks: Rc<[f32]>, played: f32, palette: &Palette) -> Div {
                 .top_0()
                 .bottom_0()
                 .left(relative(played))
-                .ml(px(-PLAYHEAD / 2.))
-                .w(px(PLAYHEAD))
+                .ml(grown(-PLAYHEAD / 2.))
+                .w(grown(PLAYHEAD))
                 .rounded_full()
                 .bg(palette.ink),
         )
@@ -531,7 +534,7 @@ fn wave(peaks: Rc<[f32]>, played: f32, palette: &Palette) -> Div {
 fn time(text: String, palette: &Palette, end: bool, long: bool) -> Div {
     div()
         .flex_none()
-        .w(px(if long { LONG_TIME_WIDTH } else { TIME_WIDTH }))
+        .w(grown(if long { LONG_TIME_WIDTH } else { TIME_WIDTH }))
         .whitespace_nowrap()
         .when(end, |time| time.text_right())
         .text_sm()
@@ -655,7 +658,7 @@ impl RenderOnce for MediaPlayer {
             .id(self.id)
             .flex()
             .flex_col()
-            .gap(px(ROW_GAP))
+            .gap(grown(ROW_GAP))
             .w_full()
             .role(Role::Group)
             .aria_label(self.name)
@@ -664,7 +667,7 @@ impl RenderOnce for MediaPlayer {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(ITEM_GAP))
+                    .gap(grown(ITEM_GAP))
                     .child(time(at, &palette, false, long))
                     .child(div().flex_1().min_w_0().child(timeline))
                     .child(time(length, &palette, true, long)),
@@ -673,16 +676,16 @@ impl RenderOnce for MediaPlayer {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(ITEM_GAP))
+                    .gap(grown(ITEM_GAP))
                     .child(play_key)
                     .child(mute_key)
-                    .child(div().flex_none().w(px(VOLUME_WIDTH)).child(volume))
+                    .child(div().flex_none().w(grown(VOLUME_WIDTH)).child(volume))
                     .when_some(self.levels, |row, levels| {
                         row.child(
                             div()
                                 .flex_none()
-                                .w(px(METER_WIDTH))
-                                .h(px(METER_HEIGHT))
+                                .w(grown(METER_WIDTH))
+                                .h(grown(METER_HEIGHT))
                                 .child(meter(levels, palette.accent).size_full()),
                         )
                     })

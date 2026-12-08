@@ -7,7 +7,7 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
-use super::{Card, Divider, SectionHeading};
+use super::{Card, Divider, SectionHeading, grown};
 use crate::grid::{COLUMNS, Cell, Grid, Size};
 use crate::shell::Palette;
 
@@ -32,7 +32,7 @@ pub fn heading(title: impl Into<SharedString>) -> SectionHeading {
 /// A card holding `content`. What a card holds brings its own room above and below — a stack of rows each its own,
 /// a column of fields its padding — so the card keeps only its room at the sides.
 pub fn card(content: impl IntoElement) -> Card {
-    Card::new().w_full().py(px(0.)).child(content)
+    Card::new().w_full().py(grown(0.)).child(content)
 }
 
 /// A card of `rows` with a divider between each two, and `title` above it.
@@ -90,7 +90,7 @@ pub fn head(title: impl Into<SharedString>, hint: impl Into<SharedString>, cx: &
     v_flex()
         .w_full()
         .gap_0p5()
-        .py(px(HEAD_ROOM))
+        .py(grown(HEAD_ROOM))
         .child(div().font_weight(FontWeight::SEMIBOLD).child(title.into()))
         .child(
             div()
@@ -108,7 +108,7 @@ pub fn entry(main: impl IntoElement, keys: impl IntoElement) -> Div {
         .items_center()
         .justify_between()
         .gap_4()
-        .py(px(ENTRY_ROOM))
+        .py(grown(ENTRY_ROOM))
         .child(div().flex_1().min_w_0().child(main))
         .child(h_flex().flex_none().items_center().gap_2().child(keys))
 }
@@ -131,9 +131,9 @@ pub fn key_bar(keys: impl IntoIterator<Item = AnyElement>, apart: Option<AnyElem
 pub fn nest(cx: &App) -> Div {
     v_flex()
         .w_full()
-        .my(px(NEST_ROOM))
-        .px(px(NEST_SIDE))
-        .py(px(NEST_TOP))
-        .rounded(px(NEST_CORNER))
+        .my(grown(NEST_ROOM))
+        .px(grown(NEST_SIDE))
+        .py(grown(NEST_TOP))
+        .rounded(grown(NEST_CORNER))
         .bg(Palette::of(cx).well)
 }

@@ -8,6 +8,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// A section heading's room above and below, px: more above, so it belongs to what follows.
@@ -65,9 +66,9 @@ impl RenderOnce for Divider {
             .bg(palette.ink.opacity(palette.edge))
             .map(|line| {
                 if self.down {
-                    line.w(px(HAIRLINE)).self_stretch()
+                    line.w(grown(HAIRLINE)).self_stretch()
                 } else {
-                    line.h(px(HAIRLINE)).w_full()
+                    line.h(grown(HAIRLINE)).w_full()
                 }
             })
     }
@@ -108,9 +109,9 @@ impl RenderOnce for SectionHeading {
             .aria_label(self.title.clone())
             .flex()
             .items_baseline()
-            .gap(px(NOTE_GAP))
-            .pt(px(HEADING_ABOVE))
-            .pb(px(HEADING_BELOW))
+            .gap(grown(NOTE_GAP))
+            .pt(grown(HEADING_ABOVE))
+            .pb(grown(HEADING_BELOW))
             .child(
                 div()
                     .text_base()
@@ -172,20 +173,20 @@ impl RenderOnce for EmptyState {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(EMPTY_GAP))
-            .p(px(EMPTY_PAD))
+            .gap(grown(EMPTY_GAP))
+            .p(grown(EMPTY_PAD))
             .w_full()
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(EMPTY_RING))
+                    .size(grown(EMPTY_RING))
                     .rounded_full()
                     .bg(palette.well)
                     .child(
                         Icon::new(self.icon)
-                            .size(px(EMPTY_SIGN))
+                            .size(grown(EMPTY_SIGN))
                             .text_color(palette.quiet),
                     ),
             )
@@ -194,7 +195,7 @@ impl RenderOnce for EmptyState {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .max_w(px(EMPTY_MEASURE))
+                    .max_w(grown(EMPTY_MEASURE))
                     .text_center()
                     .child(
                         div()
@@ -323,22 +324,22 @@ impl RenderOnce for AvatarStack {
                 .rounded_full()
                 .bg(palette.card)
                 .when(index > 0, |rim| {
-                    rim.border(px(STACK_RIM))
+                    rim.border(grown(STACK_RIM))
                         .border_color(palette.card)
-                        .ml(px(-side * STACK_OVERLAP - STACK_RIM))
+                        .ml(grown(-side * STACK_OVERLAP - STACK_RIM))
                 })
                 .child(face)
         };
         let more = (rest > 0).then(|| {
             div()
-                .size(px(side))
+                .size(grown(side))
                 .rounded_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(palette.well)
                 .text_color(palette.quiet)
-                .text_size(px(side * INITIALS))
+                .text_size(grown(side * INITIALS))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(format!("+{rest}"))
                 .into_any_element()
@@ -392,12 +393,12 @@ impl RenderOnce for Avatar {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(self.side))
+            .size(grown(self.side))
             .rounded_full()
             .overflow_hidden()
             .bg(palette.well)
             .text_color(palette.ink)
-            .text_size(px(self.side * INITIALS))
+            .text_size(grown(self.side * INITIALS))
             .font_weight(FontWeight::SEMIBOLD)
             .map(|avatar| match self.picture {
                 Some(picture) => avatar.child(

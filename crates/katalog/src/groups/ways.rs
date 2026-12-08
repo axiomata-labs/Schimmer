@@ -3,7 +3,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
-use schimmer::parts::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove, words};
+use schimmer::parts::{
+    Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove, grown, words,
+};
 
 use super::{Ctx, Entry, Group};
 use crate::state;
@@ -80,7 +82,7 @@ fn tree(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         store.folder = Some(to.to);
     });
     div()
-        .w(px(300.))
+        .w(grown(300.))
         .child(
             Tree::new("folders", "Folders", tree_items(&ctx.store.files))
                 .chosen(ctx.store.folder.clone())
@@ -108,7 +110,7 @@ fn tree_items(nodes: &[super::Node]) -> Vec<TreeItem> {
 fn long_list(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, row| store.list_row = Some(row));
     div()
-        .w(px(320.))
+        .w(grown(320.))
         .child(
             LongList::new("rows", "Voices", 10_000, |index, _, _| {
                 h_flex()

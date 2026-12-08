@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::{
     Combobox, DropTakes, DropZone, Form, FormField, Link, OtpField, PasswordField, SearchField,
-    SettingRow, ShortcutField, Switch, Tags, TextField,
+    SettingRow, ShortcutField, Switch, Tags, TextField, grown,
 };
 
 use super::{Ctx, Entry, Group};
@@ -75,28 +75,28 @@ pub fn group() -> Group {
 
 fn text_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(TextField::new(&ctx.store.name).name("Voice name"))
         .into_any_element()
 }
 
 fn text_field_invalid(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(TextField::new(&ctx.store.mail).name("Email").invalid(true))
         .into_any_element()
 }
 
 fn search_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(SearchField::new(&ctx.store.search, "Search voices"))
         .into_any_element()
 }
 
 fn password(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(PasswordField::new(
             "password",
             &ctx.store.password,
@@ -109,7 +109,7 @@ fn password(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn form(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(480.))
+        .w(grown(480.))
         .child(
             Form::new("form").labels_beside(None).fields([
                 FormField::new("Name", TextField::new(&ctx.store.form_name).name("Name"))
@@ -135,7 +135,7 @@ fn link(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn combobox(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(
             Combobox::new(
                 "city",
@@ -162,7 +162,7 @@ fn tags(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         }),
     );
     div()
-        .w(px(360.))
+        .w(grown(360.))
         .child(
             Tags::new(
                 "tags",
@@ -183,7 +183,7 @@ fn code(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn drop_zone(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(360.))
+        .w(grown(360.))
         .child(
             DropZone::new("drop", "Drag files here", "Choose files")
                 .takes(DropTakes::Files)
@@ -208,7 +208,7 @@ fn shortcut(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn setting_row(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, on| store.switch = on);
     div()
-        .w(px(560.))
+        .w(grown(560.))
         .child(
             SettingRow::new("Recording")
                 .detail("Keeps what is said in the conversation.")

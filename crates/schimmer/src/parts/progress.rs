@@ -11,6 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// The well's height, px.
@@ -98,7 +99,7 @@ impl RenderOnce for Progress {
                 ProgressTrack::new()
                     .relative()
                     .w_full()
-                    .h(px(WELL))
+                    .h(grown(WELL))
                     .rounded_full()
                     .overflow_hidden()
                     .bg(palette.well)

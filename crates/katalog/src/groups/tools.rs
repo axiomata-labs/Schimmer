@@ -12,7 +12,7 @@ use schimmer::parts::editor::{
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
-    GraphTone, GraphView, GraphWords, HunkAction, Span, Token, Unfold,
+    GraphTone, GraphView, GraphWords, HunkAction, Span, Token, Unfold, grown,
 };
 use schimmer::shell::Palette;
 
@@ -222,7 +222,7 @@ fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         ("Underline", CursorShape::Underline, "cd .."),
         ("Bar", CursorShape::Bar, "git status"),
     ];
-    let mut row = div().flex().gap(px(CURSOR_GAP));
+    let mut row = div().flex().gap(grown(CURSOR_GAP));
     for (name, shape, command) in shapes {
         let id = SharedString::from(format!("terminal-cursor-{name}"));
         let screen: Entity<TerminalScreen> = window.use_keyed_state(id.clone(), cx, |_, cx| {
@@ -230,8 +230,8 @@ fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         });
         row = row.child(
             div()
-                .w(px(CURSOR_WIDTH))
-                .h(px(CURSOR_HEIGHT))
+                .w(grown(CURSOR_WIDTH))
+                .h(grown(CURSOR_HEIGHT))
                 .child(TerminalView::new(id, screens::name(name), &screen)),
         );
     }
@@ -240,8 +240,8 @@ fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
 
 fn terminal_framed(view: TerminalView) -> AnyElement {
     div()
-        .w(px(TERMINAL_WIDTH))
-        .h(px(TERMINAL_HEIGHT))
+        .w(grown(TERMINAL_WIDTH))
+        .h(grown(TERMINAL_HEIGHT))
         .child(view)
         .into_any_element()
 }
@@ -651,8 +651,8 @@ fn editor_with(
         .saturating_sub(1) as f32;
     let (scrolled, dragged, sized) = (view.clone(), view.clone(), view);
     div()
-        .w(px(EDITOR_WIDTH))
-        .h(px(EDITOR_HEIGHT))
+        .w(grown(EDITOR_WIDTH))
+        .h(grown(EDITOR_HEIGHT))
         .child(
             overlays
                 .into_iter()
@@ -745,7 +745,7 @@ fn graph(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(SAID_GAP))
+        .gap(grown(SAID_GAP))
         .child(graph_framed(
             GraphView::new("graph", "Plan", plan.nodes.clone(), plan.edges.clone())
                 .chosen(ctx.store.graph_chosen)
@@ -792,8 +792,8 @@ fn graph_large(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn graph_framed(view: GraphView) -> AnyElement {
     div()
-        .w(px(GRAPH_WIDTH))
-        .h(px(GRAPH_HEIGHT))
+        .w(grown(GRAPH_WIDTH))
+        .h(grown(GRAPH_HEIGHT))
         .child(view)
         .into_any_element()
 }
@@ -1011,7 +1011,7 @@ fn diff_hunks(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(SAID_GAP))
+        .gap(grown(SAID_GAP))
         .child(framed(
             DiffView::new(
                 "diff-hunks",
@@ -1049,9 +1049,9 @@ fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .insert(5, |_, cx| {
             let palette = Palette::of(cx);
             div()
-                .m(px(COMMENT_ROOM))
-                .p(px(COMMENT_PAD))
-                .rounded(px(COMMENT_CORNER))
+                .m(grown(COMMENT_ROOM))
+                .p(grown(COMMENT_PAD))
+                .rounded(grown(COMMENT_CORNER))
                 .bg(palette.card)
                 .border_1()
                 .border_color(schimmer::parts::line(&palette))
@@ -1066,8 +1066,8 @@ fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 /// A diff in a frame of its size.
 fn framed(view: DiffView) -> AnyElement {
     div()
-        .w(px(DIFF_WIDTH))
-        .h(px(DIFF_HEIGHT))
+        .w(grown(DIFF_WIDTH))
+        .h(grown(DIFF_HEIGHT))
         .child(view)
         .into_any_element()
 }

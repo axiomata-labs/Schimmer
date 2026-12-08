@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
+use super::grown;
 use super::overlay::{HANG, Turning, WINDOW_ROOM, sheet};
 use crate::shell::{OnCard, Palette};
 
@@ -129,8 +130,8 @@ impl RenderOnce for HoverCard {
                             .role(Role::Group)
                             .aria_label(self.name)
                             .occlude()
-                            .max_w(px(HOVER_WIDTH))
-                            .p(px(HOVER_PAD))
+                            .max_w(grown(HOVER_WIDTH))
+                            .p(grown(HOVER_PAD))
                             .opacity(shown)
                             .on_hover(move |hovered, _, cx| {
                                 over.update(cx, |state, _| state.over_card = *hovered);

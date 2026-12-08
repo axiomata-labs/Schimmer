@@ -16,10 +16,11 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3);
 /// Whether they are read on the main thread: on macOS three messages to NSWorkspace, at home there; elsewhere a
 /// process (`gsettings`), which must not hold up a frame.
 const READ_ON_MAIN: bool = cfg!(target_os = "macos");
-/// How far the words may be scaled down and up: smaller is unreadable; larger outgrows the controls, whose heights are
-/// fixed in pixels (`docs/accessibility.md`).
+/// How far the words may be scaled down and up: smaller is unreadable; twice their size is what WCAG asks a page to
+/// bear (1.4.4), and every part grows with them ([`crate::parts::grown`]); beyond, a window of usual size holds
+/// little more than a part (`docs/accessibility.md`).
 const LEAST_SCALE: f32 = 0.75;
-const MOST_SCALE: f32 = 1.5;
+const MOST_SCALE: f32 = 2.;
 
 /// What an app chose for itself, over the system's settings.
 struct OwnNeeds;
@@ -217,7 +218,7 @@ mod gnome {
 mod tests {
     use gpui_kit::TestAppContext;
 
-    use super::{Needs, needs, take};
+    use super::{LEAST_SCALE, MOST_SCALE, Needs, needs, set_text_scale, take, text_scale};
 
     #[gpui_kit::test]
     fn less_motion_reaches_gpui_and_an_apps_own_choice_stands_until_the_system_changes(
@@ -256,5 +257,24 @@ mod tests {
             cx.update(|cx| cx.reduce_motion()),
             "the system asks nothing: the app's choice stands"
         );
+    }
+
+    #[gpui_kit::test]
+    fn the_words_scale_as_an_app_asks_within_what_the_look_bears(cx: &mut TestAppContext) {
+        let asked = |scale: f32, cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                set_text_scale(Some(scale), cx);
+                text_scale(cx)
+            })
+        };
+        assert_eq!(asked(1.5, cx), 1.5);
+        assert_eq!(
+            asked(2., cx),
+            2.,
+            "twice the words, as WCAG asks a page to bear"
+        );
+        assert_eq!(asked(3., cx), MOST_SCALE);
+        assert_eq!(asked(0.5, cx), LEAST_SCALE);
+        assert_eq!(asked(f32::NAN, cx), 1., "what is no number asks nothing");
     }
 }

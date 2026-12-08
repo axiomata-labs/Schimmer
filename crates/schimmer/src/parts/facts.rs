@@ -5,6 +5,7 @@
 
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// The column of terms, px, unless the list is told otherwise.
@@ -55,7 +56,7 @@ impl RenderOnce for Facts {
             .role(Role::DescriptionList)
             .flex()
             .flex_col()
-            .gap(px(FACT_GAP))
+            .gap(grown(FACT_GAP))
             .text_sm()
             .children(
                 self.facts
@@ -65,13 +66,13 @@ impl RenderOnce for Facts {
                         div()
                             .flex()
                             .items_start()
-                            .gap(px(TERM_GAP))
+                            .gap(grown(TERM_GAP))
                             .child(
                                 div()
                                     .id((id.clone(), SharedString::from(format!("term-{index}"))))
                                     .role(Role::Term)
                                     .flex_none()
-                                    .w(px(column))
+                                    .w(grown(column))
                                     .text_color(palette.quiet)
                                     .child(term),
                             )

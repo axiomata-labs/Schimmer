@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::intercept::intercept_keys;
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Kbd, focus_of};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Kbd, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -155,7 +155,7 @@ impl RenderOnce for ShortcutField {
         let shown = div()
             .flex()
             .items_center()
-            .gap(px(SHORTCUT_LEAD))
+            .gap(grown(SHORTCUT_LEAD))
             .children(self.keys.clone().map(Kbd::new))
             .when(self.keys.is_none() && !focused, |shown| {
                 shown.child(div().text_color(palette.quiet).child(self.empty))
@@ -173,10 +173,10 @@ impl RenderOnce for ShortcutField {
             .aria_label(spoken)
             .flex()
             .items_center()
-            .h(px(CONTROL_HEIGHT))
-            .min_w(px(SHORTCUT_MIN))
-            .pl(px(SHORTCUT_LEAD))
-            .pr(px(SHORTCUT_LEAD))
+            .h(grown(CONTROL_HEIGHT))
+            .min_w(grown(SHORTCUT_MIN))
+            .pl(grown(SHORTCUT_LEAD))
+            .pr(grown(SHORTCUT_LEAD))
             .rounded_full()
             .bg(palette.well)
             .text_sm()

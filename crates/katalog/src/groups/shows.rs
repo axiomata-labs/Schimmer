@@ -9,7 +9,7 @@ use gpui_kit::*;
 use schimmer::parts::{
     ActivityEntry, ActivityFeed, Avatar, AvatarStack, Badge, BadgeTone, Chip, Column, DataGrid,
     Divider, EmptyState, Facts, Figure, GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress,
-    Row, SectionHeading, Skeleton, Spinner, Table, Trend, words,
+    Row, SectionHeading, Skeleton, Spinner, Table, Trend, grown, words,
 };
 
 use super::{Ctx, Entry, Group};
@@ -103,7 +103,7 @@ pub fn group() -> Group {
 
 fn chips(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .gap(px(8.))
+        .gap(grown(8.))
         .child(
             Chip::new("chip-de", "German")
                 .chosen(true)
@@ -121,7 +121,7 @@ fn chip_removable(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn badges(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .gap(px(8.))
+        .gap(grown(8.))
         .child(Badge::new("12"))
         .child(Badge::new("Live").tone(BadgeTone::Live))
         .child(Badge::new("Error").tone(BadgeTone::Grave))
@@ -160,14 +160,14 @@ fn row_chosen(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn progress(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(Progress::new("progress", "Loading voice").done(64.))
         .into_any_element()
 }
 
 fn progress_running(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
-        .w(px(260.))
+        .w(grown(260.))
         .child(Progress::new("progress-running", "Searching"))
         .into_any_element()
 }
@@ -207,8 +207,8 @@ fn notice_danger(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn skeleton(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .w(px(320.))
-        .gap(px(12.))
+        .w(grown(320.))
+        .gap(grown(12.))
         .child(Skeleton::circle("skeleton-face", 40.))
         .child(div().flex_1().child(Skeleton::lines("skeleton-lines", 3)))
         .into_any_element()
@@ -216,8 +216,8 @@ fn skeleton(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn heading(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     v_flex()
-        .w(px(320.))
-        .gap(px(8.))
+        .w(grown(320.))
+        .gap(grown(8.))
         .child(SectionHeading::new("heading", "Voices").note("12"))
         .child(Divider::new())
         .into_any_element()
@@ -225,7 +225,7 @@ fn heading(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn avatars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .gap(px(8.))
+        .gap(grown(8.))
         .child(Avatar::new("Ada Lovelace"))
         .child(Avatar::new("Ben Kessler").side(40.))
         .into_any_element()
@@ -242,7 +242,7 @@ fn avatar_stack(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         "Gina Roth",
     ];
     v_flex()
-        .gap(px(12.))
+        .gap(grown(12.))
         .child(AvatarStack::new(
             "team",
             "Ada, Ben, Clara, David and 3 more",
@@ -270,7 +270,7 @@ fn activity(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         ActivityEntry::new("Clara created the project").time("yesterday"),
     ];
     div()
-        .w(px(420.))
+        .w(grown(420.))
         .child(ActivityFeed::new("activity", "History", entries))
         .into_any_element()
 }
@@ -292,7 +292,7 @@ fn facts(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 fn keys_shown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     h_flex()
-        .gap(px(8.))
+        .gap(grown(8.))
         .child(Kbd::new("cmd-k"))
         .child(Kbd::new("cmd-shift-s"))
         .child(Kbd::new("escape"))
@@ -324,7 +324,7 @@ fn table(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             words("length", length),
         ]);
     }
-    div().w(px(420.)).child(table).into_any_element()
+    div().w(grown(420.)).child(table).into_any_element()
 }
 
 fn grid(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
@@ -372,7 +372,7 @@ fn grid(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     if let Some(layout) = &ctx.store.voices_layout {
         grid = grid.layout(layout.clone());
     }
-    div().w(px(560.)).child(grid).into_any_element()
+    div().w(grown(560.)).child(grid).into_any_element()
 }
 
 /// How many voices the data grid holds.

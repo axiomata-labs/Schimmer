@@ -19,7 +19,7 @@ use super::marker::{Spots, Way};
 use super::overlay::{
     ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, Turning, WINDOW_ROOM, sheet,
 };
-use super::{DISABLED, Kbd, line};
+use super::{DISABLED, Kbd, grown, line};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
 /// The palette's width, px.
@@ -390,7 +390,7 @@ impl RenderOnce for CommandPalette {
             let commands = Rc::clone(&palettes.commands);
             let mut list: Vec<AnyElement> = vec![
                 spots
-                    .marker(lit, Way::Down, on_card.well, px(ITEM_CORNER))
+                    .marker(lit, Way::Down, on_card.well, grown(ITEM_CORNER))
                     .into_any_element(),
             ];
             for (at, &index) in fit.iter().enumerate() {
@@ -403,8 +403,8 @@ impl RenderOnce for CommandPalette {
                             .flex()
                             .flex_none()
                             .items_end()
-                            .h(px(GROUP_HEIGHT))
-                            .px(px(ITEM_PAD))
+                            .h(grown(GROUP_HEIGHT))
+                            .px(grown(ITEM_PAD))
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(on_card.quiet)
@@ -424,10 +424,10 @@ impl RenderOnce for CommandPalette {
                         .flex()
                         .flex_none()
                         .items_center()
-                        .gap(px(ITEM_GAP))
-                        .h(px(ITEM_HEIGHT))
-                        .px(px(ITEM_PAD))
-                        .rounded(px(ITEM_CORNER))
+                        .gap(grown(ITEM_GAP))
+                        .h(grown(ITEM_HEIGHT))
+                        .px(grown(ITEM_PAD))
+                        .rounded(grown(ITEM_CORNER))
                         .text_sm()
                         .child(spots.note(at))
                         .children(command.icon.map(|icon| Icon::new(icon).small()))
@@ -487,10 +487,10 @@ impl RenderOnce for CommandPalette {
                                 .aria_label(self.name.clone())
                                 .flex()
                                 .flex_col()
-                                .w(px(PALETTE_WIDTH))
+                                .w(grown(PALETTE_WIDTH))
                                 .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
                                 .opacity(shown)
-                                .mt(px(RISE * (1. - shown)))
+                                .mt(grown(RISE * (1. - shown)))
                                 .overflow_hidden()
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .child(OnCard::new(
@@ -501,8 +501,8 @@ impl RenderOnce for CommandPalette {
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(ITEM_GAP))
-                                                .p(px(FIELD_PAD))
+                                                .gap(grown(ITEM_GAP))
+                                                .p(grown(FIELD_PAD))
                                                 .border_b_1()
                                                 .border_color(line(&on_card))
                                                 .child(
@@ -525,14 +525,14 @@ impl RenderOnce for CommandPalette {
                                                 .relative()
                                                 .flex()
                                                 .flex_col()
-                                                .max_h(px(LIST_MOST))
-                                                .p(px(SHEET_INSET))
+                                                .max_h(grown(LIST_MOST))
+                                                .p(grown(SHEET_INSET))
                                                 .overflow_y_scroll()
                                                 .track_scroll(&scroll)
                                                 .when(nothing, |list| {
                                                     list.child(
                                                         div()
-                                                            .p(px(FIELD_PAD))
+                                                            .p(grown(FIELD_PAD))
                                                             .text_sm()
                                                             .text_color(on_card.quiet)
                                                             .child(self.empty),

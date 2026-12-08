@@ -17,7 +17,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, EDGE, focus_of};
+use super::{DISABLED, EDGE, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -230,14 +230,14 @@ fn sized<E: Styled + IntoElement>(cell: E, column: &Column) -> E {
     let cell = match column.width {
         Width::Share(shares) => cell
             .flex_grow(shares)
-            .flex_basis(px(0.))
+            .flex_basis(grown(0.))
             .flex_shrink(1.)
             .min_w_0(),
-        Width::Fixed(width) => cell.flex_none().w(px(width)),
+        Width::Fixed(width) => cell.flex_none().w(grown(width)),
     };
     cell.flex()
         .items_center()
-        .px(px(CELL_PAD))
+        .px(grown(CELL_PAD))
         .when(column.end, |cell| cell.justify_end())
 }
 
@@ -312,8 +312,8 @@ impl RenderOnce for Table {
                             })
                             .flex()
                             .items_center()
-                            .gap(px(SORT_GAP))
-                            .rounded(px(ROW_CORNER))
+                            .gap(grown(SORT_GAP))
+                            .rounded(grown(ROW_CORNER))
                             .cursor_pointer()
                             .hover(move |style| style.text_color(palette.ink))
                             .keyed_ring(focused, window, cx)
@@ -325,7 +325,7 @@ impl RenderOnce for Table {
                     None => div()
                         .flex()
                         .items_center()
-                        .gap(px(SORT_GAP))
+                        .gap(grown(SORT_GAP))
                         .children(before)
                         .child(words)
                         .children(after)
@@ -400,17 +400,17 @@ impl RenderOnce for Table {
                         div()
                             .absolute()
                             .top_0()
-                            .left(px(CELL_PAD))
-                            .right(px(CELL_PAD))
-                            .h(px(HAIRLINE))
+                            .left(grown(CELL_PAD))
+                            .right(grown(CELL_PAD))
+                            .h(grown(HAIRLINE))
                             .bg(palette.ink.opacity(ROW_LINE)),
                     )
                 })
                 .relative()
                 .flex()
                 .items_center()
-                .h(px(ROW_HEIGHT))
-                .rounded(px(ROW_CORNER))
+                .h(grown(ROW_HEIGHT))
+                .rounded(grown(ROW_CORNER))
                 .when(chosen, |row| row.bg(palette.well))
                 .when_some(click, |row, pick| {
                     row.cursor_pointer()
@@ -445,9 +445,9 @@ impl RenderOnce for Table {
                         div()
                             .absolute()
                             .left_0()
-                            .top(px(MARK_INSET))
-                            .bottom(px(MARK_INSET))
-                            .w(px(MARK))
+                            .top(grown(MARK_INSET))
+                            .bottom(grown(MARK_INSET))
+                            .w(grown(MARK))
                             .rounded_full()
                             .bg(palette.chosen),
                     )
@@ -469,7 +469,7 @@ impl RenderOnce for Table {
                     TableRow::new(ElementId::from((self.id.clone(), "head-row")), 1)
                         .flex()
                         .items_center()
-                        .h(px(HEAD_HEIGHT))
+                        .h(grown(HEAD_HEIGHT))
                         .border_b_1()
                         .border_color(palette.ink.opacity(palette.edge))
                         .text_xs()

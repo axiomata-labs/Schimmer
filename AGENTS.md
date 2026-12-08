@@ -72,6 +72,9 @@ time to find out. Measurements and pitfalls go to `docs/`.
 - **Cross-platform** (macOS, Windows, Linux): what exists on one system only — the window's three buttons in the
   navigation's head — is an extra an app asks for, never what a part depends on.
 - **No magic values**: sizes, radii and durations are named constants with their unit.
+- **Every length grows with the words**: a part's sizes are `grown(n)` — `n` px at the words' own size, a rem length —
+  so it holds its words at any text scale. `px` only for what belongs to the window (its margins, a popover's
+  distance from its edge) or to a drawing (a stroke, a measured point); `grown_px` where a grown length is counted.
 
 ## Commands
 

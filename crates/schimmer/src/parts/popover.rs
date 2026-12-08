@@ -11,6 +11,7 @@ use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use super::overlay::{HANG, SHEET_CORNER, Turning, WINDOW_ROOM, sheet};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
@@ -184,9 +185,9 @@ impl RenderOnce for Popover {
                             .aria_label(self.name)
                             .track_focus(&focus)
                             .occlude()
-                            .p(px(POPOVER_PAD))
+                            .p(grown(POPOVER_PAD))
                             .opacity(shown)
-                            .mt(px(RISE * (shown - 1.)))
+                            .mt(grown(RISE * (shown - 1.)))
                             // A press on what it hangs from is that one's to answer: the key closes it itself.
                             .on_mouse_down_out(move |event, window, cx| {
                                 // Going already, it asks nothing more.
@@ -318,16 +319,16 @@ impl RenderOnce for Dialog {
                                 .aria_label(title.clone())
                                 .flex()
                                 .flex_col()
-                                .gap(px(DIALOG_GAP))
-                                .w(px(DIALOG_WIDTH))
+                                .gap(grown(DIALOG_GAP))
+                                .w(grown(DIALOG_WIDTH))
                                 .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
                                 // Taller than the window, it scrolls rather than leaving it.
                                 .max_h(viewport.height - px(2. * MARGIN))
                                 .overflow_y_scroll()
-                                .p(px(DIALOG_PAD))
-                                .rounded(px(SHEET_CORNER))
+                                .p(grown(DIALOG_PAD))
+                                .rounded(grown(SHEET_CORNER))
                                 .opacity(shown)
-                                .mt(px(RISE * (1. - shown)))
+                                .mt(grown(RISE * (1. - shown)))
                                 // A press on the dialog is the dialog's: the page behind it is not pressed.
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_key_down(move |event, window, cx| {
@@ -340,7 +341,7 @@ impl RenderOnce for Dialog {
                                     div()
                                         .flex()
                                         .flex_col()
-                                        .gap(px(DIALOG_GAP))
+                                        .gap(grown(DIALOG_GAP))
                                         .child(
                                             div()
                                                 .text_lg()
@@ -358,7 +359,7 @@ impl RenderOnce for Dialog {
                                                 div()
                                                     .flex()
                                                     .justify_end()
-                                                    .gap(px(KEYS_GAP))
+                                                    .gap(grown(KEYS_GAP))
                                                     .children(self.keys),
                                             )
                                         }),

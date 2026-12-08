@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Card, DISABLED, Inert as _, focus_of};
+use super::{Card, DISABLED, Inert as _, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -103,13 +103,13 @@ impl RenderOnce for FigureBody {
         div()
             .flex()
             .flex_col()
-            .gap(px(TILE_GAP))
+            .gap(grown(TILE_GAP))
             .children(figure.icon.map(|icon| {
                 div()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(SIGN_RING))
+                    .size(grown(SIGN_RING))
                     .rounded_full()
                     .bg(palette.well)
                     .child(Icon::new(icon).small().text_color(ink))
@@ -121,8 +121,8 @@ impl RenderOnce for FigureBody {
                     .child(div().text_sm().text_color(quiet).child(figure.label))
                     .child(
                         div()
-                            .text_size(px(FIGURE))
-                            .line_height(px(FIGURE_LINE))
+                            .text_size(grown(FIGURE))
+                            .line_height(grown(FIGURE_LINE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
                             .child(figure.value),
@@ -131,7 +131,7 @@ impl RenderOnce for FigureBody {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(TREND_GAP))
+                            .gap(grown(TREND_GAP))
                             .text_sm()
                             .text_color(quiet)
                             .children(trend.map(|trend| {
@@ -240,7 +240,7 @@ impl Row {
 /// width, stretched by the list, the room taken on both sides widens it.
 fn widened<E: Styled>(row: E, flush: bool) -> E {
     if flush {
-        row.mx(px(-ROW_PAD))
+        row.mx(grown(-ROW_PAD))
     } else {
         row.w_full()
     }
@@ -261,9 +261,9 @@ impl RenderOnce for Row {
             div()
                 .absolute()
                 .left_0()
-                .top(px(MARK_INSET))
-                .bottom(px(MARK_INSET))
-                .w(px(MARK))
+                .top(grown(MARK_INSET))
+                .bottom(grown(MARK_INSET))
+                .w(grown(MARK))
                 .rounded_full()
                 .bg(palette.chosen)
         });
@@ -277,7 +277,7 @@ impl RenderOnce for Row {
             .child(
                 div()
                     .text_sm()
-                    .line_height(px(TITLE_LINE))
+                    .line_height(grown(TITLE_LINE))
                     .font_weight(FontWeight::MEDIUM)
                     .when(!wraps, |line| line.truncate())
                     .child(self.title),
@@ -285,7 +285,7 @@ impl RenderOnce for Row {
             .children(self.detail.map(|detail| {
                 div()
                     .text_xs()
-                    .line_height(px(DETAIL_LINE))
+                    .line_height(grown(DETAIL_LINE))
                     .text_color(palette.quiet)
                     .when(!wraps, |line| line.truncate())
                     .child(detail)
@@ -296,10 +296,10 @@ impl RenderOnce for Row {
             .flex()
             .items_center()
             .justify_start()
-            .gap(px(ROW_GAP))
+            .gap(grown(ROW_GAP))
             .size_full()
-            .min_h(px(ROW_HEIGHT))
-            .px(px(ROW_PAD))
+            .min_h(grown(ROW_HEIGHT))
+            .px(grown(ROW_PAD))
             .text_color(palette.ink)
             .children(mark)
             .children(self.leading.map(|leading| div().flex_none().child(leading)))
@@ -313,7 +313,7 @@ impl RenderOnce for Row {
                 .aria_label(spoken)
                 .when_some(said, |row, said| row.aria_description(said))
                 .map(|row| widened(row, flush))
-                .rounded(px(ROW_CORNER))
+                .rounded(grown(ROW_CORNER))
                 .bg(ground)
                 .when(self.disabled, |row| row.opacity(DISABLED))
                 .child(body)
@@ -349,7 +349,7 @@ impl RenderOnce for Row {
                 row.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .map(|row| widened(row, flush))
-            .rounded(px(ROW_CORNER))
+            .rounded(grown(ROW_CORNER))
             .bg(ground)
             .keyed_ring(focused, window, cx)
             .child(body)
@@ -404,6 +404,7 @@ mod tests {
         let (seen_start, seen_end) = (Rc::clone(&start), Rc::clone(&end));
         cx.update(|cx| {
             gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
             gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
                 cx.new(|_| List {

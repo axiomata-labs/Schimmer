@@ -5,6 +5,7 @@ use std::panic::Location;
 
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// The statement's size unless an app asks for another, px: large enough to lead the page, not so large it shouts.
@@ -56,8 +57,8 @@ impl RenderOnce for Statement {
         let palette = Palette::of(cx);
         let line = |text: SharedString, colour: Hsla, size: f32| {
             div()
-                .text_size(px(size))
-                .line_height(px(size * LINE_SHARE))
+                .text_size(grown(size))
+                .line_height(grown(size * LINE_SHARE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colour)
                 .child(super::words(super::made_at(self.at, &text), text))
@@ -65,7 +66,7 @@ impl RenderOnce for Statement {
         div()
             .flex()
             .flex_col()
-            .pb(px(ROOM_BELOW))
+            .pb(grown(ROOM_BELOW))
             .child(line(self.says, palette.ink, self.size))
             .children(
                 self.lead

@@ -12,10 +12,10 @@ use std::rc::Rc;
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
-use super::TextField;
 use super::intercept::intercept_keys;
 use super::marker::Spots;
 use super::overlay::{HANG, MenuItem, SHEET_INSET, WINDOW_ROOM, items, menu_height, sheet};
+use super::{TextField, grown};
 use crate::shell::Palette;
 
 /// The most options the list shows at once; more wait for more letters.
@@ -255,8 +255,8 @@ impl RenderOnce for Combobox {
                             .role(Role::ListBox)
                             .occlude()
                             .w(at.size.width)
-                            .h(px(menu_height(entries.len())))
-                            .p(px(SHEET_INSET))
+                            .h(grown(menu_height(entries.len())))
+                            .p(grown(SHEET_INSET))
                             .flex()
                             .flex_col()
                             .relative()

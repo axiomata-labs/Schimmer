@@ -11,7 +11,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _, focus_of, plain_arrow, roving, stepped};
+use super::{DISABLED, Inert as _, focus_of, grown, plain_arrow, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -104,7 +104,7 @@ impl RenderOnce for Check {
             })
             .flex()
             .items_center()
-            .gap(px(LABEL_GAP))
+            .gap(grown(LABEL_GAP))
             .text_sm()
             .when(usable, |check| check.cursor_pointer())
             .when(!usable, |check| {
@@ -116,8 +116,8 @@ impl RenderOnce for Check {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(MARK))
-                    .rounded(px(MARK_RADIUS))
+                    .size(grown(MARK))
+                    .rounded(grown(MARK_RADIUS))
                     .bg(if filled { palette.chosen } else { palette.well })
                     .when(!filled, |mark| {
                         mark.border_1()
@@ -260,7 +260,7 @@ impl RenderOnce for Radios {
                     })
                     .flex()
                     .items_center()
-                    .gap(px(LABEL_GAP))
+                    .gap(grown(LABEL_GAP))
                     .text_sm()
                     .when(usable, |radio| radio.cursor_pointer())
                     .when(!usable, |radio| {
@@ -272,7 +272,7 @@ impl RenderOnce for Radios {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(MARK))
+                            .size(grown(MARK))
                             .rounded_full()
                             .bg(if chosen { palette.chosen } else { palette.well })
                             .when(!chosen, |mark| {
@@ -282,7 +282,7 @@ impl RenderOnce for Radios {
                             .keyed_ring(focused, window, cx)
                             .when(chosen, |mark| {
                                 mark.child(
-                                    div().size(px(DOT)).rounded_full().bg(palette.chosen_ink),
+                                    div().size(grown(DOT)).rounded_full().bg(palette.chosen_ink),
                                 )
                             }),
                     )
@@ -300,7 +300,7 @@ impl RenderOnce for Radios {
             .flex()
             .when(self.across, |group| group.flex_row().flex_wrap())
             .when(!self.across, |group| group.flex_col())
-            .gap(px(GROUP_GAP))
+            .gap(grown(GROUP_GAP))
             .children(radios)
     }
 }

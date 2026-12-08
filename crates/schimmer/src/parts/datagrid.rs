@@ -28,7 +28,7 @@ use gpui_kit::*;
 use super::field::inked;
 use super::intercept::intercept_keys;
 use super::table::Order;
-use super::{DISABLED, EDGE, LABEL_LINE, focus_of};
+use super::{DISABLED, EDGE, LABEL_LINE, focus_of, grown, grown_px, words_scale};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -279,10 +279,11 @@ struct GridState {
     widths: HashMap<SharedString, f32>,
     /// The layout the app gave last ([`DataGrid::layout`]).
     given: Option<Vec<ColumnLayout>>,
-    /// How far the moving columns are scrolled across, px, and the room they are seen in.
+    /// How far the moving columns are scrolled across, and the room they are seen in: px at the words' own size, as
+    /// the columns' widths are.
     across: f32,
     room: f32,
-    /// Where the grid starts in the window, px: a click finds its column from there.
+    /// Where the grid starts in the window, in its pixels: a click finds its column from there.
     start: f32,
     /// The cell under the cursor: its row, and its column's place among the columns in their order.
     cursor: Option<(usize, usize)>,
@@ -496,11 +497,11 @@ struct Drawn {
 fn framed(width: f32, end: bool) -> Div {
     div()
         .flex_none()
-        .w(px(width))
+        .w(grown(width))
         .h_full()
         .flex()
         .items_center()
-        .px(px(CELL_PAD))
+        .px(grown(CELL_PAD))
         .overflow_hidden()
         .when(end, |cell| cell.justify_end())
 }
@@ -518,8 +519,8 @@ fn two_parts(still: Vec<AnyElement>, moving: Vec<AnyElement>, drawn: &Drawn) -> 
                     .flex()
                     .flex_none()
                     .h_full()
-                    .w(px(drawn.laid.still_width))
-                    .border_r(px(HAIRLINE))
+                    .w(grown(drawn.laid.still_width))
+                    .border_r(grown(HAIRLINE))
                     .border_color(line)
                     .children(still),
             )
@@ -536,7 +537,7 @@ fn two_parts(still: Vec<AnyElement>, moving: Vec<AnyElement>, drawn: &Drawn) -> 
                         .absolute()
                         .top_0()
                         .bottom_0()
-                        .left(px(-drawn.across))
+                        .left(grown(-drawn.across))
                         .flex()
                         .children(moving),
                 ),
@@ -565,8 +566,8 @@ fn grid_row(
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .relative()
                 .w_full()
-                .px(px(CELL_PAD / 2.))
-                .rounded(px(EDIT_CORNER))
+                .px(grown(CELL_PAD / 2.))
+                .rounded(grown(EDIT_CORNER))
                 .bg(palette.well)
                 .child(inked(field, palette))
                 .child(
@@ -668,8 +669,8 @@ fn head(
         .min_w_0()
         .h_full()
         .items_center()
-        .gap(px(SORT_GAP))
-        .px(px(CELL_PAD))
+        .gap(grown(SORT_GAP))
+        .px(grown(CELL_PAD))
         // A head's name stands where its cells' words stand.
         .map(|label| {
             if column.end {
@@ -705,7 +706,7 @@ fn head(
         .bottom_0()
         // Inside the head's end: the moving columns' room clips what stands past it.
         .right_0()
-        .w(px(SIZE_GRIP))
+        .w(grown(SIZE_GRIP))
         .cursor_col_resize()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_drag(
@@ -1042,7 +1043,7 @@ impl RenderOnce for DataGrid {
             .id((self.id.clone(), "head-row"))
             .role(Role::Row)
             .aria_row_index(0)
-            .h(px(HEAD_HEIGHT))
+            .h(grown(HEAD_HEIGHT))
             .border_b_1()
             .border_color(palette.ink.opacity(palette.edge))
             .text_xs()
@@ -1069,7 +1070,10 @@ impl RenderOnce for DataGrid {
                 } else {
                     drawn.laid.still_width + drawn.laid.left(place) - drawn.across
                 };
-                let width = f32::from(event.event.position.x - event.bounds.origin.x) - start;
+                // The pointer in the window's pixels; widths are lengths at the words' own size.
+                let width = f32::from(event.event.position.x - event.bounds.origin.x)
+                    / words_scale(window)
+                    - start;
                 let key = dragged.key.clone();
                 set_width(
                     state,
@@ -1116,15 +1120,16 @@ impl RenderOnce for DataGrid {
                         .role(Role::Row)
                         .aria_row_index(index + 1)
                         .aria_selected(chosen)
-                        .h(px(ROW_HEIGHT))
+                        .h(grown(ROW_HEIGHT))
                         .text_sm()
-                        .border_b(px(HAIRLINE))
+                        .border_b(grown(HAIRLINE))
                         .border_color(drawn.palette.ink.opacity(ROW_LINE))
                         .when(chosen, |row| row.bg(drawn.palette.well))
                         .on_click(move |event, window, cx| {
                             cx.stop_propagation();
                             window.focus(&focus, cx);
-                            let from = f32::from(event.position().x) - state.read(cx).start;
+                            let from = (f32::from(event.position().x) - state.read(cx).start)
+                                / words_scale(window);
                             let place = place_at(&columns_here.laid, columns_here.across, from);
                             state.update(cx, |state, cx| {
                                 state.cursor = Some((index, place));
@@ -1174,8 +1179,10 @@ impl RenderOnce for DataGrid {
         let (measured, wheel_state) = (state.clone(), state.clone());
         let (still_width, moving_width) = (drawn.laid.still_width, drawn.laid.moving_width);
         let measure = canvas(
-            move |bounds, _, cx| {
-                let room = (f32::from(bounds.size.width) - still_width).max(0.);
+            move |bounds, window, cx| {
+                // The room at the words' own size, as the widths are; the start in the window's pixels.
+                let room =
+                    (f32::from(bounds.size.width) / words_scale(window) - still_width).max(0.);
                 let start = f32::from(bounds.origin.x);
                 let (was_room, was_start) = {
                     let state = measured.read(cx);
@@ -1194,11 +1201,12 @@ impl RenderOnce for DataGrid {
                 // Across by the wheel or the trackpad, wherever the pointer is over the grid; up and down stays the
                 // rows' own.
                 let wheel = wheel_state.clone();
-                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                     if phase != DispatchPhase::Capture || !bounds.contains(&event.position) {
                         return;
                     }
-                    let delta = f32::from(event.delta.pixel_delta(px(WHEEL_LINE)).x);
+                    let delta = f32::from(event.delta.pixel_delta(grown_px(WHEEL_LINE, window)).x)
+                        / words_scale(window);
                     if delta == 0. {
                         return;
                     }
@@ -1235,7 +1243,7 @@ impl RenderOnce for DataGrid {
             .flex()
             .flex_col()
             .w_full()
-            .h(px(self.height))
+            .h(grown(self.height))
             .text_color(palette.ink)
             .track_focus(&focus.clone().tab_stop(usable))
             .keyed_ring(focused && cursor.is_none(), window, cx)

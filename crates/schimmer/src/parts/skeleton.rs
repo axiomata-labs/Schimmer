@@ -8,6 +8,7 @@ use std::time::Duration;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use crate::shell::Palette;
 
 /// A line's height and corner, px: about a line of text at the body's size.
@@ -91,22 +92,22 @@ impl RenderOnce for Skeleton {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(LINE_GAP))
+                    .gap(grown(LINE_GAP))
                     .children((0..count).map(|index| {
                         let last = count > 1 && index + 1 == count;
                         well(div())
-                            .h(px(LINE_HEIGHT))
-                            .rounded(px(LINE_HEIGHT / 2.))
+                            .h(grown(LINE_HEIGHT))
+                            .rounded(grown(LINE_HEIGHT / 2.))
                             .w(relative(if last { LAST_LINE } else { 1. }))
                     }))
             }
-            Shape::Circle(diameter) => well(div()).size(px(diameter)).rounded_full(),
-            Shape::Block(height) => well(div()).h(px(height)).rounded(px(BLOCK_CORNER)),
+            Shape::Circle(diameter) => well(div()).size(grown(diameter)).rounded_full(),
+            Shape::Block(height) => well(div()).h(grown(height)).rounded(grown(BLOCK_CORNER)),
         };
         // A circle keeps its diameter; a width given to it would make it an oval.
         let shape = shape.map(|shape| match (self.shape, self.width) {
             (Shape::Circle(_), _) => shape,
-            (_, Some(width)) => shape.w(px(width)),
+            (_, Some(width)) => shape.w(grown(width)),
             (_, None) => shape.w_full(),
         });
         if cx.reduce_motion() {

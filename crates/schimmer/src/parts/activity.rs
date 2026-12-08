@@ -7,7 +7,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::line;
+use super::{grown, line};
 use crate::shell::Palette;
 
 /// The column the marks and the line stand in, px.
@@ -101,7 +101,7 @@ impl RenderOnce for ActivityFeed {
                 let mark = match entry.icon {
                     Some(icon) => div()
                         .flex_none()
-                        .size(px(SIGN_MARK))
+                        .size(grown(SIGN_MARK))
                         .rounded_full()
                         .flex()
                         .items_center()
@@ -111,7 +111,7 @@ impl RenderOnce for ActivityFeed {
                         .child(Icon::new(icon).small()),
                     None => div()
                         .flex_none()
-                        .size(px(DOT))
+                        .size(grown(DOT))
                         .rounded_full()
                         .bg(palette.quiet),
                 };
@@ -119,7 +119,7 @@ impl RenderOnce for ActivityFeed {
                 // runs on down to it.
                 let column = div()
                     .flex_none()
-                    .w(px(MARK_COLUMN))
+                    .w(grown(MARK_COLUMN))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -127,21 +127,27 @@ impl RenderOnce for ActivityFeed {
                         column.child(
                             div()
                                 .flex_none()
-                                .h(px(DOT_TOP))
-                                .w(px(LINE))
+                                .h(grown(DOT_TOP))
+                                .w(grown(LINE))
                                 .when(index > 0, |line_above| line_above.bg(line(&palette))),
                         )
                     })
                     .child(mark)
                     // The line runs on from under the mark to the next entry; the last has none below it.
                     .when(index < last, |column| {
-                        column.child(div().flex_1().w(px(LINE)).rounded_full().bg(line(&palette)))
+                        column.child(
+                            div()
+                                .flex_1()
+                                .w(grown(LINE))
+                                .rounded_full()
+                                .bg(line(&palette)),
+                        )
                     });
                 let head = div()
                     .flex()
                     .flex_wrap()
                     .items_baseline()
-                    .gap_x(px(TIME_GAP))
+                    .gap_x(grown(TIME_GAP))
                     .child(div().text_color(palette.ink).child(entry.title))
                     .children(
                         entry
@@ -152,17 +158,17 @@ impl RenderOnce for ActivityFeed {
                     .id(index)
                     .role(Role::ListItem)
                     .flex()
-                    .gap(px(MARK_GAP))
+                    .gap(grown(MARK_GAP))
                     .child(column)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .when(index < last, |body| body.pb(px(ENTRY_GAP)))
+                            .when(index < last, |body| body.pb(grown(ENTRY_GAP)))
                             .child(head)
                             .children(entry.detail.map(|detail| {
                                 div()
-                                    .mt(px(DETAIL_GAP))
+                                    .mt(grown(DETAIL_GAP))
                                     .text_sm()
                                     .text_color(palette.quiet)
                                     .child(detail)

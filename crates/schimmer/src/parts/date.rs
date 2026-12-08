@@ -18,7 +18,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, focus_of, line};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, focus_of, grown, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -378,13 +378,13 @@ impl RenderOnce for Calendar {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .pl(px(HEAD_INSET))
+                    .pl(grown(HEAD_INSET))
                     .child(self.names.month_of(month)),
             )
             .child(
                 div()
                     .flex()
-                    .gap(px(DAY_GAP))
+                    .gap(grown(DAY_GAP))
                     .child(
                         Key::icon_only(
                             (self.id.clone(), "previous"),
@@ -411,7 +411,7 @@ impl RenderOnce for Calendar {
                 column
             };
             div()
-                .w(px(DAY_SIDE))
+                .w(grown(DAY_SIDE))
                 .flex()
                 .justify_center()
                 .text_xs()
@@ -441,8 +441,8 @@ impl RenderOnce for Calendar {
                     .role(Role::GridCell)
                     .aria_label(self.names.day(day))
                     .aria_selected(ends || inside)
-                    .w(px(DAY_SIDE))
-                    .h(px(DAY_SIDE))
+                    .w(grown(DAY_SIDE))
+                    .h(grown(DAY_SIDE))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -524,7 +524,7 @@ impl RenderOnce for Calendar {
             })
             .flex()
             .flex_col()
-            .gap(px(DAY_GAP))
+            .gap(grown(DAY_GAP))
             .children(weeks);
         super::own_width(
             div()
@@ -532,7 +532,7 @@ impl RenderOnce for Calendar {
                 .flex()
                 .flex_col()
                 .flex_none()
-                .gap(px(CALENDAR_GAP))
+                .gap(grown(CALENDAR_GAP))
                 .child(head)
                 .child(div().flex().children(weekdays))
                 .child(grid),
@@ -694,10 +694,10 @@ impl RenderOnce for DateField {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(DATE_GAP))
-            .w(px(self.width))
-            .h(px(CONTROL_HEIGHT))
-            .px(px(DATE_LEAD))
+            .gap(grown(DATE_GAP))
+            .w(grown(self.width))
+            .h(grown(CONTROL_HEIGHT))
+            .px(grown(DATE_LEAD))
             .rounded_full()
             .bg(palette.well)
             .border_1()
@@ -826,8 +826,8 @@ impl RenderOnce for TimeField {
                 .role(Role::Group)
                 .aria_label(self.name)
                 .flex_none()
-                .h(px(CONTROL_HEIGHT))
-                .px(px(TIME_PAD))
+                .h(grown(CONTROL_HEIGHT))
+                .px(grown(TIME_PAD))
                 .flex()
                 .items_center()
                 .rounded_full()
@@ -860,8 +860,8 @@ impl RenderOnce for TimeField {
                         .items_center()
                         .render_segment(move |segment, state, _, _| {
                             segment
-                                .px(px(SEGMENT_PAD))
-                                .rounded(px(SEGMENT_CORNER))
+                                .px(grown(SEGMENT_PAD))
+                                .rounded(grown(SEGMENT_CORNER))
                                 .when(state.is_selected(), |segment| {
                                     segment.bg(palette.chosen).text_color(palette.chosen_ink)
                                 })

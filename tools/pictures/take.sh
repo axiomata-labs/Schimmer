@@ -23,6 +23,7 @@ shot hero-dark --glass --page 0 $WIDE
 shot hero-light --light --glass --page 0 $WIDE
 shot rail-folded-light --light --glass --fold --page 0 $WIDE
 shot rail-top-light --light --rail top --entry Calendar $WIDE
+shot words-twice --text-scale 2 --fold --page 0 $WIDE
 
 # The gallery: a part's card with its code.
 shot editor --entry Editor $WIDE

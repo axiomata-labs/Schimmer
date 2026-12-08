@@ -16,8 +16,8 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::Key;
 use super::lines::Token;
+use super::{Key, grown};
 use crate::shell::Palette;
 
 /// How long a copy key shows its tick.
@@ -384,27 +384,27 @@ impl RenderOnce for CodeView {
             .relative()
             .w_full()
             .when(!self.flat, |view| {
-                view.rounded(px(CODE_CORNER)).bg(palette.well)
+                view.rounded(grown(CODE_CORNER)).bg(palette.well)
             })
             .text_color(palette.ink)
             .child(
                 div()
                     .id((self.id, "lines"))
                     .overflow_x_scroll()
-                    .when(!self.flat, |lines| lines.p(px(CODE_PAD)))
+                    .when(!self.flat, |lines| lines.p(grown(CODE_PAD)))
                     .font_family(mono)
                     .text_sm()
                     .flex()
                     .flex_col()
-                    .gap(px(LINE_GAP))
+                    .gap(grown(LINE_GAP))
                     .children(lines),
             )
             .when_some(copy, |view, copy| {
                 view.child(
                     div()
                         .absolute()
-                        .top(px(COPY_INSET))
-                        .right(px(COPY_INSET))
+                        .top(grown(COPY_INSET))
+                        .right(grown(COPY_INSET))
                         .child(copy),
                 )
             })
