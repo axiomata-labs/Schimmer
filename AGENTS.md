@@ -81,8 +81,9 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && ca
 cargo deny check sources licenses
 cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|bottom] [--slabs N] [--red]
 cargo run -p schimmer --example gallery --features shots -- --shot FILE.png [--window WxH]   # without a screen
-cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]     # the catalog
+cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--fold] [--page N]   # the catalog
 cargo run -p schimmer-katalog --features shots -- [--entry TITLE [--state LABEL]] --shot FILE.png [--window WxH]
+tools/pictures/take.sh                                  # the README's pictures, again, into docs/images
 ```
 
 On Linux — the gate, and a look at an app under Wayland, from a Mac too — through Docker: `tools/linux/README.md`.

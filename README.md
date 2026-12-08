@@ -50,9 +50,23 @@ a key to an editor's surface.
   - The system's file dialogs.
   - Two languages for an app's texts.
 
+## Everyday parts
+
+The parts most windows are made of, in Graphit and Papier.
+
+| | |
+|---|---|
+| ![Keys: plain, primary in orange, quiet, destructive, icon only and disabled](docs/images/part-key.png) | ![A choice of day, week and month, enabled and disabled](docs/images/part-choice.png) |
+| ![A checkbox and a group of radios, in the light theme](docs/images/part-check.png) | ![Two switches, on and disabled, in the light theme](docs/images/part-switch.png) |
+| ![Text fields: plain, with an error, a search and a password](docs/images/part-field.png) | ![Two selects, one chosen and one empty](docs/images/part-select.png) |
+| ![Tabs as a line with a count and as pills, in the light theme](docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](docs/images/part-slider.png) |
+| ![A form with labels beside the fields, a required mark and an error](docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](docs/images/part-setting.png) |
+| ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, and badges, in the light theme](docs/images/part-chips.png) |
+| ![A table with a chosen row](docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](docs/images/part-progress.png) |
+
 ## Gallery
 
-Pictures from the catalog, each part in one of its states.
+The larger parts from the catalog, each in one of its states and with its code.
 
 | | |
 |---|---|
@@ -67,7 +81,12 @@ Pictures from the catalog, each part in one of its states.
 | ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
 
-The rail can stand at the top as well, here in Papier:
+The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
+
+<img alt="The catalog in the light theme over glass, the rail folded to its icons with their names beneath"
+     src="docs/images/rail-folded-light.png">
+
+It can stand at the top as well, here in Papier:
 
 <img alt="The catalog in the light theme with the rail along the top" src="docs/images/rail-top-light.png">
 
@@ -80,8 +99,11 @@ code that runs.
 cargo run -p schimmer-katalog                       # Graphit
 cargo run -p schimmer-katalog -- --light --glass    # Papier, with the desktop shining through
 cargo run -p schimmer-katalog -- --rail top         # the rail along the top (or: bottom)
+cargo run -p schimmer-katalog -- --fold             # the rail folded to its icons
 cargo run -p schimmer-katalog -- --contrast --text-scale 1.25   # more contrast, larger words
 ```
+
+The pictures in this README are the catalog's, taken without a screen by `tools/pictures/take.sh`.
 
 ## Getting started
 

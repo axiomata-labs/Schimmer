@@ -1,0 +1,149 @@
+"""Cuts the catalog's windows that `take.sh` took into the README's pictures.
+
+Usage: python3 -I tools/pictures/cut.py RAW_DIR OUT_DIR
+
+A whole window is kept as it is. A gallery picture is an entry's card with its code. An everyday part's picture is
+its card without the state tabs and the code: the card's top down to its samples, closed by the card's own foot.
+"""
+
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+# Where an entry's card begins, px: in a 1440 x 900 window with the rail open, and in a narrow one with it folded.
+WIDE_CARD = (273, 117)
+NARROW_CARD = (149, 117)
+# Where a gallery picture ends at the latest, px from the window's top.
+WIDE_FOOT = 837
+EDITOR_FOOT = 705
+# Room kept round a card, px.
+MARGIN = 12
+# How far colours may lie apart and still be one ground (sum over red, green and blue).
+SAME = 12
+# From a code block's top up to the state tabs' middle: an entry with more than one state has its chosen tab there,
+# a pill that stands out of the card's ground.
+TABS_MIDDLE_ABOVE_CODE = 30
+# How far the chosen tab's pill lies from the card's ground, at the least (sum over red, green and blue).
+PILL = 200
+# The room kept below the samples, px.
+BELOW_SAMPLES = 14
+# How far in from the card's edges its code block is measured, past the corners' round, px; and where the code
+# block's own padding lies, left of its first letter.
+INSIDE = 60
+CODE_PADDING = 26
+# The code block's last rows, softened into the card's ground, px.
+EDGE = 2
+
+WHOLE = ["hero-dark", "hero-light", "rail-folded-light", "rail-top-light"]
+GALLERY = [
+    "editor",
+    "language-server",
+    "terminal",
+    "diff",
+    "charts",
+    "data-grid",
+    "calendar",
+    "colour",
+    "chat",
+    "graph",
+]
+
+
+def apart(one: tuple, other: tuple) -> bool:
+    """Whether two colours are not one ground."""
+    return sum(abs(a - b) for a, b in zip(one, other)) > SAME
+
+
+def card_right(image: Image.Image, left: int, top: int) -> int:
+    """Where the card's ground gives way to the slab's, a little below its top."""
+    row = top + 12
+    ground = image.getpixel((left + 4, row))
+    return next(x for x in range(left + 400, image.width) if apart(image.getpixel((x, row)), ground))
+
+
+def code_top(image: Image.Image, left: int, top: int, right: int) -> int:
+    """The top of the card's code block: the first row whose both ends differ from the card's ground."""
+    ground = image.getpixel((left + 4, top + 12))
+    for y in range(top + 60, image.height):
+        near, far = image.getpixel((left + INSIDE, y)), image.getpixel((right - INSIDE, y))
+        if apart(near, ground) and apart(far, ground) and not apart(near, far):
+            return y
+    raise ValueError("no code block under the card")
+
+
+def samples_bottom(image: Image.Image, left: int, right: int, code: int) -> int:
+    """Where the samples end: above the state tabs where there are some, else above the code."""
+    ground = image.getpixel((left + 4, code - 1))
+
+    def empty(y: int) -> bool:
+        return not any(apart(image.getpixel((x, y)), ground) for x in range(left + 4, right - 4))
+
+    pill = image.getpixel((left + 24, code - TABS_MIDDLE_ABOVE_CODE))
+    y = code
+    if sum(abs(a - b) for a, b in zip(pill, ground)) > PILL:
+        y = code - TABS_MIDDLE_ABOVE_CODE
+        while not empty(y - 1):
+            y -= 1
+    above = y
+    while y > 0 and empty(y - 1):
+        y -= 1
+    return min(y + BELOW_SAMPLES, above)
+
+
+def card_foot(image: Image.Image, left: int, right: int, code: int) -> tuple[int, int]:
+    """Where the code block ends and where the card ends under it: its padding and rounded corners lie between.
+
+    The code's end is the first row where the card's ground shows across it, in its padding at the left and in its
+    lines further in, so that a grey letter is not taken for the end.
+    """
+    ground = image.getpixel((left + 4, code - 1))
+    columns = (left + CODE_PADDING, left + INSIDE, right - INSIDE)
+    code_end = EDGE + next(
+        y for y in range(code, image.height) if not any(apart(image.getpixel((x, y)), ground) for x in columns)
+    )
+    card_end = next(y for y in range(code_end, image.height) if apart(image.getpixel((left + INSIDE, y)), ground))
+    return code_end, card_end
+
+
+def gallery(image: Image.Image, name: str) -> Image.Image:
+    """An entry's card with its code."""
+    left, top = WIDE_CARD
+    bottom = EDITOR_FOOT if name == "editor" else WIDE_FOOT
+    return image.crop((left - MARGIN, top - MARGIN, card_right(image, left, top) + MARGIN, bottom))
+
+
+def part(image: Image.Image) -> Image.Image:
+    """A card's samples without its tabs and code, closed by the card's own foot."""
+    left, top = NARROW_CARD
+    right = card_right(image, left, top)
+    code = code_top(image, left, top, right)
+    code_end, card_end = card_foot(image, left, right, code)
+    samples = samples_bottom(image, left, right, code)
+    head = image.crop((left - MARGIN, top - MARGIN, right + MARGIN, samples))
+    foot = image.crop((left - MARGIN, code_end, right + MARGIN, card_end + MARGIN))
+    whole = Image.new("RGB", (head.width, head.height + foot.height))
+    whole.paste(head, (0, 0))
+    whole.paste(foot, (0, head.height))
+    return whole
+
+
+def main() -> None:
+    """Cuts every window in RAW_DIR into OUT_DIR."""
+    raw, out = Path(sys.argv[1]), Path(sys.argv[2])
+    for path in sorted(raw.glob("*.png")):
+        name = path.stem
+        image = Image.open(path).convert("RGB")
+        if name in WHOLE:
+            cut = image
+        elif name in GALLERY:
+            cut = gallery(image, name)
+        elif name.startswith("part-"):
+            cut = part(image)
+        else:
+            raise ValueError(f"no cut for {name}")
+        cut.save(out / f"{name}.png", optimize=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -167,6 +167,8 @@ pub struct Catalog {
     only: Option<String>,
     /// The one state of that entry the page shows, by its label (`--state`), with its code.
     only_state: Option<String>,
+    /// The rail starts folded (`--fold`), as if the owner had folded it last time.
+    folded: bool,
     focus: FocusHandle,
 }
 
@@ -470,7 +472,8 @@ impl Render for Catalog {
             .apart(
                 page(count, IconName::Palette, "Own colours").tip("Try own colours on all parts"),
             )
-            .chosen(self.page);
+            .chosen(self.page)
+            .folded(self.folded.then_some(true));
         let content = if self.page < count {
             self.group_page(self.page, window, cx)
         } else {
@@ -544,6 +547,7 @@ fn main() {
         })
     });
     let contrast = flag("--contrast");
+    let folded = flag("--fold");
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -639,6 +643,7 @@ fn main() {
                     desk,
                     only: only.clone(),
                     only_state: only_state.clone(),
+                    folded,
                     focus,
                 }
             })
