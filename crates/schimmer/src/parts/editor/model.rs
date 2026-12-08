@@ -428,6 +428,9 @@ pub(crate) struct Wiring {
 pub(crate) struct Geometry {
     /// The room the rows are shown in: the gutter and the text.
     pub inner: Bounds<Pixels>,
+    /// What of that room is seen: less where a scrolling page round the editor hides part of it, none where it hides
+    /// it all.
+    pub seen: Bounds<Pixels>,
     /// Where the text starts across: right of the gutter.
     pub text_left: Pixels,
     /// Where the text ends across: left of the minimap and the scrollbar.
@@ -467,6 +470,13 @@ impl Geometry {
             return None;
         }
         Some(self.cells_at(top, cell, cells))
+    }
+
+    /// The bounds of the cell at `cell` on row `row` of `frame`, in the window, where it is seen: none where the row
+    /// is out of the editor's view, or the editor is out of its page's — what hangs from it would hang in the air.
+    pub fn seen_cell(&self, frame: &EditorFrame, row: usize, cell: u32) -> Option<Bounds<Pixels>> {
+        self.cells(frame, row, cell, 1)
+            .filter(|place| place.intersects(&self.seen))
     }
 
     /// The bounds of `cells` cells from `cell` on, in a row whose top is at `top`.
@@ -687,9 +697,9 @@ impl EditorScreen {
         &self.focus
     }
 
-    /// Where cell `cell` of row `row` lies in the window, as last drawn: none while the row is out of view. For what
-    /// the app lays over the text.
+    /// Where cell `cell` of row `row` lies in the window, as last drawn: none while the row is out of view, in the
+    /// editor or in a page that scrolls the editor away. For what the app lays over the text.
     pub fn cell_bounds(&self, row: usize, cell: u32) -> Option<Bounds<Pixels>> {
-        self.geometry?.cells(&self.frame, row, cell, 1)
+        self.geometry?.seen_cell(&self.frame, row, cell)
     }
 }

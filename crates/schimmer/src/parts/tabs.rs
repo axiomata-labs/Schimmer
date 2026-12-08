@@ -2,7 +2,7 @@
 //! the quieter one for a slab's head, or pills with the chosen one in the ink ([`TabsLook::Pills`]). A tab may carry a
 //! count ("Entwürfe 3"). The ink glides to the chosen tab like a drop. Keyboard: the Tab key reaches the chosen tab,
 //! ← → step to a neighbour and choose it; a screen reader hears a list of tabs, which is chosen, and where each
-//! stands.
+//! stands. Tabs wider than their room scroll across, and the chosen one is brought into view.
 
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, grown, mix, roving, stepped};
+use super::{CONTROL_HEIGHT, DISABLED, LIGHT_UP, focus_of, grown, grown_px, mix, roving, stepped};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -30,6 +30,9 @@ const COUNT_ON_CHOSEN: f32 = 0.2;
 const COUNT: f32 = 18.;
 const COUNT_PAD: f32 = 6.;
 const COUNT_GAP: f32 = 6.;
+/// The room kept round the tabs for a tab's focus ring, inside the row that scrolls them and given back outside it:
+/// the row clips what lies beyond its sides, px.
+const RING_ROOM: f32 = 4.;
 
 /// How the tabs look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +45,12 @@ pub enum TabsLook {
 }
 
 type Picked = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// What tabs keep from frame to frame: how far their row is scrolled, and the tab it last brought into view.
+struct Row {
+    scroll: ScrollHandle,
+    shown: Option<usize>,
+}
 
 /// Tabs. Controlled: `on_pick` gets the tab asked for; the owner keeps it and draws again.
 #[derive(IntoElement)]
@@ -118,6 +127,25 @@ impl RenderOnce for Tabs {
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
         let (chosen, disabled, look) = (self.chosen, self.disabled, self.look);
         let count = self.tabs.len();
+        // Tabs wider than their room scroll across; a newly chosen tab is brought into view.
+        let row = window.use_keyed_state((self.id.clone(), "row"), cx, |_, _| Row {
+            scroll: ScrollHandle::new(),
+            shown: None,
+        });
+        let ring_room = grown_px(RING_ROOM, window);
+        let scroll = row.update(cx, |row, _| {
+            if row.shown != Some(chosen) {
+                row.shown = Some(chosen);
+                // The marker is the row's first child; the tabs follow it.
+                let item = chosen + 1;
+                // Into view with room for its ring, where the row has been laid out; before that GPUI brings it to
+                // the row's edge.
+                if !bring_into_view(&row.scroll, item, ring_room) {
+                    row.scroll.scroll_to_item(item);
+                }
+            }
+            row.scroll.clone()
+        });
         let ids: Vec<ElementId> = (0..count)
             .map(|index| ElementId::from((self.id.clone(), SharedString::from(index.to_string()))))
             .collect();
@@ -252,23 +280,115 @@ impl RenderOnce for Tabs {
             .aria_orientation(Orientation::Horizontal)
             .relative()
             .flex()
-            .flex_none()
+            .min_w_0()
             .items_center()
             .gap(grown(match look {
                 TabsLook::Line => LINE_GAP,
                 TabsLook::Pills => PILL_GAP,
             }))
-            .when(look == TabsLook::Line, |tabs| {
-                tabs.border_b_1()
-                    .border_color(palette.ink.opacity(palette.edge))
-            })
+            // Across only: a wheel turned down over the tabs scrolls the page they stand on.
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&scroll)
+            // The row clips on both sides and above and below: room for a tab's ring all round, given back outside.
+            .p(grown(RING_ROOM))
+            .m(grown(-RING_ROOM))
             .when(disabled, |tabs| tabs.opacity(DISABLED))
             .child(spots.marker(chosen, Way::Across, palette.chosen, radius))
             .children(tabs);
-        // Pills are as wide as they are; a line runs under the whole width it is given.
+        // Pills are as wide as they are, at most as wide as their room; a line runs under the whole width it is given.
         match look {
-            TabsLook::Pills => super::own_width(tabs).into_any_element(),
-            TabsLook::Line => tabs.into_any_element(),
+            TabsLook::Pills => div()
+                .flex()
+                .min_w_0()
+                .max_w_full()
+                .items_center()
+                .child(tabs)
+                .into_any_element(),
+            TabsLook::Line => div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .border_b_1()
+                .border_color(palette.ink.opacity(palette.edge))
+                .child(tabs)
+                .into_any_element(),
         }
+    }
+}
+
+/// Scrolls `scroll` so its child `item` is seen whole, `room` from the row's sides, as the row was last laid out:
+/// false where it has not been yet.
+fn bring_into_view(scroll: &ScrollHandle, item: usize, room: Pixels) -> bool {
+    let Some(tab) = scroll.bounds_for_item(item) else {
+        return false;
+    };
+    let view = scroll.bounds();
+    let mut offset = scroll.offset();
+    // A child's bounds are where it was laid out; it is seen moved by the offset.
+    let to = across_to_show(
+        offset.x,
+        view.left(),
+        view.right(),
+        tab.left(),
+        tab.right(),
+        room,
+    );
+    if to != offset.x {
+        offset.x = to;
+        scroll.set_offset(offset);
+    }
+    true
+}
+
+/// The offset across at which a tab laid out from `left` to `right` is seen whole inside a row from `start` to `end`,
+/// `room` from its sides, moving the row no more than it must; scrolled `offset` now.
+fn across_to_show(
+    offset: Pixels,
+    start: Pixels,
+    end: Pixels,
+    left: Pixels,
+    right: Pixels,
+    room: Pixels,
+) -> Pixels {
+    if left + offset < start + room {
+        start + room - left
+    } else if right + offset > end - room {
+        // Never past its left: a tab wider than the row shows its start.
+        (end - room - right).max(start + room - left)
+    } else {
+        offset
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::px;
+
+    use super::across_to_show;
+
+    #[test]
+    fn a_tab_out_of_view_is_scrolled_in_with_room_for_its_ring_and_a_seen_one_stays() {
+        let (start, end, room) = (px(0.), px(100.), px(4.));
+        // Seen whole: nothing moves.
+        assert_eq!(
+            across_to_show(px(0.), start, end, px(10.), px(50.), room),
+            px(0.)
+        );
+        // Beyond the right end: its right side comes to the end, less the ring's room.
+        assert_eq!(
+            across_to_show(px(0.), start, end, px(150.), px(190.), room),
+            px(-94.)
+        );
+        // Scrolled past on the left: its left side comes to the start.
+        assert_eq!(
+            across_to_show(px(-120.), start, end, px(50.), px(90.), room),
+            px(-46.)
+        );
+        // Wider than the row: its start is seen.
+        assert_eq!(
+            across_to_show(px(0.), start, end, px(200.), px(400.), room),
+            px(-196.)
+        );
     }
 }

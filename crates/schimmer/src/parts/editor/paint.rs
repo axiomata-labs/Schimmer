@@ -318,6 +318,8 @@ impl Drawing {
         let text_right = minimap.map_or(bar_left, |minimap| minimap.left());
         screen.geometry = Some(Geometry {
             inner,
+            // The masks of the scrolling rooms round the editor, as it is drawn.
+            seen: inner.intersect(&window.content_mask().bounds),
             text_left,
             text_right,
             command,
@@ -1262,9 +1264,47 @@ mod tests {
     }
 
     #[test]
+    fn a_cell_is_seen_only_where_the_page_round_the_editor_shows_it() {
+        let inner = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.)));
+        let geometry = |seen| Geometry {
+            inner,
+            seen,
+            text_left: px(40.),
+            text_right: px(380.),
+            command: None,
+            signs: None,
+            numbers_right: px(30.),
+            folds: None,
+            minimap: None,
+            cell: size(px(8.), px(20.)),
+        };
+        let frame = EditorFrame {
+            total_rows: 10,
+            ..EditorFrame::default()
+        };
+        let whole = geometry(inner);
+        assert!(whole.seen_cell(&frame, 2, 3).is_some());
+        // The page scrolled the editor's top half away: its upper rows hang nothing, its lower ones do.
+        let lower_half = Bounds::new(point(px(0.), px(100.)), size(px(400.), px(100.)));
+        assert!(geometry(lower_half).seen_cell(&frame, 2, 3).is_none());
+        assert!(geometry(lower_half).seen_cell(&frame, 7, 3).is_some());
+        // The page scrolled it out of view altogether.
+        let gone = inner.intersect(&Bounds::new(
+            point(px(0.), px(900.)),
+            size(px(400.), px(100.)),
+        ));
+        assert!(geometry(gone).seen_cell(&frame, 2, 3).is_none());
+        assert!(
+            whole.cells(&frame, 2, 3, 1).is_some(),
+            "the cell is still in the editor's own view"
+        );
+    }
+
+    #[test]
     fn a_head_pushed_up_slides_under_the_one_above_and_no_further_than_a_row() {
         let geometry = Geometry {
             inner: Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.))),
+            seen: Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.))),
             text_left: px(40.),
             text_right: px(380.),
             command: None,

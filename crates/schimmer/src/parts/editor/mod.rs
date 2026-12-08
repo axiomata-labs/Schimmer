@@ -162,7 +162,7 @@ impl EditorView {
     }
 
     /// Lays `element` over the text below cell `cell` of row `row` — above it where there is no room below; not at
-    /// all while the row is out of view.
+    /// all while the row is out of view, in the editor or in a page that scrolls the editor away.
     pub fn overlay(mut self, row: usize, cell: u32, element: impl IntoElement) -> Self {
         self.overlays
             .push((row, cell, Hangs::Below, element.into_any_element()));
@@ -171,7 +171,8 @@ impl EditorView {
 
     /// Lays `element` over the text above the cell `cell` of the document's row `row`, its bottom on the row's top
     /// — a hover card, a signature — flipped below the row where the window has no room above. Like
-    /// [`Self::overlay`], it is the app's, its keys and its focus too.
+    /// [`Self::overlay`], it is the app's, its keys and its focus too, and it is not there while its row is out of
+    /// view.
     pub fn overlay_above(mut self, row: usize, cell: u32, element: impl IntoElement) -> Self {
         self.overlays
             .push((row, cell, Hangs::Above, element.into_any_element()));
@@ -524,7 +525,7 @@ impl RenderOnce for EditorView {
             .overlays
             .into_iter()
             .filter_map(|(row, cell, hangs, element)| {
-                let place = geometry?.cells(&frame_rows, row, cell, 1)?;
+                let place = geometry?.seen_cell(&frame_rows, row, cell)?;
                 let hung = match hangs {
                     // Attached to the cell: where the window has no room, it flips to the cell's other side.
                     Hangs::Below => anchored().attach(place, Anchor::BottomLeft),
