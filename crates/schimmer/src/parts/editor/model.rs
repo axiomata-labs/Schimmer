@@ -161,7 +161,7 @@ pub struct MinimapPointer {
     pub y: Pixels,
 }
 
-/// The words an editor says, in the app's language: English unless the app gives its own.
+/// The words an editor says, in the app's language (`lang::set`) unless the app gives its own.
 #[derive(Clone)]
 pub struct EditorWords {
     /// What a fold's pill says of the lines it hides: "12 lines folded".
@@ -170,13 +170,11 @@ pub struct EditorWords {
 
 impl Default for EditorWords {
     fn default() -> Self {
+        // In the app's language (`lang::set`).
+        let words = crate::lang::words();
         Self {
-            folded: Rc::new(|count| {
-                if count == 1 {
-                    "1 line folded".into()
-                } else {
-                    format!("{count} lines folded").into()
-                }
+            folded: Rc::new(move |count| {
+                crate::lang::Words::counted(words.folded_one, words.folded_many, count).into()
             }),
         }
     }

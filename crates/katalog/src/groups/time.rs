@@ -33,27 +33,10 @@ pub fn group() -> Group {
     }
 }
 
-/// The names a calendar shows: the app's, in its language.
+/// The names a calendar shows: the library's own, in the app's language (`lang::set`); an app may give its own with
+/// `CalendarNames::new`.
 fn names() -> CalendarNames {
-    CalendarNames::new(
-        [
-            "January",
-            "February",
-            "March",
-            "April",
-            "May",
-            "June",
-            "July",
-            "August",
-            "September",
-            "October",
-            "November",
-            "December",
-        ],
-        ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
-        "Previous month",
-        "Next month",
-    )
+    CalendarNames::default()
 }
 
 /// The day the catalog takes for today, so its pictures stay the same.

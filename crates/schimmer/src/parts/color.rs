@@ -66,6 +66,20 @@ pub struct ColorNames {
     swatches: SharedString,
 }
 
+impl Default for ColorNames {
+    /// The names in the app's language (`lang::set`).
+    fn default() -> Self {
+        let words = crate::lang::words();
+        Self::new(
+            words.shade,
+            words.hue,
+            words.alpha,
+            words.hex,
+            words.swatches,
+        )
+    }
+}
+
 impl ColorNames {
     /// The names of the `field` of light and depth ("Sättigung und Helligkeit"), the `hue` track ("Farbton"), the
     /// `alpha` track ("Deckkraft"), the `hex` field ("Hex") and the row of `swatches` ("Vorgaben").
@@ -597,16 +611,16 @@ impl RenderOnce for ColorPicker {
                 focus_alpha,
                 track_keys(Part::Alpha),
             )
-            .aria_value(format!("{} %", (hsv.a * PERCENT).round()))
+            .aria_value(crate::formats::current().percent(f64::from((hsv.a * PERCENT).round()), 0))
             .aria_numeric_value(f64::from(hsv.a * PERCENT))
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(f64::from(PERCENT))
             // Where the ring stands, as a screen reader tells it: saturation and value, in percent.
-            .aria_value(format!(
-                "S {} %, V {} %",
-                (hsv.s * PERCENT).round(),
-                (hsv.v * PERCENT).round()
-            ))
+            .aria_value({
+                let formats = crate::formats::current();
+                let cent = |share: f32| formats.percent(f64::from((share * PERCENT).round()), 0);
+                format!("S {}, V {}", cent(hsv.s), cent(hsv.v))
+            })
             .w_full()
             .h(grown(TRACK_HEIGHT))
             .rounded_full()

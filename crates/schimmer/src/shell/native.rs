@@ -136,6 +136,73 @@ pub fn wake_accessibility(window: &Window) {
     let _ = window;
 }
 
+/// How numbers, days and times are written here, as macOS says with the owner's own settings — the 24-hour switch, the
+/// first day of the week, the separators, the order of a day —; `None` where it cannot say.
+#[cfg(target_os = "macos")]
+pub(crate) fn formats() -> Option<crate::formats::Formats> {
+    use crate::formats::{Formats, Hours};
+    use objc2_core_foundation::{
+        CFCalendar, CFDateFormatter, CFDateFormatterStyle, CFLocale, CFString,
+        kCFLocaleDecimalSeparator, kCFLocaleGroupingSeparator,
+    };
+
+    /// Sunday, as CoreFoundation counts the weekdays from 1.
+    const SUNDAY: isize = 1;
+    let locale = CFLocale::current()?;
+    let mut formats = Formats::of_locale(&locale.identifier()?.to_string());
+    // SAFETY: the keys are CoreFoundation's own constants, there for as long as the process lives.
+    let (decimal, grouping) = unsafe { (kCFLocaleDecimalSeparator, kCFLocaleGroupingSeparator) };
+    let mark = |key| {
+        locale
+            .value(key)
+            .and_then(|value| value.downcast::<CFString>().ok())
+            .and_then(|text| text.to_string().chars().next())
+    };
+    if let Some(decimal) = mark(decimal) {
+        formats.decimal = decimal;
+    }
+    if let Some(group) = mark(grouping) {
+        formats.group = group;
+    }
+    if let Some(calendar) = CFCalendar::current() {
+        formats.sunday_first = calendar.first_weekday() == SUNDAY;
+    }
+    // A formatter's pattern for the current locale holds the owner's own choices: "HH:mm" or "h:mm a", "dd.MM.yy".
+    let pattern = |date, time| {
+        // SAFETY: no allocator means the default one; the locale is a live CFLocale.
+        unsafe { CFDateFormatter::new(None, Some(&locale), date, time) }
+            .and_then(|formatter| formatter.format())
+            .map(|pattern| pattern.to_string())
+    };
+    let (none, short) = (
+        CFDateFormatterStyle::NoStyle,
+        CFDateFormatterStyle::ShortStyle,
+    );
+    if let Some(time) = pattern(none, short) {
+        // An hour of twelve is `h` or `K` outside quotes ("h:mm a"); fr-CA's "HH 'h' mm" counts to 24.
+        let mut quoted = false;
+        let twelve = time.chars().any(|c| {
+            if c == '\'' {
+                quoted = !quoted;
+            }
+            !quoted && matches!(c, 'h' | 'K')
+        });
+        formats.hours = if twelve {
+            Hours::Twelve
+        } else {
+            Hours::TwentyFour
+        };
+    }
+    if let Some((order, mark)) = pattern(short, none)
+        .as_deref()
+        .and_then(Formats::order_of_pattern)
+    {
+        formats.order = order;
+        formats.date_mark = mark;
+    }
+    Some(formats)
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use gpui_kit::{App, Bounds, Pixels, ResizeEdge, Window};

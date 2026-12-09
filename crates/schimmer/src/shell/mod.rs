@@ -306,7 +306,10 @@ impl Rail {
             apart: None,
             chosen: 0,
             sections: Vec::new(),
-            fold_names: ("Fold the navigation".into(), "Open the navigation".into()),
+            fold_names: (
+                crate::lang::words().fold.into(),
+                crate::lang::words().unfold.into(),
+            ),
             alive: false,
             folded: None,
             on_fold: None,
@@ -713,7 +716,7 @@ impl Shell {
             slabs: Vec::new(),
             floats: Vec::new(),
             seams: true,
-            seam_name: "Width of the slabs".into(),
+            seam_name: crate::lang::words().seam.into(),
             window_key_names: WindowKeyNames::default(),
             close_request: None,
         }

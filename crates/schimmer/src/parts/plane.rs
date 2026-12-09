@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{focus_of, line};
+use crate::formats::Formats;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -707,10 +708,12 @@ fn paint_grid(grid: &GridLines, bounds: Bounds<Pixels>, palette: &Palette, windo
 }
 
 /// A place on the plane as a ruler writes it: whole where it is whole, else with up to two figures after the point.
-fn ruler_word(at: f32) -> SharedString {
-    let written = format!("{at:.2}");
-    let written = written.trim_end_matches('0').trim_end_matches('.');
-    SharedString::from(if written == "-0" { "0" } else { written }.to_string())
+fn ruler_word(at: f32, formats: &Formats) -> SharedString {
+    /// A ruler's number is written to the hundredth at most.
+    const HUNDREDTHS: f32 = 100.;
+    formats
+        .figure((at * HUNDREDTHS).round() / HUNDREDTHS)
+        .into()
 }
 
 /// The rulers along the top and the left edge, marked and numbered at the grid's strong lines; the corner where they
@@ -725,7 +728,7 @@ fn rulers(grid: &GridLines, palette: &Palette, words: f32) -> AnyElement {
             .whitespace_nowrap()
             .text_xs()
             .text_color(palette.quiet)
-            .child(ruler_word(place))
+            .child(ruler_word(place, &crate::formats::current()))
     };
     let top = div()
         .absolute()
@@ -804,6 +807,7 @@ mod tests {
     use gpui_kit::{Bounds, point, px, size};
 
     use super::{GRID_LEAST, PlaneView, grid_lines, ruler_word};
+    use crate::formats::Formats;
 
     #[test]
     fn a_point_of_the_plane_is_seen_where_the_view_puts_it_and_back() {
@@ -868,10 +872,15 @@ mod tests {
 
     #[test]
     fn a_ruler_writes_whole_places_whole() {
-        assert_eq!(ruler_word(100.).as_ref(), "100");
-        assert_eq!(ruler_word(-2.5).as_ref(), "-2.5");
-        assert_eq!(ruler_word(2.25).as_ref(), "2.25");
-        assert_eq!(ruler_word(-0.).as_ref(), "0");
+        let us = Formats::of_locale("en-US");
+        assert_eq!(ruler_word(100., &us).as_ref(), "100");
+        assert_eq!(ruler_word(-2.5, &us).as_ref(), "\u{2212}2.5");
+        assert_eq!(ruler_word(2.25, &us).as_ref(), "2.25");
+        assert_eq!(ruler_word(-0., &us).as_ref(), "0");
+        assert_eq!(
+            ruler_word(-2.5, &Formats::of_locale("de-DE")).as_ref(),
+            "\u{2212}2,5"
+        );
     }
 
     #[test]

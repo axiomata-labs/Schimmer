@@ -347,13 +347,7 @@ impl Catalog {
     /// The page "Own colours": the roles of the palette an app may colour, for the appearance shown, and every
     /// part wears them at once.
     fn colours_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        let names = ColorNames::new(
-            "Saturation and brightness",
-            "Hue",
-            "Opacity",
-            "Hex",
-            "Presets",
-        );
+        let names = ColorNames::default();
         let palette = Palette::of(cx);
         let light = self.sight.light;
         let own = if light {
@@ -616,6 +610,12 @@ fn main() {
             Some((w.parse().ok()?, h.parse().ok()?))
         })
         .unwrap_or(WINDOW);
+    // The catalog's own texts are English: the parts speak it too. Its pictures write numbers and days as the
+    // United States do, whatever the machine they are taken on.
+    schimmer::lang::set(schimmer::lang::Lang::En);
+    if shot.is_some() {
+        schimmer::formats::set(Some(schimmer::formats::Formats::of_locale("en-US")));
+    }
     application().with_assets(CatalogAssets).run(move |cx| {
         gpui_kit::init(cx);
         theme::install(cx);

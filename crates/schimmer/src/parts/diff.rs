@@ -313,24 +313,22 @@ pub struct DiffWords {
 
 impl Default for DiffWords {
     fn default() -> Self {
+        // In the app's language (`lang::set`).
+        let words = crate::lang::words();
         Self {
-            added: "added".into(),
-            removed: "removed".into(),
-            unchanged: "unchanged".into(),
-            line: "line".into(),
-            hidden: Rc::new(|count| {
-                if count == 1 {
-                    "1 line hidden".into()
-                } else {
-                    format!("{count} lines hidden").into()
-                }
+            added: words.added.into(),
+            removed: words.removed.into(),
+            unchanged: words.unchanged.into(),
+            line: words.line.into(),
+            hidden: Rc::new(move |count| {
+                crate::lang::Words::counted(words.hidden_one, words.hidden_many, count).into()
             }),
-            unfold_up: "Show lines above".into(),
-            unfold_down: "Show lines below".into(),
-            unfold_all: "Show all lines".into(),
-            discard: "Discard".into(),
-            stage: "Stage".into(),
-            unstage: "Unstage".into(),
+            unfold_up: words.show_above.into(),
+            unfold_down: words.show_below.into(),
+            unfold_all: words.show_all.into(),
+            discard: words.discard.into(),
+            stage: words.stage.into(),
+            unstage: words.unstage.into(),
         }
     }
 }

@@ -54,7 +54,9 @@ a key to an editor's surface.
     names or both; a palette of tools down a slab's side, one of them chosen; a slab's head for an app without a
     rail (`Slab::head`, `Head`).
   - The system's file dialogs.
-  - Two languages for an app's texts.
+  - Two languages for an app's texts, and the parts' own words in both: "Mehr", a calendar's months, "Strg".
+  - Numbers, days and times as the system's region writes them — 1.284,5, 21.11.2026, 14:05 —, with the owner's own
+    settings on macOS (the 24-hour switch, the first day of the week) and Linux's `LC_TIME` and `LC_NUMERIC`.
 
 ## Everyday parts
 

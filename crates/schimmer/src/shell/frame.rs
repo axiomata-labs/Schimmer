@@ -62,7 +62,8 @@ impl WindowKeyNames {
 
 impl Default for WindowKeyNames {
     fn default() -> Self {
-        Self::new("Close", "Minimize", "Maximize")
+        let words = crate::lang::words();
+        Self::new(words.close, words.minimize, words.maximize)
     }
 }
 

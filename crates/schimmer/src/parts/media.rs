@@ -73,6 +73,22 @@ pub struct MediaNames {
     speed: SharedString,
 }
 
+impl Default for MediaNames {
+    /// The names in the app's language (`lang::set`).
+    fn default() -> Self {
+        let words = crate::lang::words();
+        Self::new(
+            words.play,
+            words.pause,
+            words.position,
+            words.volume,
+            words.mute,
+            words.unmute,
+            words.speed,
+        )
+    }
+}
+
 impl MediaNames {
     /// The names of the keys that `play` and `pause` ("Abspielen", "Pause"), of the timeline (`position`,
     /// "Position") and the `volume` slider ("Lautstärke"), of the keys that `mute` and `unmute` ("Stumm",
@@ -571,7 +587,9 @@ impl RenderOnce for MediaPlayer {
             least: 0.,
             most: 1.,
             step: VOLUME_STEP,
-            spoken: format!("{} %", (shown_volume * PER_CENT).round()).into(),
+            spoken: crate::formats::current()
+                .percent(f64::from((shown_volume * PER_CENT).round()), 0)
+                .into(),
             peaks: None,
             on_change: self.on_volume,
         };

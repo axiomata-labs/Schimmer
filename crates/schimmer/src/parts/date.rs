@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use chrono::{Datelike as _, Days, Months, NaiveDate};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{TimeField as BaseTimeField, TimeFieldState};
+use gpui_kit::base::{HourCycle, TimeField as BaseTimeField, TimeFieldState};
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -21,6 +21,8 @@ use gpui_kit::*;
 use super::{
     CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, bounds, bounds_hovered, focus_of, grown,
 };
+use crate::formats::{DateOrder, Hours};
+use crate::lang::Lang;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -43,8 +45,6 @@ const DATE_GAP: f32 = 8.;
 const TIME_PAD: f32 = 12.;
 const SEGMENT_PAD: f32 = 4.;
 const SEGMENT_CORNER: f32 = 6.;
-/// How a day is written in a date field unless the app says otherwise: as ISO 8601 writes it.
-const ISO_DAY: &str = "%Y-%m-%d";
 
 type Picked = Rc<dyn Fn(NaiveDate, &mut Window, &mut App)>;
 type Spanned = Rc<dyn Fn(NaiveDate, Option<NaiveDate>, &mut Window, &mut App)>;
@@ -58,6 +58,19 @@ pub struct CalendarNames {
     weekdays: [SharedString; 7],
     previous: SharedString,
     next: SharedString,
+}
+
+impl Default for CalendarNames {
+    /// The names in the app's language (`lang::set`).
+    fn default() -> Self {
+        let words = crate::lang::words();
+        Self::new(
+            words.months,
+            words.weekdays,
+            words.month_before,
+            words.month_after,
+        )
+    }
 }
 
 impl CalendarNames {
@@ -82,9 +95,16 @@ impl CalendarNames {
         format!("{} {}", self.months[day.month0() as usize], day.year()).into()
     }
 
-    /// `day` as a screen reader says it ("21 November 2026").
+    /// `day` as a screen reader says it, in the app's language and as its region orders a day: "21. November 2026",
+    /// "21 November 2026", "November 21, 2026".
     fn day(&self, day: NaiveDate) -> SharedString {
-        format!("{} {}", day.day(), self.month_of(day)).into()
+        let month = &self.months[day.month0() as usize];
+        match (crate::lang::current(), crate::formats::current().order) {
+            (Lang::De, _) => format!("{}. {month} {}", day.day(), day.year()),
+            (Lang::En, DateOrder::MonthDayYear) => format!("{month} {}, {}", day.day(), day.year()),
+            (Lang::En, _) => format!("{} {month} {}", day.day(), day.year()),
+        }
+        .into()
     }
 }
 
@@ -224,7 +244,7 @@ impl Calendar {
             names: Rc::new(names.clone()),
             today: None,
             chosen: Chosen::Nothing,
-            sunday_first: false,
+            sunday_first: crate::formats::current().sunday_first,
             unavailable: None,
             pick: None,
             span: None,
@@ -580,9 +600,9 @@ impl DateField {
             chosen: Chosen::Nothing,
             spans: false,
             placeholder: SharedString::default(),
-            format: Rc::new(|day| day.format(ISO_DAY).to_string().into()),
+            format: Rc::new(|day| crate::formats::current().date(day).into()),
             today: None,
-            sunday_first: false,
+            sunday_first: crate::formats::current().sunday_first,
             width: DATE_WIDTH,
             disabled: false,
             pick: None,
@@ -609,7 +629,8 @@ impl DateField {
         self
     }
 
-    /// How a day is written in it ("21.11.2026"); unless told, as ISO 8601 writes it ("2026-11-21").
+    /// How a day is written in it; unless told, as the region writes it in figures ("21.11.2026", "11/21/2026" —
+    /// [`crate::formats`]).
     pub fn format(mut self, format: impl Fn(NaiveDate) -> SharedString + 'static) -> Self {
         self.format = Rc::new(format);
         self
@@ -792,6 +813,7 @@ pub struct TimeField {
     state: Entity<TimeFieldState>,
     name: SharedString,
     disabled: bool,
+    hours: Option<Hours>,
 }
 
 impl TimeField {
@@ -806,6 +828,7 @@ impl TimeField {
             state: state.clone(),
             name: name.into(),
             disabled: false,
+            hours: None,
         }
     }
 
@@ -814,11 +837,23 @@ impl TimeField {
         self.disabled = disabled;
         self
     }
+
+    /// How its hours are counted; unless told, as the region and the owner count them ([`crate::formats`]).
+    pub fn hours(mut self, hours: Hours) -> Self {
+        self.hours = Some(hours);
+        self
+    }
 }
 
 impl RenderOnce for TimeField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
+        let cycle = match self.hours.unwrap_or(crate::formats::current().hours) {
+            Hours::TwentyFour => HourCycle::H23,
+            Hours::Twelve => HourCycle::H12,
+        };
+        self.state
+            .update(cx, |state, cx| state.set_hour_cycle(cycle, window, cx));
         let typing = self.state.focus_handle(cx);
         let focused = typing.is_focused(window);
         let usable = !self.disabled;

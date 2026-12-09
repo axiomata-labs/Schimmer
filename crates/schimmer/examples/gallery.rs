@@ -2196,6 +2196,8 @@ fn main() {
             Some((w.parse().ok()?, h.parse().ok()?))
         })
         .unwrap_or((1400f32, 860f32));
+    // Its texts are German: the parts speak it too.
+    schimmer::lang::set(schimmer::lang::Lang::De);
     application().with_assets(GalleryAssets).run(move |cx| {
         gpui_kit::init(cx);
         theme::install(cx);

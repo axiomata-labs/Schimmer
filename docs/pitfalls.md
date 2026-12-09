@@ -43,6 +43,11 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   window without the shell draws at GPUI's 16 px, not the look's 14, and every `grown` length 8/7 as large; a test
   that measures one sets the theme's size first (`parts::words_at_own_size`). Pixels a part counts with — a long
   list's rows, a drag's steps — are `grown_px`, measured from the rem now, never the constant alone.
+- **A number field keeps the point.** gpui-base's `NumberInput` reads its text with Rust's `parse::<f64>` and writes
+  a step with `format!`, and has no place to write it otherwise: Schimmer's `NumberField` shows "1.5" in German too.
+  An app reading what someone typed in its own field reads it with `formats::current().parse_number`. gpui-component's
+  own words (a field's menu: Cut, Copy, Paste) have no German yet; `lang::set` sets its locale, so they follow once it
+  has.
 
 ## 2. Looking at a page without a screen
 

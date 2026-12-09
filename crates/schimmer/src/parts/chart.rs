@@ -420,7 +420,7 @@ impl LineChart {
             series: series.into_iter().collect(),
             area: false,
             height: CHART_HEIGHT,
-            format: Rc::new(|value| SharedString::from(format!("{value}"))),
+            format: Rc::new(|value| SharedString::from(crate::formats::current().figure(value))),
         }
     }
 
@@ -627,7 +627,7 @@ impl BarChart {
             labels: labels.into_iter().map(Into::into).collect(),
             values: values.into_iter().collect(),
             height: CHART_HEIGHT,
-            format: Rc::new(|value| SharedString::from(format!("{value}"))),
+            format: Rc::new(|value| SharedString::from(crate::formats::current().figure(value))),
         }
     }
 
@@ -780,7 +780,7 @@ impl PieChart {
                 .map(|(name, amount)| (name.into(), amount.max(0.)))
                 .collect(),
             side: PIE_SIDE,
-            format: Rc::new(|value| SharedString::from(format!("{value}"))),
+            format: Rc::new(|value| SharedString::from(crate::formats::current().figure(value))),
         }
     }
 
@@ -1076,7 +1076,8 @@ impl ScatterChart {
         name: impl Into<SharedString>,
         series: impl IntoIterator<Item = Points>,
     ) -> Self {
-        let plain: Format = Rc::new(|value| SharedString::from(format!("{value}")));
+        let plain: Format =
+            Rc::new(|value| SharedString::from(crate::formats::current().figure(value)));
         Self {
             id: id.into(),
             name: name.into(),
@@ -1318,7 +1319,7 @@ impl Heatmap {
                 .into_iter()
                 .map(|row| row.into_iter().collect())
                 .collect(),
-            format: Rc::new(|value| SharedString::from(format!("{value}"))),
+            format: Rc::new(|value| SharedString::from(crate::formats::current().figure(value))),
         }
     }
 

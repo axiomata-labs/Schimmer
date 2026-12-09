@@ -15,6 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{grown, words_scale};
+use crate::formats::Formats;
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -257,10 +258,10 @@ fn keyed(key: &str, modifiers: &Modifiers) -> Option<(Grip, Point<f32>)> {
 }
 
 /// Where a frame stands, as a screen reader hears it: its left and top, its width and height, in per cent.
-fn spoken(frame: Bounds<f32>) -> String {
-    let cent = |share: f32| (share * PER_CENT).round();
+fn spoken(frame: Bounds<f32>, formats: &Formats) -> String {
+    let cent = |share: f32| formats.percent(f64::from((share * PER_CENT).round()), 0);
     format!(
-        "{} %, {} %, {} % × {} %",
+        "{}, {}, {} × {}",
         cent(frame.origin.x),
         cent(frame.origin.y),
         cent(frame.size.width),
@@ -533,7 +534,7 @@ impl RenderOnce for ImageCrop {
             .p(grown(FULL_REACH / 2.))
             .role(Role::Group)
             .aria_label(self.name)
-            .aria_description(spoken(frame))
+            .aria_description(spoken(frame, &crate::formats::current()))
             .when(usable, |crop| {
                 crop.track_focus(&focus)
                     // A press beside the frame is the crop's too: it moves no window, and the crop takes the focus.
@@ -577,6 +578,7 @@ mod tests {
     use gpui_kit::{Bounds, Modifiers, point, size};
 
     use super::{BIG_STEP, Grip, KEY_STEP, LEAST, dragged, kept, keyed, spoken};
+    use crate::formats::Formats;
 
     fn frame(x: f32, y: f32, width: f32, height: f32) -> Bounds<f32> {
         Bounds {
@@ -712,8 +714,8 @@ mod tests {
     #[test]
     fn a_screen_reader_hears_the_frame_in_per_cent() {
         assert_eq!(
-            spoken(frame(0.1, 0.25, 0.5, 0.333)),
-            "10 %, 25 %, 50 % × 33 %"
+            spoken(frame(0.1, 0.25, 0.5, 0.333), &Formats::of_locale("de-DE")),
+            "10\u{a0}%, 25\u{a0}%, 50\u{a0}% × 33\u{a0}%"
         );
     }
 }

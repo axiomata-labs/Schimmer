@@ -29,7 +29,15 @@ unicode-segmentation = "1"
 # The shell reaches the native window on macOS (`shell/native.rs`): without the system's shadow, its blur masked to the
 # slabs. The versions gpui-kit already brings.
 objc2 = "0.6"
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+# CFLocale, CFCalendar and CFDateFormatter: how the owner writes numbers, days and times (`formats`).
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFCGTypes",
+    "CFLocale",
+    "CFCalendar",
+    "CFDateFormatter",
+    "CFString",
+] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = [
     "std",

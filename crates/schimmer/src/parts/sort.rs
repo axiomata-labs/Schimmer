@@ -103,7 +103,7 @@ impl SortLane {
             key: key.into(),
             name: name.into(),
             items: items.into_iter().collect(),
-            taken_name: "taken up".into(),
+            taken_name: crate::lang::words().taken_up.into(),
             disabled: false,
             on_move: None,
             beside: (None, None),

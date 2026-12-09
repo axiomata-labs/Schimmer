@@ -186,11 +186,9 @@ impl RenderOnce for Rating {
                 )
         };
         let spoken = self.spoken.unwrap_or_else(|| {
-            format!(
-                "{} / {most}",
-                if settable { f32::from(stars) } else { value }
-            )
-            .into()
+            let formats = crate::formats::current();
+            let shown = if settable { f32::from(stars) } else { value };
+            format!("{} / {most}", formats.figure(shown)).into()
         });
         // Asks the app for `to` stars, unless that is what stands.
         let ask = self.on_rate.map(|rate| {

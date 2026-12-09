@@ -374,7 +374,7 @@ impl Toolbar {
             id: id.into(),
             name: name.into(),
             entries: Vec::new(),
-            more: "More".into(),
+            more: crate::lang::words().more.into(),
             at_end: false,
             labels: ToolLabels::Icons,
             down: false,

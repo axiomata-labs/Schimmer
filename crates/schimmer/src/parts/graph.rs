@@ -234,13 +234,15 @@ pub struct GraphWords {
 
 impl Default for GraphWords {
     fn default() -> Self {
+        // In the app's language (`lang::set`).
+        let words = crate::lang::words();
         Self {
-            neutral: "not begun".into(),
-            live: "running".into(),
-            attention: "needs attention".into(),
-            waiting: "waiting".into(),
-            done: "done".into(),
-            failed: "failed".into(),
+            neutral: words.not_begun.into(),
+            live: words.running.into(),
+            attention: words.needs_attention.into(),
+            waiting: words.waiting.into(),
+            done: words.done.into(),
+            failed: words.failed.into(),
         }
     }
 }

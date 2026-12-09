@@ -14,7 +14,11 @@ Lirvel, later by Glut's window and the Studio. Beside the library, `crates/katal
 shows every part in its states with its code — each sample's body is the code shown. The library is one crate:
 
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
-  app's two catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
+  app's two catalogs of texts to show, set once with `lang::set`, and the library's own words in German and English —
+  `lang::words()`, which a part takes wherever the app gives none: "Mehr", a calendar's months, "Strg"), `formats`
+  (how numbers, days and times are written: by the system's region apart from its language, with the owner's own
+  settings on macOS — `shell/native.rs` — and Linux's `LC_TIME`/`LC_NUMERIC`; `formats::set` for an app's own),
+  `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
   and the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over
   the desktop — a rail at the left, top or bottom that folds — or none, and a slab's head (`Slab::head`, `parts::Head`)
   holds the tools and the window's buttons —, slabs that yield as drawers, floats, the system's blur masked to the

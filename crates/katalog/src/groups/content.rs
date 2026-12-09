@@ -177,9 +177,8 @@ fn player(
     media: &Media,
     which: MediaOf,
 ) -> MediaPlayer {
-    let names = MediaNames::new(
-        "Play", "Pause", "Position", "Volume", "Mute", "Unmute", "Speed",
-    );
+    // The library's own names, in the app's language.
+    let names = MediaNames::default();
     let catalog = ctx.catalog.clone();
     let seek = ctx.set(|store, (which, at): (MediaOf, f32)| which(store).at = at);
     let turn = ctx.set(|store, (which, volume): (MediaOf, f32)| {

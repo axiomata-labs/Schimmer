@@ -6,6 +6,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::grown;
+use crate::lang::Words;
 use crate::shell::Palette;
 
 /// A key's height and least width, px: a square for one letter.
@@ -24,13 +25,16 @@ const MAC_MODIFIERS: [(&str, &str); 5] = [
     ("cmd", "⌘"),
     ("fn", "fn"),
 ];
-const PC_MODIFIERS: [(&str, &str); 5] = [
-    ("ctrl", "Ctrl"),
-    ("alt", "Alt"),
-    ("shift", "Shift"),
-    ("cmd", "Super"),
-    ("fn", "Fn"),
-];
+/// The modifiers elsewhere, in the same order, said in the app's language.
+fn pc_modifiers(words: &Words) -> [(&'static str, &'static str); 5] {
+    [
+        ("ctrl", words.ctrl),
+        ("alt", words.alt),
+        ("shift", words.shift),
+        ("cmd", "Super"),
+        ("fn", "Fn"),
+    ]
+}
 
 /// Keys to press together, shown.
 #[derive(IntoElement)]
@@ -59,29 +63,33 @@ impl RenderOnce for Kbd {
             .flex_none()
             .items_center()
             .gap(grown(KEY_GAP))
-            .children(shown(&self.keys, self.mac).into_iter().map(|key| {
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(grown(KEY_SIDE))
-                    .min_w(grown(KEY_SIDE))
-                    .px(grown(KEY_PAD))
-                    .rounded(grown(KEY_CORNER))
-                    .bg(palette.well)
-                    .text_xs()
-                    .text_color(palette.quiet)
-                    .when(key.chars().count() == 1, |key| {
-                        key.font_weight(FontWeight::MEDIUM)
-                    })
-                    .child(key)
-            }))
+            .children(
+                shown(&self.keys, self.mac, crate::lang::words())
+                    .into_iter()
+                    .map(|key| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(grown(KEY_SIDE))
+                            .min_w(grown(KEY_SIDE))
+                            .px(grown(KEY_PAD))
+                            .rounded(grown(KEY_CORNER))
+                            .bg(palette.well)
+                            .text_xs()
+                            .text_color(palette.quiet)
+                            .when(key.chars().count() == 1, |key| {
+                                key.font_weight(FontWeight::MEDIUM)
+                            })
+                            .child(key)
+                    }),
+            )
     }
 }
 
 /// The words of the keys `keys` ("cmd-shift-k") on macOS (`mac`) or elsewhere: the modifiers in the system's order,
 /// then the key. An unknown word stands as it is, a letter capitalised.
-pub(crate) fn shown(keys: &str, mac: bool) -> Vec<SharedString> {
+pub(crate) fn shown(keys: &str, mac: bool, words: &Words) -> Vec<SharedString> {
     // A binding of the minus key ends in "--": the last `-` is the key, not a joint.
     let (mods, key) = match keys.strip_suffix("--") {
         Some(rest) => (rest, "-"),
@@ -101,16 +109,20 @@ pub(crate) fn shown(keys: &str, mac: bool) -> Vec<SharedString> {
             }
         })
         .collect();
-    let table = if mac { MAC_MODIFIERS } else { PC_MODIFIERS };
-    let mut words: Vec<SharedString> = table
+    let table = if mac {
+        MAC_MODIFIERS
+    } else {
+        pc_modifiers(words)
+    };
+    let mut shown: Vec<SharedString> = table
         .iter()
         .filter(|(name, _)| held.iter().any(|word| alias(word) == *name))
         .map(|(_, word)| SharedString::from(*word))
         .collect();
     if !key.is_empty() {
-        words.push(key_word(key, mac));
+        shown.push(key_word(key, mac, words));
     }
-    words
+    shown
 }
 
 /// The one name of a modifier written several ways.
@@ -126,27 +138,27 @@ fn alias(word: &str) -> &'static str {
 }
 
 /// The word of a key that is no modifier.
-fn key_word(key: &str, mac: bool) -> SharedString {
+fn key_word(key: &str, mac: bool, words: &Words) -> SharedString {
     let word = match (key, mac) {
         ("enter", true) => "↩",
-        ("enter", false) => "Enter",
+        ("enter", false) => words.enter,
         ("escape", true) => "⎋",
         ("escape", false) => "Esc",
         ("tab", true) => "⇥",
         ("tab", false) => "Tab",
         ("backspace", true) => "⌫",
-        ("backspace", false) => "Backspace",
+        ("backspace", false) => words.backspace,
         ("delete", true) => "⌦",
-        ("delete", false) => "Del",
+        ("delete", false) => words.delete,
         ("pageup", true) => "⇞",
-        ("pageup", false) => "PgUp",
+        ("pageup", false) => words.page_up,
         ("pagedown", true) => "⇟",
-        ("pagedown", false) => "PgDn",
+        ("pagedown", false) => words.page_down,
         ("home", true) => "↖",
-        ("home", false) => "Home",
+        ("home", false) => words.home,
         ("end", true) => "↘",
-        ("end", false) => "End",
-        ("space", _) => "Space",
+        ("end", false) => words.end,
+        ("space", _) => words.space,
         ("up", _) => "↑",
         ("down", _) => "↓",
         ("left", _) => "←",
@@ -167,9 +179,10 @@ fn capitalised(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::shown;
+    use crate::lang::{Lang, Words};
 
     fn words(keys: &str, mac: bool) -> Vec<String> {
-        shown(keys, mac)
+        shown(keys, mac, Words::of(Lang::En))
             .into_iter()
             .map(|word| word.to_string())
             .collect()
@@ -194,6 +207,18 @@ mod tests {
         assert_eq!(words("ctrl-enter", false), ["Ctrl", "Enter"]);
         assert_eq!(words("escape", false), ["Esc"]);
         assert_eq!(words("f5", false), ["F5"]);
+    }
+
+    #[test]
+    fn off_macos_the_keys_are_said_in_the_app_s_language() {
+        let german = |keys| {
+            shown(keys, false, Words::of(Lang::De))
+                .into_iter()
+                .map(|word| word.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(german("ctrl-shift-delete"), ["Strg", "Umschalt", "Entf"]);
+        assert_eq!(german("home"), ["Pos1"]);
     }
 
     #[test]

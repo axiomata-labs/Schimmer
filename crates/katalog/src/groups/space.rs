@@ -253,15 +253,9 @@ fn aspect(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// The names a colour picker's parts have for a screen reader: the app's.
+/// The names a colour picker's parts have for a screen reader: the library's own, in the app's language.
 fn names() -> ColorNames {
-    ColorNames::new(
-        "Saturation and brightness",
-        "Hue",
-        "Opacity",
-        "Hex",
-        "Presets",
-    )
+    ColorNames::default()
 }
 
 fn color_picker(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

@@ -411,6 +411,14 @@ pub struct BoxNames {
     on: SharedString,
 }
 
+impl Default for BoxNames {
+    /// The names in the app's language (`lang::set`).
+    fn default() -> Self {
+        let words = crate::lang::words();
+        Self::new(words.close, words.back, words.on)
+    }
+}
+
 impl BoxNames {
     /// The names of the keys that close the light box and go back and on through a set.
     pub fn new(

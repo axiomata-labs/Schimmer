@@ -59,6 +59,8 @@ impl Render for Hello {
 }
 
 fn main() {
+    // Its texts are English: the parts speak it too.
+    schimmer::lang::set(schimmer::lang::Lang::En);
     application().with_assets(Assets).run(|cx| {
         gpui_kit::init(cx);
         theme::install(cx);
