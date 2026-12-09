@@ -71,14 +71,22 @@ shows both with `--contrast` and `--text-scale 1.25`. Windows' settings are read
 | Quiet words on a card | 4.28 → **4.90** | 5.04 | 12.2 | 8.4 |
 | A page's name in the rail | 5.08 | 6.08 | 7.2 | 11.7 |
 | Edge of an empty check, radio, switch | 2.09 → **3.12** | 2.53 → **3.63** | 7.0 | 6.2 |
-| Words on the primary action (white on orange) | 3.73 | 7.28 | **4.67** (deeper orange) | 7.28 |
-| Danger's words on a card | 5.90 | 4.16 | 5.90 | **4.60** (brighter red) |
-| Edge of a key or field | 1.41 | 1.60 | 3.52 | 4.01 |
+| Words on the primary action (white on orange) | 3.73 → **4.67** (deeper orange) | 7.28 | 4.67 | 7.28 |
+| Danger's words on a card | 5.90 | 4.16 → **4.60** (brighter red) | 5.90 | 4.60 |
+| Edge of a field, over its well, on a card (#257) | 1.41 → **3.47** | 1.60 → **3.26** | 8.1 | 5.7 |
+| Edge of a key | 1.41 | 1.60 | 3.52 | 4.01 |
 
-Bold is what this pass changed. The test `words_and_marks_read_on_every_ground_and_more_so_under_more_contrast`
-(`shell/paint.rs`) keeps quiet words at 4.5 : 1 and an empty mark's edge at 3 : 1 in both looks, and the primary
-action's and danger's words at 4.5 : 1 under more contrast. A table's row lines and a chart's grid stay faint under
-more contrast too: they guide the eye and mark no state.
+Bold is what the passes changed (#239, then #257). The test
+`words_marks_and_fields_read_on_every_ground_and_more_so_under_more_contrast` (`shell/paint.rs`) keeps quiet words,
+the primary action's words and danger's words at 4.5 : 1 and an empty mark's edge and a field's bounds at 3 : 1 on a
+slab and a card, in both looks, with and without more contrast. Papier's orange is one, deeper, everywhere — the
+primary action, the caret, progress, a link —, and so is Graphit's red.
+
+A field — a well written in, or one that opens a list, a calendar or colours (`parts::bounds`) — wears an edge as
+strong as an empty check's: nothing else tells the well from its ground (WCAG 1.4.11). A key keeps its faint edge: its
+words tell it, and so does an editor's surface, which is a pane of its own. A table's row lines and a chart's grid stay faint under more contrast too: they guide the eye and mark
+no state. An app that gives its own accent (Q22) is given the ink that reads best on it; that this ink reaches 4.5 : 1
+is the app's choice of colour.
 
 ### Text size
 
@@ -96,10 +104,6 @@ whose width the app fixes still cuts a long word short.
 
 - **A listening pass with VoiceOver, later Orca and Narrator** (#256): this pass read the tree VoiceOver is given,
   not what it says aloud, in which order, and how focus moves through it. That takes a person at the machine.
-- **The normal look's contrast where it is below WCAG** (#257): white on the orange primary key in Papier
-  (3.7 : 1), danger's words on a card in Graphit (4.2 : 1), the edge of keys and fields (1.4–1.6 : 1, WCAG asks
-  3 : 1 for a control's bounds). More contrast answers all three; in the normal look they are the owner's choice of
-  colour.
 - **gpui-base's `TimeField` takes no name** (#259): to be asked of gpui-kit.
 
 ## What an app does

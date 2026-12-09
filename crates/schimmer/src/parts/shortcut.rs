@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::intercept::intercept_keys;
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Kbd, focus_of, grown};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Kbd, bounds, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -179,6 +179,8 @@ impl RenderOnce for ShortcutField {
             .pr(grown(SHORTCUT_LEAD))
             .rounded_full()
             .bg(palette.well)
+            .border_1()
+            .border_color(bounds(&palette))
             .text_sm()
             .when(!usable, |field| {
                 field.inert().cursor_not_allowed().opacity(DISABLED)

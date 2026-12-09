@@ -678,11 +678,24 @@ mod tests {
         })
     }
 
+    /// `top` laid over `ground` by its alpha, as an opaque colour.
+    fn laid(top: Hsla, ground: Hsla) -> Hsla {
+        let (top, ground) = (top.to_rgb(), ground.opacity(1.).to_rgb());
+        let blend = |a: f32, b: f32| a * top.a + b * (1. - top.a);
+        Rgba {
+            r: blend(top.r, ground.r),
+            g: blend(top.g, ground.g),
+            b: blend(top.b, ground.b),
+            a: 1.,
+        }
+        .into()
+    }
+
     /// WCAG's least contrast for what marks a control's state (1.4.11).
     const MARKS: f32 = 3.;
 
     #[gpui_kit::test]
-    fn words_and_marks_read_on_every_ground_and_more_so_under_more_contrast(
+    fn words_marks_and_fields_read_on_every_ground_and_more_so_under_more_contrast(
         cx: &mut TestAppContext,
     ) {
         for more_contrast in [false, true] {
@@ -694,7 +707,7 @@ mod tests {
             for appearance in [Appearance::Light, Appearance::Dark] {
                 let palette = dressed(appearance, asked, cx);
                 assert_eq!(palette.contrast, more_contrast);
-                let mut words = vec![
+                let words = vec![
                     (palette.quiet, palette.slab, "quiet words on a slab"),
                     (palette.card_quiet, palette.card, "quiet words on a card"),
                     (
@@ -703,15 +716,13 @@ mod tests {
                         "a page's name in the rail",
                     ),
                     (palette.ink, palette.card, "words on a card"),
-                ];
-                if more_contrast {
-                    words.push((
+                    (
                         palette.accent_ink,
                         palette.accent,
                         "the primary action's words",
-                    ));
-                    words.push((palette.danger, palette.card, "a warning's words on a card"));
-                }
+                    ),
+                    (palette.danger, palette.card, "a warning's words on a card"),
+                ];
                 for (ink, ground, what) in words {
                     let seen = contrast_ratio(ink, ground);
                     assert!(
@@ -724,6 +735,15 @@ mod tests {
                     mark >= MARKS,
                     "an empty check's edge, {appearance:?}: {mark:.2} : 1"
                 );
+                // A field's bounds are drawn over its well, and seen against the ground round it.
+                for ground in [palette.card, palette.slab] {
+                    let edge = laid(crate::parts::bounds(&palette), laid(palette.well, ground));
+                    let seen = contrast_ratio(edge, ground);
+                    assert!(
+                        seen >= MARKS,
+                        "a field's bounds, {appearance:?}: {seen:.2} : 1"
+                    );
+                }
             }
         }
     }

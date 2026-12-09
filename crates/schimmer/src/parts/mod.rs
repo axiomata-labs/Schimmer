@@ -213,6 +213,8 @@ pub(crate) const EDGE: f32 = 0.16;
 pub(crate) const MARK_EDGE: f32 = 0.46;
 /// How deep the empty track of a switch or a slider lies on a light ground: the ink, faint. A well a shade darker
 /// than paper hardly shows there under a light thumb.
+/// How much stronger a field's bounds show under the pointer, of the ink.
+const BOUNDS_HOVER: f32 = 0.2;
 const TRACK_DEEP: f32 = 0.14;
 /// Where a part changing state counts as changed: halfway.
 const HALFWAY: f32 = 0.5;
@@ -268,6 +270,20 @@ pub fn line(palette: &Palette) -> Hsla {
 
 /// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink
 /// faint.
+/// The bounds of a field — a well that is written in, or one that opens a list, a calendar or colours —: as strong as
+/// an empty mark's edge, 3 : 1 on a slab and on a card (WCAG 1.4.11), since nothing else tells the well from its
+/// ground. A key needs no such edge: its words tell it.
+pub(crate) fn bounds(palette: &Palette) -> Hsla {
+    palette.ink.opacity(palette.mark_edge)
+}
+
+/// A field's bounds under the pointer: a step nearer the ink.
+pub(crate) fn bounds_hovered(palette: &Palette) -> Hsla {
+    palette
+        .ink
+        .opacity((palette.mark_edge + BOUNDS_HOVER).min(1.))
+}
+
 fn track(palette: &Palette) -> Hsla {
     if light_ground(palette.card) {
         palette.ink.opacity(TRACK_DEEP)

@@ -14,7 +14,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Popover, focus_of, grown, line};
+use super::{
+    CONTROL_HEIGHT, DISABLED, Inert as _, Popover, bounds, bounds_hovered, focus_of, grown, line,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, ink_on};
 
@@ -755,6 +757,8 @@ impl RenderOnce for ColorPicker {
                             .items_center()
                             .rounded_full()
                             .bg(palette.well)
+                            .border_1()
+                            .border_color(bounds(&palette))
                             // Choosing words in it does not move the window.
                             .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
                             .child(
@@ -888,12 +892,12 @@ impl RenderOnce for ColorField {
             .rounded_full()
             .bg(palette.well)
             .border_1()
-            .border_color(gpui_kit::transparent_black())
+            .border_color(bounds(&palette))
             .text_sm()
             .text_color(palette.ink)
             .when(usable, |pill| {
                 pill.cursor_pointer()
-                    .hover(move |style| style.border_color(palette.ink.opacity(palette.edge)))
+                    .hover(move |style| style.border_color(bounds_hovered(&palette)))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         toggling.update(cx, |state, cx| {

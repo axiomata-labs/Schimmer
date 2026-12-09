@@ -27,7 +27,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::field::inked;
-use super::{DISABLED, HOVER_VEIL, Inert as _, Key, LABEL_LINE, Markdown, Tip, focus_of, grown};
+use super::{
+    DISABLED, HOVER_VEIL, Inert as _, Key, LABEL_LINE, Markdown, Tip, bounds, focus_of, grown,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
 
@@ -741,6 +743,8 @@ impl RenderOnce for ChatInput {
             .p(grown(INPUT_INSET))
             .rounded(grown(INPUT_CORNER))
             .bg(palette.well)
+            .border_1()
+            .border_color(bounds(&palette))
             .text_color(palette.ink)
             .when(!usable, |field| {
                 field.inert().cursor_not_allowed().opacity(DISABLED)

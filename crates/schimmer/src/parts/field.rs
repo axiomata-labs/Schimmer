@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, grown};
+use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, bounds, grown};
 use crate::shell::{Palette, hold_still};
 
 /// The room between the well's edge and what it holds, px.
@@ -26,8 +26,10 @@ const SIGN_GAP: f32 = 6.;
 const SELECTION: f32 = 0.24;
 /// A number field's width, px: room for a few figures between its keys.
 const NUMBER_WIDTH: f32 = 128.;
-/// The side of the − and + keys in a number field, px.
-const STEP_KEY: f32 = CONTROL_HEIGHT - 2. * INSET;
+/// The width of a field's edge, px at the words' own size.
+const EDGE_WIDTH: f32 = 1.;
+/// The side of the − and + keys in a number field, px: as far from the edge above and below as beside.
+const STEP_KEY: f32 = CONTROL_HEIGHT - 2. * (INSET + EDGE_WIDTH);
 
 /// The words of the field `state` in the palette's ink. gpui-kit's input paints them in its theme's colours and sets
 /// those again whenever it is drawn; this paints them over between drawing and painting, so it stands before the
@@ -55,8 +57,16 @@ pub(super) fn inked<M: InputModeKind + 'static>(
     .size_0()
 }
 
-/// The well every field of one line sits in.
-fn well(palette: Palette, focused: bool, disabled: bool, window: &mut Window, cx: &mut App) -> Div {
+/// The well every field of one line sits in, within its bounds — in the colour of danger where what is written in it
+/// is wrong. The edge is always there, so the words do not move when it changes.
+fn well(
+    palette: Palette,
+    focused: bool,
+    disabled: bool,
+    invalid: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     div()
         .relative()
         .flex()
@@ -65,26 +75,25 @@ fn well(palette: Palette, focused: bool, disabled: bool, window: &mut Window, cx
         .px(grown(INSET))
         .rounded_full()
         .bg(palette.well)
+        .border_1()
+        .border_color(edge_of(&palette, invalid))
         .text_color(palette.ink)
         .when(disabled, |well| {
             well.inert().cursor_not_allowed().opacity(DISABLED)
         })
         .when(focused, |well| well.focus_ring_style(window, cx))
+        // The ring tints the edge it finds; a fault keeps its colour under it.
+        .when(invalid && focused, |well| well.border_color(palette.danger))
         // Words are selected by dragging: in a float, that must not move the window.
         .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
 }
 
-/// The edge of a well that holds something wrong: laid over it in the colour of danger, so it takes no room — the
-/// words do not move when it comes and goes — and leaves the focus ring as on every well.
-fn fault_edge(palette: &Palette, corner: Option<f32>) -> Div {
-    let edge = div()
-        .absolute()
-        .inset_0()
-        .border_1()
-        .border_color(palette.danger);
-    match corner {
-        Some(corner) => edge.rounded(grown(corner)),
-        None => edge.rounded_full(),
+/// The edge of a field's well: its bounds, or the colour of danger where what is written in it is wrong.
+fn edge_of(palette: &Palette, invalid: bool) -> Hsla {
+    if invalid {
+        palette.danger
+    } else {
+        bounds(palette)
     }
 }
 
@@ -148,8 +157,7 @@ impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let focused = self.state.focus_handle(cx).is_focused(window);
-        well(palette, focused, self.disabled, window, cx)
-            .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
+        well(palette, focused, self.disabled, self.invalid, window, cx)
             .w_full()
             .pl(grown(LEAD))
             .child(inked(&self.state, palette))
@@ -258,8 +266,7 @@ impl RenderOnce for PasswordField {
         });
         let hidden = !*shows.read(cx);
         let state = self.state.clone();
-        well(palette, focused, self.disabled, window, cx)
-            .when(self.invalid, |well| well.child(fault_edge(&palette, None)))
+        well(palette, focused, self.disabled, self.invalid, window, cx)
             .w_full()
             .pl(grown(LEAD))
             .child(inked(&self.state, palette))
@@ -343,14 +350,16 @@ impl RenderOnce for TextArea {
             .p(grown(INSET))
             .rounded(grown(AREA_CORNER))
             .bg(palette.well)
+            .border_1()
+            .border_color(edge_of(&palette, self.invalid))
             .text_color(palette.ink)
-            .when(self.invalid, |area| {
-                area.child(fault_edge(&palette, Some(AREA_CORNER)))
-            })
             .when(self.disabled, |area| {
                 area.inert().cursor_not_allowed().opacity(DISABLED)
             })
             .when(focused, |area| area.focus_ring_style(window, cx))
+            .when(self.invalid && focused, |area| {
+                area.border_color(palette.danger)
+            })
             .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
             .child(inked(&self.state, palette))
             .child(
@@ -426,7 +435,7 @@ impl RenderOnce for NumberField {
         let focused = self.state.focus_handle(cx).is_focused(window);
         let usable = !self.disabled;
         let (less, more) = self.steps;
-        well(palette, focused, self.disabled, window, cx)
+        well(palette, focused, self.disabled, false, window, cx)
             .flex_none()
             .w(grown(NUMBER_WIDTH))
             .child(inked(&self.state, palette))

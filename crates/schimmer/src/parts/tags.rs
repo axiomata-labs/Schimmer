@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::intercept::intercept_keys;
-use super::{CONTROL_HEIGHT, Chip, DISABLED, Inert as _, grown};
+use super::{CONTROL_HEIGHT, Chip, DISABLED, Inert as _, bounds, grown};
 use crate::shell::{Palette, hold_still};
 
 /// The room inside the well and between its chips, px.
@@ -180,6 +180,8 @@ impl RenderOnce for Tags {
             .p(grown(TAGS_INSET))
             .rounded(grown(TAGS_CORNER))
             .bg(palette.well)
+            .border_1()
+            .border_color(bounds(&palette))
             .text_color(palette.ink)
             .when(!usable, |field| {
                 field.inert().cursor_not_allowed().opacity(DISABLED)

@@ -17,7 +17,9 @@ use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
     sheet,
 };
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, grown, grown_px};
+use super::{
+    CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, bounds, bounds_hovered, grown, grown_px,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -405,9 +407,9 @@ impl RenderOnce for Picker {
             .rounded_full()
             .bg(palette.well)
             .border_1()
-            .border_color(gpui_kit::transparent_black())
+            .border_color(bounds(&palette))
             .when(usable, |pill| {
-                pill.hover(move |style| style.border_color(palette.ink.opacity(palette.edge)))
+                pill.hover(move |style| style.border_color(bounds_hovered(&palette)))
             })
             .text_sm()
             .text_color(palette.ink)

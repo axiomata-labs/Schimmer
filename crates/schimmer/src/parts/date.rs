@@ -18,7 +18,9 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, focus_of, grown, line};
+use super::{
+    CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, bounds, bounds_hovered, focus_of, grown,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -701,13 +703,13 @@ impl RenderOnce for DateField {
             .rounded_full()
             .bg(palette.well)
             .border_1()
-            .border_color(gpui_kit::transparent_black())
+            .border_color(bounds(&palette))
             .text_sm()
             .text_color(palette.ink)
             .when(usable, |pill| {
                 let keyed = toggling.clone();
                 pill.cursor_pointer()
-                    .hover(move |style| style.border_color(palette.ink.opacity(palette.edge)))
+                    .hover(move |style| style.border_color(bounds_hovered(&palette)))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         toggling.update(cx, |state, cx| {
@@ -832,6 +834,8 @@ impl RenderOnce for TimeField {
                 .items_center()
                 .rounded_full()
                 .bg(palette.well)
+                .border_1()
+                .border_color(bounds(&palette))
                 .text_sm()
                 .text_color(palette.ink)
                 // A press on it is its own, and beside the digits still puts the focus in the field.
@@ -845,13 +849,6 @@ impl RenderOnce for TimeField {
                     field.inert().cursor_not_allowed().opacity(DISABLED)
                 })
                 // A field shows where typing goes however it was focused, as a text field does.
-                // The edge is always there, only seen while focused: the digits do not move when it shows.
-                .border_1()
-                .border_color(if focused {
-                    line(&palette)
-                } else {
-                    gpui_kit::transparent_black()
-                })
                 .keyed_ring(focused, window, cx)
                 .child(
                     BaseTimeField::new(self.id, &self.state)

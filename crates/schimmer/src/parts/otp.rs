@@ -8,7 +8,7 @@ use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, Inert as _, grown};
+use super::{DISABLED, Inert as _, bounds, grown};
 use crate::shell::Palette;
 
 /// A cell's width and height, px.
@@ -83,6 +83,8 @@ impl RenderOnce for OtpField {
                     .h(grown(CELL_HEIGHT))
                     .rounded(grown(CELL_CORNER))
                     .bg(palette.well)
+                    .border_1()
+                    .border_color(bounds(&palette))
                     .text_color(palette.ink)
                     .text_xl()
                     .font_weight(FontWeight::MEDIUM)
