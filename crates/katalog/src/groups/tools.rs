@@ -12,7 +12,8 @@ use schimmer::parts::editor::{
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
-    GraphTone, GraphView, GraphWords, HunkAction, Span, Token, Unfold, grown,
+    GraphTone, GraphView, GraphWords, HunkAction, NetworkEdge, NetworkNode, NetworkView, Span,
+    Token, Unfold, grown,
 };
 use schimmer::shell::Palette;
 
@@ -71,6 +72,14 @@ pub fn group() -> Group {
                     state!("Chosen", graph_chosen),
                     state!("Wide", graph_large),
                 ],
+            },
+            Entry {
+                title: "Network",
+                about: "What belongs together: dots coloured by their group round one in the middle, laid out by \
+                        their ties; names beside them, only those that matter when zoomed far out; a few glow now and \
+                        then. Tab goes from the middle outward, the arrows to the nearest dot that way; Enter or \
+                        double-click opens, Esc lets go, F shows everything; ⇧ with the arrows pans, + and − zoom.",
+                states: vec![state!("Known", network), state!("Chosen", network_chosen)],
             },
             Entry {
                 title: "Diff",
@@ -788,6 +797,60 @@ fn graph_large(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         )
         .words(graph_words()),
     )
+}
+
+/// Someone's people, places and topics, round them: the app's data, made anew for each sample.
+fn known() -> (Vec<NetworkNode>, Vec<NetworkEdge>) {
+    let nodes = vec![
+        NetworkNode::new(1, "You").middle(),
+        NetworkNode::new(2, "Ada").group(1).about("person, sister"),
+        NetworkNode::new(3, "Ben").group(1).about("person, friend"),
+        NetworkNode::new(4, "Lisbon").group(2).about("place"),
+        NetworkNode::new(5, "Chess").group(3).about("topic"),
+        NetworkNode::new(6, "Garden shed").group(4).about("project"),
+        NetworkNode::new(7, "Cara")
+            .group(1)
+            .about("person, Ada's daughter"),
+        NetworkNode::new(8, "Old flat")
+            .group(2)
+            .about("place, no longer")
+            .faded(),
+    ];
+    let edges = vec![
+        NetworkEdge::new(1, 2),
+        NetworkEdge::new(1, 3),
+        NetworkEdge::new(1, 4),
+        NetworkEdge::new(1, 5),
+        NetworkEdge::new(1, 6),
+        NetworkEdge::new(2, 4),
+        NetworkEdge::new(2, 7),
+        NetworkEdge::new(3, 5),
+        NetworkEdge::new(1, 8).faded(),
+    ];
+    (nodes, edges)
+}
+
+fn network(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (nodes, edges) = known();
+    graph_room(NetworkView::new("network", "What is known", nodes, edges).into_any_element())
+}
+
+fn network_chosen(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (nodes, edges) = known();
+    graph_room(
+        NetworkView::new("network-chosen", "What is known", nodes, edges)
+            .chosen(Some(2))
+            .into_any_element(),
+    )
+}
+
+/// The room a graph or a network is shown in.
+fn graph_room(view: AnyElement) -> AnyElement {
+    div()
+        .w(grown(GRAPH_WIDTH))
+        .h(grown(GRAPH_HEIGHT))
+        .child(view)
+        .into_any_element()
 }
 
 fn graph_framed(view: GraphView) -> AnyElement {

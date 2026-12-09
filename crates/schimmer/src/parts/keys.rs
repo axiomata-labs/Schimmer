@@ -2071,6 +2071,79 @@ fn a_diff_steps_by_its_keys_tells_its_clicks_and_copies_what_is_chosen(cx: &mut 
     assert_eq!(copied.as_deref(), Some("beta\nBETA\ngamma"));
 }
 
+/// A network of a middle and two nodes, keeping what it was told.
+struct Known {
+    told: Rc<RefCell<Vec<String>>>,
+    chosen: Option<u64>,
+}
+
+impl Render for Known {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use super::{NetworkEdge, NetworkNode, NetworkView};
+        let moved = cx.entity().downgrade();
+        let opened = self.told.clone();
+        let nodes = [
+            NetworkNode::new(1, "You").middle(),
+            NetworkNode::new(2, "Ada").group(1),
+            NetworkNode::new(3, "Ben").group(1),
+        ];
+        let edges = [NetworkEdge::new(1, 2), NetworkEdge::new(1, 3)];
+        div().size_full().child(
+            NetworkView::new("network", "Known", nodes, edges)
+                .chosen(self.chosen)
+                .on_choose(move |id, _, cx| {
+                    moved
+                        .update(cx, |known, cx| {
+                            known.told.borrow_mut().push(format!("choose {id:?}"));
+                            known.chosen = id;
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .on_open(move |id, _, _| opened.borrow_mut().push(format!("open {id}"))),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_network_goes_from_its_middle_outward_by_its_keys_and_opens_a_node(cx: &mut TestAppContext) {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let window = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::parts::words_at_own_size(cx);
+        crate::theme::install(cx);
+        let told = told.clone();
+        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Known { told, chosen: None })
+        })
+        .expect("a test window opens")
+        .0
+    });
+    let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
+
+    visual.simulate_keystrokes("tab right");
+    assert_eq!(
+        last(&told),
+        "choose Some(1)",
+        "the first arrow chooses the middle"
+    );
+    visual.simulate_keystrokes("tab");
+    let next = last(&told);
+    assert!(
+        next == "choose Some(2)" || next == "choose Some(3)",
+        "Tab goes outward: {next}"
+    );
+    visual.simulate_keystrokes("enter");
+    assert_eq!(
+        last(&told),
+        next.replace("choose Some(", "open ").replace(')', "")
+    );
+    visual.simulate_keystrokes("escape");
+    assert_eq!(last(&told), "choose None");
+}
+
 /// A graph of three nodes, keeping what it was told.
 struct Steps {
     told: Rc<RefCell<Vec<String>>>,

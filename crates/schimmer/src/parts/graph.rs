@@ -63,8 +63,8 @@ const CHOSEN_EDGE: f32 = 2.;
 const NODE_EDGE: f32 = 1.;
 /// How far the graph zooms out and in, how near it opens at most, and the room left round a node scrolled into
 /// sight, px.
-const ZOOM_LEAST: f32 = 0.2;
-const ZOOM_MOST: f32 = 2.;
+pub(super) const ZOOM_LEAST: f32 = 0.2;
+pub(super) const ZOOM_MOST: f32 = 2.;
 const FIT_MOST: f32 = 1.;
 const REVEAL_ROOM: f32 = 24.;
 
@@ -606,7 +606,7 @@ fn bend(path: &mut PathBuilder, from: Point<Pixels>, to: Point<Pixels>, least: P
 }
 
 /// The view that shows all of a graph `size` large in `room`, centred, no nearer than its own size.
-fn fitted(size: Size<f32>, room: Size<Pixels>) -> PlaneView {
+pub(super) fn fitted(size: Size<f32>, room: Size<Pixels>) -> PlaneView {
     let (width, height) = (f32::from(room.width), f32::from(room.height));
     let zoom = (width / size.width)
         .min(height / size.height)
@@ -623,7 +623,7 @@ fn fitted(size: Size<f32>, room: Size<Pixels>) -> PlaneView {
 
 /// `view` moved as little as it takes to show `place` in `room`, with room round it; where it cannot fit, its top
 /// left corner is shown.
-fn revealed(view: PlaneView, room: Size<Pixels>, place: Bounds<f32>) -> PlaneView {
+pub(super) fn revealed(view: PlaneView, room: Size<Pixels>, place: Bounds<f32>) -> PlaneView {
     let seen = view.place(place);
     let margin = px(REVEAL_ROOM);
     let along = |start: Pixels, length: Pixels, room: Pixels| {

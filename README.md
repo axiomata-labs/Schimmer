@@ -41,7 +41,8 @@ a key to an editor's surface.
   - The words scale with GNOME's text size, or with an app's own setting (`shell::set_text_scale`), up to twice
     their size; every part grows with them (`parts::grown`).
 - **Tools for developers**
-  - A file's changes (`DiffView`) and a graph of steps (`GraphView`).
+  - A file's changes (`DiffView`), a graph of steps (`GraphView`) and a network of what belongs together
+    (`NetworkView`).
   - A terminal's screen (feature `terminal`) and an editor's surface (feature `editor`), with a language server's
     suggestions and hover card. The app keeps its own parser and editor core; Schimmer draws them and passes on the
     keys, text and pointer.
