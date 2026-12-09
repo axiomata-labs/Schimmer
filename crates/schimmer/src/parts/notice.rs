@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{Key, grown};
+use crate::motion::comes;
 use crate::shell::Palette;
 
 /// The room round its words, and between sign, words and keys, px.
@@ -107,7 +108,7 @@ impl RenderOnce for Notice {
         };
         let urgent = matches!(self.tone, NoticeTone::Warning | NoticeTone::Danger);
         let id = self.id.clone();
-        div()
+        let notice = div()
             .id(self.id)
             // Its words are its own children, each a label a screen reader reads ([`super::words`]).
             .role(if urgent { Role::Alert } else { Role::Status })
@@ -162,6 +163,8 @@ impl RenderOnce for Notice {
                         .quiet()
                         .on_click(move |event, window, cx| handler(event, window, cx)),
                 )
-            })
+            });
+        // It fades in where it comes into a page that is already there; at once under less motion.
+        comes(ElementId::from((id, "comes")), notice, cx)
     }
 }

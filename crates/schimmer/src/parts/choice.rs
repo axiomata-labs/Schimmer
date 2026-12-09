@@ -9,9 +9,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::marker::{Spots, Way};
-use super::{
-    CONTROL_HEIGHT, DISABLED, Inert as _, LIGHT_UP, focus_of, grown, mix, roving, stepped,
-};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, focus_of, grown, mix, roving, stepped};
+use crate::motion::LIGHT_UP;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 

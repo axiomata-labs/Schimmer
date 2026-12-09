@@ -157,9 +157,7 @@ pub use toast::{Toast, ToastHost, show as show_toast};
 pub use toolbar::{ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar};
 
 use std::panic::Location;
-use std::time::Duration;
 
-use gpui_kit::base::Spring;
 use gpui_kit::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, ParentElement as _, Pixels, Rems, SharedString, Styled as _, Text, Window, div,
@@ -211,16 +209,13 @@ pub(crate) const EDGE: f32 = 0.16;
 /// How strongly the edge of an empty mark shows — a check, a radio, a switch that is off: a state that must be seen,
 /// so 3 : 1 on a card, light or dark (WCAG 1.4.11).
 pub(crate) const MARK_EDGE: f32 = 0.46;
-/// How deep the empty track of a switch or a slider lies on a light ground: the ink, faint. A well a shade darker
-/// than paper hardly shows there under a light thumb.
 /// How much stronger a field's bounds show under the pointer, of the ink.
 const BOUNDS_HOVER: f32 = 0.2;
+/// How deep the empty track of a switch or a slider lies on a light ground: the ink, faint. A well a shade darker
+/// than paper hardly shows there under a light thumb.
 const TRACK_DEEP: f32 = 0.14;
 /// Where a part changing state counts as changed: halfway.
 const HALFWAY: f32 = 0.5;
-/// How a chosen option's word takes the ink's opposite: in step with the marker that glides under it, so it never
-/// stands light on the light well or dark on the dark marker.
-const LIGHT_UP: Spring = Spring::new(Duration::from_millis(300)).with_damping(1.);
 /// How much a key lightens under the pointer and darkens pressed, as a veil over its colour.
 pub(crate) const HOVER_VEIL: f32 = 0.08;
 pub(crate) const PRESS_VEIL: f32 = 0.12;
@@ -268,8 +263,6 @@ pub fn line(palette: &Palette) -> Hsla {
     palette.ink.opacity(palette.edge)
 }
 
-/// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink
-/// faint.
 /// The bounds of a field — a well that is written in, or one that opens a list, a calendar or colours —: as strong as
 /// an empty mark's edge, 3 : 1 on a slab and on a card (WCAG 1.4.11), since nothing else tells the well from its
 /// ground. A key needs no such edge: its words tell it.
@@ -284,6 +277,8 @@ pub(crate) fn bounds_hovered(palette: &Palette) -> Hsla {
         .opacity((palette.mark_edge + BOUNDS_HOVER).min(1.))
 }
 
+/// The empty track of a switch or a slider: the well, or on a light ground, where the well hardly shows, the ink
+/// faint.
 fn track(palette: &Palette) -> Hsla {
     if light_ground(palette.card) {
         palette.ink.opacity(TRACK_DEEP)

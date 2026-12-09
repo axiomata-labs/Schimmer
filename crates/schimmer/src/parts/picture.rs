@@ -11,8 +11,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::overlay::Turning;
 use super::{DISABLED, HOVER_VEIL, focus_of, grown, grown_px};
+use crate::motion::Turning;
 use crate::ring::KeyedRing as _;
 use crate::shell::{MARGIN, Palette, SLAB_RADIUS};
 

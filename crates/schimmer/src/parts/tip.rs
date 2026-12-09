@@ -1,6 +1,7 @@
 //! The tooltip: a small sheet that names what the pointer rests on — a key that is only its sign, a chip's ×, a page
 //! in the folded rail — and, where it has one, the keys that do the same ([`Kbd`]). Drawn by Schimmer on gpui-base's
-//! unstyled tooltip, which says "tooltip" to a screen reader; when it shows and where it stands is GPUI's.
+//! unstyled tooltip, which says "tooltip" to a screen reader; when it shows and where it stands is GPUI's. It fades in
+//! as an overlay comes ([`crate::motion::comes`]).
 //!
 //! An element takes it as GPUI's tooltips are taken: `.tooltip(tip("Löschen"))`, or
 //! `.tooltip(move |window, cx| Tip::new(name.clone()).keys("cmd-backspace").build(window, cx))`.
@@ -12,6 +13,7 @@ use gpui_kit::*;
 
 use super::overlay::sheet;
 use super::{Kbd, grown};
+use crate::motion::comes;
 use crate::shell::Palette;
 
 /// The room round its words and between its words and its keys, px.
@@ -61,7 +63,8 @@ impl Render for Tip {
             .font_family(cx.theme().font_family.clone())
             .p(grown(TIP_OFFSET))
             .child(
-                BaseTooltip::new("schimmer-tip").child(
+                BaseTooltip::new("schimmer-tip").child(comes(
+                    "schimmer-tip-comes",
                     sheet(&palette)
                         .rounded(grown(TIP_CORNER))
                         .flex()
@@ -73,7 +76,8 @@ impl Render for Tip {
                         .text_sm()
                         .child(self.text.clone())
                         .when_some(self.keys.clone(), |sheet, keys| sheet.child(Kbd::new(keys))),
-                ),
+                    cx,
+                )),
             )
     }
 }

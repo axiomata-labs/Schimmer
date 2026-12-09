@@ -40,6 +40,7 @@ pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
+use crate::motion::{FOLDS, Turning};
 use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, grown, veiled};
 use crate::ring::KeyedRing as _;
 use crate::theme::{Appearance, Glass};
@@ -62,6 +63,8 @@ const PILL_RADIUS: f32 = f32::MAX;
 /// What a page's name under its icon keeps free of the folded rail's sides, px: room for a name such as
 /// "Einstellungen" or "Pronunciation" in Inter's small size.
 const FOLDED_NAME_INSET: f32 = 10.;
+/// How far a gliding rail has folded where its pages show folded, of the way.
+const HALF_FOLDED: f32 = 0.5;
 /// The rail standing open, folded, and lying, px.
 pub const RAIL_OPEN: f32 = 220.;
 pub const RAIL_FOLDED: f32 = 96.;
@@ -571,6 +574,24 @@ struct State {
     row: Option<Rc<Vec<InRow>>>,
     /// The window's width when its left or right edge was pressed: once it changes, the row's widths are the owner's.
     held_at: Option<f32>,
+    /// The standing rail's fold on its way (open = folded): it glides where the owner folds it, and is there at once
+    /// where the window's width folds it — there the slabs would run past the window while it glides.
+    fold: Turning,
+    /// The room the row was shared in last frame: the same room, a fold is the owner's.
+    fold_room: Option<f32>,
+}
+
+/// Turns the standing rail's fold to `folded`: gliding where the row is shared in the room it had last frame — the
+/// owner folded it —, at once where the window's width changed and folded it.
+fn fold_to(fold: &mut Turning, folded: bool, room: f32, last_room: Option<f32>) {
+    if fold.open == folded {
+        return;
+    }
+    if last_room == Some(room) {
+        fold.turn_in(folded, FOLDS, FOLDS);
+    } else {
+        fold.set(folded);
+    }
 }
 
 /// The window's three buttons for a rail on `side`: in the rail's head, or in the first slab's head where the rail
@@ -858,6 +879,50 @@ impl RenderOnce for Shell {
             folded_by_hand == Some(true) || (folded_by_hand.is_none() && needed > room)
         };
 
+        // How far the standing rail has folded, 0 open to 1 folded: on its way, it and the row share the room by the
+        // width it has come to.
+        let fold = if standing {
+            state.update(cx, |state, _| {
+                fold_to(&mut state.fold, folded, room, state.fold_room);
+                state.fold_room = Some(room);
+            });
+            let (fold, moving) = state.read(cx).fold.shown(cx.reduce_motion());
+            if moving {
+                window.request_animation_frame();
+                let along = (RAIL_OPEN + (RAIL_FOLDED - RAIL_OPEN) * fold) * words;
+                let gliding = arrange(
+                    room - if laid.widths.iter().any(Option::is_none) {
+                        DRAWER_KEYS_ROOM
+                    } else {
+                        0.
+                    },
+                    GAP,
+                    Some((along, along)),
+                    Some(false),
+                    &wants,
+                    edge,
+                );
+                // Only where the same slabs stand in the row: a slab would come and go again while it glides, and the
+                // row would run past the window. Otherwise it is there at once.
+                let same = gliding
+                    .widths
+                    .iter()
+                    .zip(&laid.widths)
+                    .all(|(gliding, laid)| gliding.is_some() == laid.is_some());
+                if same {
+                    laid.widths = gliding.widths;
+                    fold
+                } else {
+                    state.update(cx, |state, _| state.fold.set(folded));
+                    if folded { 1. } else { 0. }
+                }
+            } else {
+                fold
+            }
+        } else {
+            if folded { 1. } else { 0. }
+        };
+
         // In a folded standing rail the three buttons stand in its middle; with the rail at the foot or without a
         // rail — a settings window, a second window —, in the first slab; elsewhere in the rail. Set each time the
         // side changes, also while the window is open.
@@ -932,12 +997,10 @@ impl RenderOnce for Shell {
             state.update(cx, |state, _| state.drawer = None);
         }
 
-        let rail_width = if !standing {
-            0.
-        } else if folded {
-            RAIL_FOLDED * words + GAP
+        let rail_width = if standing {
+            (RAIL_OPEN + (RAIL_FOLDED - RAIL_OPEN) * fold) * words + GAP
         } else {
-            RAIL_OPEN * words + GAP
+            0.
         };
         let keys_room = if drawers.is_empty() {
             0.
@@ -995,7 +1058,7 @@ impl RenderOnce for Shell {
             });
         let rail = self
             .rail
-            .map(|rail| rail_view(rail, folded, &palette, &spots, &state, window, cx));
+            .map(|rail| rail_view(rail, folded, fold, &palette, &spots, &state, window, cx));
         let body = match (side, rail) {
             (_, None) => h_flex().size_full().p(px(MARGIN)).child(row),
             (Side::Left, Some(rail)) => h_flex()
@@ -1592,9 +1655,11 @@ fn moves_window<E: InteractiveElement>(surface: E, state: &Entity<State>) -> E {
 }
 
 /// The rail: open (icons with their names), folded (icons, the name small under each), or lying (a row).
+#[allow(clippy::too_many_arguments)]
 fn rail_view(
     rail: Rail,
     folded: bool,
+    fold: f32,
     palette: &Palette,
     spots: &Spots,
     state: &Entity<State>,
@@ -1650,6 +1715,8 @@ fn rail_view(
                 .text_color(palette.rail_quiet),
             )
     };
+    // The fold key goes by the fold asked for; the pages, while a standing rail glides, by how far it has come.
+    let folded = if lying { folded } else { fold >= HALF_FOLDED };
     let mut row = |index: usize, page: Page| -> AnyElement {
         let here = index == chosen;
         let pick = page.pick;
@@ -1869,13 +1936,8 @@ fn rail_view(
             .child(standing_pages(pages, false))
             .children(apart)
     };
-    let width = if lying {
-        None
-    } else if folded {
-        Some(RAIL_FOLDED)
-    } else {
-        Some(RAIL_OPEN)
-    };
+    // Standing, it is as wide as its fold has come: its pages show folded from halfway, so a name never stands cut.
+    let width = (!lying).then_some(RAIL_OPEN + (RAIL_FOLDED - RAIL_OPEN) * fold);
     noted(
         div()
             .flex_none()
@@ -2017,7 +2079,8 @@ mod tests {
         WindowOptions, div,
     };
 
-    use super::{Page, Rail, Shell, Slab};
+    use super::{Page, Rail, Shell, Slab, fold_to};
+    use crate::motion::Turning;
 
     /// What Inter's ascent and descent take together, of the font size: a label's box at least this tall keeps the
     /// dots over a capital and the tail under the line.
@@ -2035,6 +2098,29 @@ mod tests {
                 .rail(Rail::new().pages([page]).chosen(0))
                 .slab(Slab::new("only", div()))
         }
+    }
+
+    #[test]
+    fn the_rail_glides_where_the_owner_folds_it_and_is_there_at_once_where_the_window_folds_it() {
+        let mut fold = Turning::default();
+        fold_to(&mut fold, true, 1200., Some(1200.));
+        assert!(
+            fold.open && fold.shown(false).1,
+            "folded by hand, it glides"
+        );
+        let mut fold = Turning::default();
+        fold_to(&mut fold, true, 900., Some(910.));
+        assert_eq!(
+            fold.shown(false),
+            (1., false),
+            "folded by a narrower window, at once"
+        );
+        fold_to(&mut fold, true, 900., Some(900.));
+        assert_eq!(
+            fold.shown(false),
+            (1., false),
+            "folded already, nothing moves"
+        );
     }
 
     #[gpui_kit::test]

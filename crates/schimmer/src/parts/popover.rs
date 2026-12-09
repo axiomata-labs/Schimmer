@@ -12,7 +12,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::grown;
-use super::overlay::{HANG, SHEET_CORNER, Turning, WINDOW_ROOM, sheet};
+use super::overlay::{HANG, SHEET_CORNER, WINDOW_ROOM, sheet};
+use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
 /// The room inside a popover and a dialog, px.
@@ -22,8 +23,6 @@ const DIALOG_PAD: f32 = 24.;
 const DIALOG_WIDTH: f32 = 420.;
 const DIALOG_GAP: f32 = 16.;
 const KEYS_GAP: f32 = 8.;
-/// How far a dialog rises as it comes, px.
-const RISE: f32 = 8.;
 
 type Closed = Rc<dyn Fn(&mut Window, &mut App)>;
 

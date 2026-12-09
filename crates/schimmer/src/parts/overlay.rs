@@ -4,7 +4,6 @@
 //! one, Enter or Space to take the lit one, Escape or Tab to close.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, Sizable as _};
@@ -15,9 +14,6 @@ use super::marker::{Spots, Way};
 use super::{DISABLED, Kbd, grown};
 use crate::shell::Palette;
 
-/// How long a sheet takes to come, and to go: it comes at ease and leaves quickly.
-const COMES: Duration = Duration::from_millis(170);
-const GOES: Duration = Duration::from_millis(110);
 /// A sheet's corner, and the room inside it around a menu's items, px.
 pub(super) const SHEET_CORNER: f32 = 16.;
 pub(super) const SHEET_INSET: f32 = 5.;
@@ -33,38 +29,6 @@ pub(super) const HANG: f32 = 6.;
 pub(super) const WINDOW_ROOM: f32 = 8.;
 /// The tallest a menu grows before it scrolls, px.
 pub(super) const MENU_MOST: f32 = 320.;
-
-/// Whether an overlay is open, and since when it comes or goes.
-#[derive(Default)]
-pub(super) struct Turning {
-    pub open: bool,
-    turned: Option<Instant>,
-}
-
-impl Turning {
-    /// Open, or closed: from now on it comes, or goes.
-    pub fn turn(&mut self, open: bool) {
-        if self.open != open {
-            self.open = open;
-            self.turned = Some(Instant::now());
-        }
-    }
-
-    /// How far it has come, 0–1, and whether it is still on its way; at once where it must `still` (reduced motion).
-    pub fn shown(&self, still: bool) -> (f32, bool) {
-        let rest = if self.open { 1. } else { 0. };
-        let Some(turned) = self.turned.filter(|_| !still) else {
-            return (rest, false);
-        };
-        let lasts = if self.open { COMES } else { GOES };
-        let gone = turned.elapsed().as_secs_f32() / lasts.as_secs_f32();
-        if gone >= 1. {
-            return (rest, false);
-        }
-        let eased = ease_out_quint()(gone);
-        (if self.open { eased } else { 1. - eased }, true)
-    }
-}
 
 /// The ground of what floats over the page — a menu, a popover, a toast, or what an app lets follow the pointer (a
 /// thing being dragged): a card's colour, the slabs' edge, a float's shadow. Its colour is solid even on glass: what
@@ -290,7 +254,8 @@ pub(super) fn menu_height(count: usize) -> f32 {
 mod tests {
     use gpui_kit::TestAppContext;
 
-    use super::{Asked, ITEM_HEIGHT, MENU_MOST, Turning, asked, menu_height};
+    use super::{Asked, ITEM_HEIGHT, MENU_MOST, asked, menu_height};
+    use crate::motion::Turning;
 
     #[test]
     fn the_arrows_go_round_and_pass_by_what_cannot_be_taken() {

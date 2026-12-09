@@ -17,9 +17,10 @@ use gpui_kit::*;
 use super::intercept::intercept_keys;
 use super::marker::{Spots, Way};
 use super::overlay::{
-    ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, Turning, WINDOW_ROOM, sheet,
+    ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, sheet,
 };
 use super::{DISABLED, Kbd, grown, line};
+use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
 /// The palette's width, px.
@@ -32,8 +33,6 @@ const FIELD_PAD: f32 = 12.;
 const LIST_MOST: f32 = 340.;
 /// The height of a group's name over its commands, px.
 const GROUP_HEIGHT: f32 = 26.;
-/// How far it rises as it comes, px.
-const RISE: f32 = 8.;
 
 type Run = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type Closed = Rc<dyn Fn(&mut Window, &mut App)>;

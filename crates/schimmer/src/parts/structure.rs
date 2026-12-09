@@ -12,11 +12,13 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::spring;
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, Key, Link, focus_of, grown, line};
+use crate::motion::TURN;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -861,6 +863,18 @@ impl RenderOnce for Tree {
                 let (over_state, over_path, over_tree) =
                     (state.clone(), row.path.clone(), self.id.clone());
                 let leaf = item.leaf;
+                // The chevron turns as its row opens, as a disclosure's does; at once under less motion.
+                let turned = if holds {
+                    spring(
+                        ElementId::from((self.id.clone(), format!("turn{:?}", row.path))),
+                        if open { 1. } else { 0. },
+                        TURN,
+                        window,
+                        cx,
+                    )
+                } else {
+                    0.
+                };
                 let chevron = div()
                     .id(("chevron", at))
                     .flex()
@@ -875,7 +889,7 @@ impl RenderOnce for Tree {
                                 Icon::new(IconName::ChevronRight)
                                     .small()
                                     .text_color(palette.quiet)
-                                    .rotate(radians(if open { QUARTER_TURN } else { 0. })),
+                                    .rotate(radians(QUARTER_TURN * turned)),
                             )
                             // The chevron opens and closes; the row's words choose. The keys go on from its row.
                             .on_click(move |_, window, cx| {

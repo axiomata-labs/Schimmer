@@ -1,8 +1,9 @@
 //! Toasts: a short word that something happened ("Stimme gespeichert."), at the top of the window over the slabs, as a
 //! float; it goes again by itself, or carries a key to undo or to see. Any part of an app shows one with [`show`];
-//! the shell holds them ([`ToastHost`]). A screen reader hears each as it comes.
+//! the shell holds them ([`ToastHost`]). A screen reader hears each as it comes. It comes down a little and fades in,
+//! and fades as it goes — at once under less motion.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{HOVER_VEIL, focus_of, grown};
+use crate::motion::{FAINTEST, GOES, RISE, Turning};
 use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette, ink_on};
 
@@ -82,6 +84,8 @@ struct Toasts {
     /// The toasts the pointer rests on, and the one the focus is in: they stay until left.
     hovered: HashSet<u64>,
     focused: Option<u64>,
+    /// How far each toast has come, or gone: one that goes stays drawn until it is gone.
+    turning: HashMap<u64, Turning>,
 }
 
 impl Toasts {
@@ -89,16 +93,43 @@ impl Toasts {
     fn held(&self, id: u64) -> bool {
         self.hovered.contains(&id) || self.focused == Some(id)
     }
+
+    /// Whether toast `id` is on its way out.
+    fn going(&self, id: u64) -> bool {
+        self.turning.get(&id).is_some_and(|turning| !turning.open)
+    }
 }
 
 impl Global for Toasts {}
 
-/// Takes the toast `id` away, if it still stands.
+/// Takes the toast `id` away, if it still stands: it goes in [`GOES`], at once under less motion.
 fn dismiss(id: u64, cx: &mut App) {
+    let still = cx.reduce_motion();
+    let toasts = cx.default_global::<Toasts>();
+    if toasts.going(id) || !toasts.standing.iter().any(|(at, _)| *at == id) {
+        return;
+    }
+    toasts.hovered.remove(&id);
+    if still {
+        gone(id, cx);
+        return;
+    }
+    toasts.turning.entry(id).or_default().turn(false);
+    cx.refresh_windows();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(GOES).await;
+        cx.update(|cx| gone(id, cx));
+    })
+    .detach();
+}
+
+/// The toast `id` is gone: no longer drawn.
+fn gone(id: u64, cx: &mut App) {
     let toasts = cx.default_global::<Toasts>();
     let before = toasts.standing.len();
     toasts.standing.retain(|(at, _)| *at != id);
     toasts.hovered.remove(&id);
+    toasts.turning.remove(&id);
     if toasts.standing.len() != before {
         cx.refresh_windows();
     }
@@ -115,8 +146,15 @@ pub fn show(toast: Toast, cx: &mut App) {
     let id = toasts.next;
     toasts.next += 1;
     toasts.standing.push((id, toast));
+    let mut coming = Turning::default();
+    coming.turn(true);
+    toasts.turning.insert(id, coming);
+    // The oldest make room at once: what comes is to be watched, not what it pushes out.
     let over = toasts.standing.len().saturating_sub(AT_ONCE);
-    toasts.standing.drain(..over);
+    for (old, _) in toasts.standing.drain(..over) {
+        toasts.turning.remove(&old);
+        toasts.hovered.remove(&old);
+    }
     cx.refresh_windows();
     cx.spawn(async move |cx| {
         // Its time runs out only while nobody reads or reaches it: held, it waits another while.
@@ -156,9 +194,18 @@ impl RenderOnce for ToastHost {
             .try_global::<Toasts>()
             .map(|toasts| toasts.standing.clone())
             .unwrap_or_default();
+        let still = cx.reduce_motion();
         let toasts: Vec<AnyElement> = standing
             .into_iter()
             .map(|(id, toast)| {
+                // It comes down a little from above and fades in, and fades as it goes.
+                let (shown, moving) = cx
+                    .try_global::<Toasts>()
+                    .and_then(|toasts| toasts.turning.get(&id))
+                    .map_or((1., false), |turning| turning.shown(still));
+                if moving {
+                    window.request_animation_frame();
+                }
                 let dismiss_id = ElementId::from(("toast-dismiss", id));
                 let focus = focus_of(&dismiss_id, window, cx);
                 let focused = focus.is_focused(window);
@@ -169,6 +216,13 @@ impl RenderOnce for ToastHost {
                     super::Key::new(SharedString::from(format!("toast-{id}-key")), label)
                         .quiet()
                         .on_click(move |_, window, cx| {
+                            // Going, it does nothing more: its act is done once.
+                            if cx
+                                .try_global::<Toasts>()
+                                .is_some_and(|toasts| toasts.going(id))
+                            {
+                                return;
+                            }
                             act(window, cx);
                             dismiss(id, cx);
                             window.blur(cx);
@@ -180,6 +234,8 @@ impl RenderOnce for ToastHost {
                     .role(Role::Alert)
                     .aria_label(toast.says.clone())
                     .occlude()
+                    .opacity(FAINTEST + (1. - FAINTEST) * shown)
+                    .mt(grown(-RISE * (1. - shown)))
                     .flex()
                     .items_center()
                     .gap(grown(PARTS_GAP))
@@ -258,5 +314,50 @@ impl RenderOnce for ToastHost {
             .items_center()
             .gap(grown(TOAST_GAP))
             .children(toasts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::{GOES, Toast, Toasts, dismiss, show};
+
+    /// The toasts drawn now, and the newest's id.
+    fn standing(cx: &mut TestAppContext) -> (usize, Option<u64>) {
+        cx.update(|cx| {
+            cx.try_global::<Toasts>().map_or((0, None), |toasts| {
+                (
+                    toasts.standing.len(),
+                    toasts.standing.last().map(|(id, _)| *id),
+                )
+            })
+        })
+    }
+
+    #[gpui_kit::test]
+    fn a_toast_that_goes_fades_before_it_is_gone_and_goes_at_once_under_less_motion(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| show(Toast::new("Saved.", "Close"), cx));
+        let (_, Some(id)) = standing(cx) else {
+            panic!("the toast stands");
+        };
+        cx.update(|cx| dismiss(id, cx));
+        assert_eq!(standing(cx).0, 1, "it is still drawn, fading");
+        assert!(cx.update(|cx| cx.global::<Toasts>().going(id)));
+        cx.executor().advance_clock(GOES);
+        cx.run_until_parked();
+        assert_eq!(standing(cx).0, 0, "and gone once it has faded");
+
+        cx.update(|cx| {
+            cx.set_reduce_motion(true);
+            show(Toast::new("Saved.", "Close"), cx);
+        });
+        let (_, Some(id)) = standing(cx) else {
+            panic!("the toast stands");
+        };
+        cx.update(|cx| dismiss(id, cx));
+        assert_eq!(standing(cx).0, 0, "under less motion it goes at once");
     }
 }

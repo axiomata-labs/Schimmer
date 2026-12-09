@@ -10,7 +10,8 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use super::grown;
-use super::overlay::{HANG, Turning, WINDOW_ROOM, sheet};
+use super::overlay::{HANG, WINDOW_ROOM, sheet};
+use crate::motion::Turning;
 use crate::shell::{OnCard, Palette};
 
 /// How long the pointer rests before the card comes, and how long it may be away before the card goes.

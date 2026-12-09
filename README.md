@@ -32,7 +32,8 @@ a key to an editor's surface.
 - **Every part is complete**
   - It takes focus and answers Enter and Space.
   - It has a name a screen reader can say; headings, lists and tables say what they are.
-  - It shows at once under reduced motion.
+  - It moves in one measure (`schimmer::motion`): menus, popovers, toasts, tooltips and notices fade in, chevrons
+    turn, the rail glides as it folds — and all of it is there at once under reduced motion.
   - It keeps its click to itself.
 - **The system's settings for access**
   - Reduced motion, more contrast and less transparency are read from macOS and GNOME, and followed while the app

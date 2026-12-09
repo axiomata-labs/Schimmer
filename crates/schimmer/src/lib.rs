@@ -7,6 +7,7 @@
 //! - [`parts`] — the parts of the floating look, drawn by Schimmer itself, and what a page is built of.
 //! - [`lang`] — which of an app's two catalogs of texts to show.
 //! - [`audio`] — a waveform and a level meter.
+//! - [`motion`] — how long a part takes to come and to go, and the springs it moves by; at once under less motion.
 //! - [`look`] — a window looked at without a screen: a painted desktop behind the glass, the window as a picture.
 //! - [`shell`] — the window as slabs floating over the desktop: a rail, slabs, floats, drawers, the glass masked to
 //!   them (`docs/plans/library.md`).
@@ -18,6 +19,7 @@ pub mod grid;
 pub mod lang;
 pub mod look;
 pub mod menus;
+pub mod motion;
 pub mod parts;
 mod ring;
 pub mod shell;

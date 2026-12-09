@@ -1,17 +1,17 @@
 //! A disclosure: a heading that opens what lies under it, and closes it again — for what is seldom needed ("Mehr
 //! Einstellungen"). An accordion is a stack of them of which one stands open at a time. The chevron turns as it
-//! opens, at once where motion is to be spared; a screen reader hears whether it is open.
+//! opens and what it opens fades in, at once where motion is to be spared; a screen reader hears whether it is open.
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{Button as BaseButton, Spring, spring};
+use gpui_kit::base::{Button as BaseButton, spring};
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{DISABLED, Divider, Inert as _, focus_of, grown};
+use crate::motion::{TURN, comes};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -22,8 +22,6 @@ const OPENED_BELOW: f32 = 12.;
 const CHEVRON_GAP: f32 = 8.;
 /// A quarter turn: the chevron points down once open.
 const QUARTER_TURN: f32 = std::f32::consts::FRAC_PI_2;
-/// The chevron's turn: quick, without overshoot.
-const TURN: Spring = Spring::new(Duration::from_millis(220)).with_damping(1.);
 
 type Toggled = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
@@ -81,6 +79,7 @@ impl RenderOnce for Disclosure {
         let focused = focus.is_focused(window);
         let open = self.open;
         let usable = !self.disabled && self.on_toggle.is_some();
+        let opened = ElementId::from((self.id.clone(), "opened"));
         let turned = spring(
             (self.id.clone(), "turn"),
             if open { 1. } else { 0. },
@@ -129,8 +128,13 @@ impl RenderOnce for Disclosure {
                     )
                     .child(self.title),
             )
+            // What it opens fades in, as an overlay comes; the height is there at once, so nothing under it glides.
             .when(open, |disclosure| {
-                disclosure.child(div().pb(grown(OPENED_BELOW)).child(self.content))
+                disclosure.child(comes(
+                    opened,
+                    div().pb(grown(OPENED_BELOW)).child(self.content),
+                    cx,
+                ))
             })
     }
 }

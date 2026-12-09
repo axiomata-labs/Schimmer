@@ -14,12 +14,12 @@ use gpui_kit::*;
 
 use super::marker::Spots;
 use super::overlay::{
-    Asked, HANG, MenuItem, SHEET_INSET, Taken, Turning, WINDOW_ROOM, asked, items, menu_height,
-    sheet,
+    Asked, HANG, MenuItem, SHEET_INSET, Taken, WINDOW_ROOM, asked, items, menu_height, sheet,
 };
 use super::{
     CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, bounds, bounds_hovered, grown, grown_px,
 };
+use crate::motion::Turning;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 

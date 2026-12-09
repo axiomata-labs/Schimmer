@@ -43,7 +43,10 @@ shows every part in its states with its code — each sample's body is the code 
   windows in the floating look — `window::open`, and `open_once` for its settings, which comes to the front when asked
   again), `files` (the system's dialogs to open files, choose a folder and save as; the answer comes back later, on the
   main thread), `menus` (the app's menus described once: the keys bound in the shell's context, the system's menu bar on
-  macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`).
+  macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`), `motion`
+  (one measure of motion for every part and an app's own: how long a thing comes and goes, how far it rises, the
+  springs it turns by, `Turning` for what stays drawn while it goes, `comes` to fade a thing in — at once under less
+  motion).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).
@@ -72,7 +75,8 @@ time to find out. Measurements and pitfalls go to `docs/`.
   nothing under it is clicked too.
 - **Cross-platform** (macOS, Windows, Linux): what exists on one system only — the window's three buttons in the
   navigation's head — is an extra an app asks for, never what a part depends on.
-- **No magic values**: sizes, radii and durations are named constants with their unit.
+- **No magic values**: sizes, radii and durations are named constants with their unit; how long a part comes and
+  goes, and its springs, come from `motion`.
 - **Every length grows with the words**: a part's sizes are `grown(n)` — `n` px at the words' own size, a rem length —
   so it holds its words at any text scale. `px` only for what belongs to the window (its margins, a popover's
   distance from its edge) or to a drawing (a stroke, a measured point); `grown_px` where a grown length is counted.
