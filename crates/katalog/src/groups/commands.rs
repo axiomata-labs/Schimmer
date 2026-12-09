@@ -8,7 +8,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     Command, CommandPalette, DropdownKey, HoverCard, Key, Link, MenuBar, MenuItem, SplitKey,
-    ToggleGroup, ToggleItem, Tool, Toolbar, grown,
+    ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar, grown,
 };
 use schimmer::undo::{self, Step};
 
@@ -47,10 +47,13 @@ pub fn group() -> Group {
                 title: "Toolbar",
                 about: "Tools in a row, with lines between what belongs together: one stop for the Tab key, \
                         ← → go from tool to tool, Home and End to the ends. What does not fit goes into a menu \
-                        behind the key for more.",
+                        behind the key for more. The tools show their signs, their names or both; standing one \
+                        under the other, they are a palette whose one chosen tool is a mode.",
                 states: vec![
                     state!("Tools", toolbar),
                     state!("Narrow", narrow_toolbar),
+                    state!("Labels", labelled_toolbars),
+                    state!("Palette", tool_palette),
                     state!("Toggles", toggles),
                 ],
             },
@@ -172,6 +175,52 @@ fn narrow_toolbar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .tool(tool("share", "Share", IconName::ExternalLink))
                 .tool(tool("settings", "Settings", IconName::Settings)),
         )
+        .into_any_element()
+}
+
+fn labelled_toolbars(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // The same tools with their names beside their signs, under them, and alone.
+    let tools = |id: &'static str, labels: ToolLabels| {
+        Toolbar::new(id, "Mail")
+            .labels(labels)
+            .tool(Tool::new("reply", "Reply").icon(IconName::Undo2))
+            .tool(Tool::new("copy", "Copy").icon(IconName::Copy).keys("⌘C"))
+            .rule()
+            .tool(Tool::new("find", "Find").icon(IconName::Search).keys("⌘F"))
+    };
+    v_flex()
+        .gap(grown(12.))
+        .child(tools("beside", ToolLabels::Beside))
+        .child(tools("under", ToolLabels::Under))
+        .child(tools("words", ToolLabels::Words))
+        .into_any_element()
+}
+
+fn tool_palette(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // One tool is chosen — a mode —; choosing another moves it there.
+    let choose = Rc::new(ctx.set(|store, pen: usize| store.pen = pen));
+    let signs = [
+        IconName::MousePointer2,
+        IconName::Pencil,
+        IconName::Eraser,
+        IconName::Square,
+    ];
+    let palette = |id: &'static str, labels: ToolLabels, high: f32| {
+        let mut tools = Toolbar::new(id, "Drawing").vertical().labels(labels);
+        for (index, name) in ["Select", "Pen", "Eraser", "Shape"].into_iter().enumerate() {
+            let (choose, chosen) = (Rc::clone(&choose), ctx.store.pen == index);
+            let tool = Tool::new(name, name).icon(signs[index]).chosen(chosen);
+            tools = tools.tool(tool.on_run(move |_, cx| choose(index, cx)));
+        }
+        div().h(grown(high)).child(tools)
+    };
+    // The last too low for all: its last tools go into the menu for more.
+    h_flex()
+        .items_start()
+        .gap(grown(24.))
+        .child(palette("signs", ToolLabels::Icons, 170.))
+        .child(palette("named", ToolLabels::Beside, 170.))
+        .child(palette("low", ToolLabels::Icons, 120.))
         .into_any_element()
 }
 

@@ -47,6 +47,12 @@ pub(crate) enum Half {
 
 /// The corner where two joined keys meet, px: a hair of round, so they read as one pill cut in two.
 const SEAM_CORNER: f32 = 4.;
+/// A key with its name under its sign — a toolbar's that shows both —: its height, the room beside it, between its
+/// sign and its name, and its corners, px.
+const STACKED_HEIGHT: f32 = 46.;
+const STACKED_PAD: f32 = 8.;
+const STACKED_GAP: f32 = 2.;
+const STACKED_CORNER: f32 = 10.;
 
 /// A key. See the module.
 #[derive(IntoElement)]
@@ -78,6 +84,12 @@ pub struct Key {
     /// The focus it tracks where what holds it keeps it — a toolbar, whose arrows go from key to key —, and whether
     /// the Tab key stops at it; else a focus of its own, a stop.
     focus: Option<(FocusHandle, bool)>,
+    /// Whether its word stands small under its sign: a toolbar's key that shows both.
+    stacked: bool,
+    /// Whether it is one of a few of which one is chosen — a palette's tool —, a radio to a screen reader.
+    one_of: bool,
+    /// Whether it fills the width it is given, its sign and word at its start: a tool of a palette.
+    fills: bool,
 }
 
 impl Key {
@@ -102,7 +114,28 @@ impl Key {
             small: false,
             leaves_focus: false,
             focus: None,
+            stacked: false,
+            one_of: false,
+            fills: false,
         }
+    }
+
+    /// One of a few of which one is chosen ([`Key::chosen`]): a screen reader hears a radio, not a toggle.
+    pub(crate) fn one_of(mut self) -> Self {
+        self.one_of = true;
+        self
+    }
+
+    /// It fills the width it is given, its sign and its word at its start: a tool of a palette.
+    pub(crate) fn fills(mut self) -> Self {
+        self.fills = true;
+        self
+    }
+
+    /// Its word small under its sign, the chevron after the word: a toolbar's key that shows both.
+    pub(crate) fn stacked(mut self) -> Self {
+        self.stacked = true;
+        self
     }
 
     /// It tracks `focus`, which what holds it keeps, instead of a focus of its own; the Tab key stops at it only where
@@ -286,11 +319,15 @@ impl RenderOnce for Key {
         } else {
             (veiled(ground, HOVER_VEIL), veiled(ground, PRESS_VEIL))
         };
+        let stacked = self.stacked && self.icon.is_some() && !wordless;
         let (height, pad) = match self.kind {
             Kind::Primary => (PRIMARY_HEIGHT, PRIMARY_PAD),
+            _ if stacked => (STACKED_HEIGHT, STACKED_PAD),
             _ if self.small => (SMALL_HEIGHT, SMALL_PAD),
             _ => (CONTROL_HEIGHT, PAD),
         };
+        // Only a sign is a round key; a sign with a chevron after it is as wide as both.
+        let round = wordless && self.trail.is_none();
         BaseButton::new(self.id)
             .track_focus(&focus)
             .tab_stop(tab_stop)
@@ -300,7 +337,10 @@ impl RenderOnce for Key {
             .disabled(self.disabled)
             .selected(self.chosen)
             // A key that can be chosen is a toggle to a screen reader, and says whether it is.
-            .when(self.toggles, |key| {
+            .when(self.one_of, |key| {
+                key.role(Role::RadioButton).aria_selected(self.chosen)
+            })
+            .when(self.toggles && !self.one_of, |key| {
                 key.aria_toggled(if self.chosen {
                     Toggled::True
                 } else {
@@ -341,10 +381,14 @@ impl RenderOnce for Key {
             .relative()
             .flex_none()
             .h(grown(height))
-            .when(wordless, |key| key.w(grown(height)))
-            .when(!wordless, |key| key.px(grown(pad)))
-            .gap(grown(ICON_GAP))
-            .rounded_full()
+            .when(round && !self.fills, |key| key.w(grown(height)))
+            .when(!round, |key| key.px(grown(pad)))
+            // Its sign and word at its start; stacked, they stay in its middle, as in every key with its word under.
+            .when(self.fills, |key| key.w_full())
+            .when(self.fills && !stacked, |key| key.justify_start())
+            .gap(grown(if stacked { STACKED_GAP } else { ICON_GAP }))
+            .when(stacked, |key| key.flex_col().rounded(grown(STACKED_CORNER)))
+            .when(!stacked, |key| key.rounded_full())
             .when(self.half == Some(Half::Start), |key| {
                 key.rounded_r(grown(SEAM_CORNER)).pr(grown(pad - ICON_GAP))
             })
@@ -355,7 +399,7 @@ impl RenderOnce for Key {
             .border_1()
             .border_color(edge)
             .map(|key| {
-                if self.small {
+                if self.small || stacked {
                     key.text_xs()
                 } else {
                     key.text_sm()
@@ -377,7 +421,22 @@ impl RenderOnce for Key {
             })
             .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
-            .when(!wordless, |key| key.child(self.label))
-            .children(self.trail.map(|icon| Icon::new(icon).small()))
+            .map(|key| {
+                let trail = self.trail.map(|icon| Icon::new(icon).xsmall());
+                if stacked {
+                    // The word and its chevron, a row under the sign.
+                    key.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(grown(STACKED_GAP))
+                            .child(self.label)
+                            .children(trail),
+                    )
+                } else {
+                    key.when(!wordless, |key| key.child(self.label))
+                        .children(self.trail.map(|icon| Icon::new(icon).small()))
+                }
+            })
     }
 }

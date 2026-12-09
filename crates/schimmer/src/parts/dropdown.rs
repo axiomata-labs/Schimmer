@@ -117,6 +117,10 @@ pub struct DropdownKey {
     bare: bool,
     /// The focus it tracks where what holds it keeps it, and whether the Tab key stops at it.
     focus: Option<(FocusHandle, bool)>,
+    /// Whether its word stands small under its sign.
+    stacked: bool,
+    /// Whether it fills the width it is given.
+    fills: bool,
 }
 
 impl DropdownKey {
@@ -138,15 +142,33 @@ impl DropdownKey {
             tooltip: None,
             bare: false,
             focus: None,
+            stacked: false,
+            fills: false,
         }
     }
 
-    /// A key that is only `icon`, without a chevron; `name` is what it opens, in its tooltip and for a screen reader.
-    pub(crate) fn icon_only(mut self, icon: IconName, name: impl Into<SharedString>) -> Self {
-        self.label = SharedString::default();
-        self.icon = Some(icon);
+    /// It fills the width it is given, as [`Key::fills`].
+    pub(crate) fn fills(mut self) -> Self {
+        self.fills = true;
+        self
+    }
+
+    /// Only its sign and its chevron; `name` in its tooltip and for a screen reader.
+    pub(crate) fn wordless(mut self, name: impl Into<SharedString>) -> Self {
         self.tooltip = Some(name.into());
+        self.label = SharedString::default();
+        self
+    }
+
+    /// Without the chevron after its word.
+    pub(crate) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// Its word small under its sign, as [`Key::stacked`].
+    pub(crate) fn stacked(mut self) -> Self {
+        self.stacked = true;
         self
     }
 
@@ -197,6 +219,8 @@ impl RenderOnce for DropdownKey {
             .when_some(self.focus, |key, (focus, tab_stop)| {
                 key.focus(focus, tab_stop)
             })
+            .when(self.stacked, Key::stacked)
+            .when(self.fills, Key::fills)
             .expanded(hung.open)
             .disabled(self.disabled)
             .when_some(self.icon, Key::icon)
@@ -206,6 +230,8 @@ impl RenderOnce for DropdownKey {
         div()
             .flex_none()
             .relative()
+            // A key that fills its width needs its holder to be that wide.
+            .when(self.fills, |held| held.w_full())
             .child(measured(hung.at))
             .child(key)
             .children(hung.sheet)

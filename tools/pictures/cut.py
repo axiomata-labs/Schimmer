@@ -22,16 +22,22 @@ MARGIN = 12
 # How far colours may lie apart and still be one ground (sum over red, green and blue).
 SAME = 12
 # From a code block's top up to the state tabs' middle: an entry with more than one state has its chosen tab there,
-# a pill that stands out of the card's ground.
+# a pill that stands out of the card's ground wherever along the row it is.
 TABS_MIDDLE_ABOVE_CODE = 30
-# How far the chosen tab's pill lies from the card's ground, at the least (sum over red, green and blue).
+# How far the chosen tab's pill lies from the card's ground, at the least (sum over red, green and blue), and how wide
+# it is at the least, px: wider than a chosen row's mark or a line of a sample.
 PILL = 200
+PILL_WIDE = 30
+# How far above the tabs' middle the pill is looked at, px: over its word, which would break it up.
+OVER_WORDS = 9
 # The room kept below the samples, px.
 BELOW_SAMPLES = 14
 # How far in from the card's edges its code block is measured, past the corners' round, px; and where the code
 # block's own padding lies, left of its first letter.
 INSIDE = 60
 CODE_PADDING = 26
+# How many points across a row are looked at to tell the code block's ground from a line of words.
+CODE_SAMPLES = 16
 # The code block's last rows, softened into the card's ground, px.
 EDGE = 2
 
@@ -65,11 +71,28 @@ def card_right(image: Image.Image, left: int, top: int) -> int:
 def code_top(image: Image.Image, left: int, top: int, right: int) -> int:
     """The top of the card's code block: the first row whose both ends differ from the card's ground."""
     ground = image.getpixel((left + 4, top + 12))
+
+    def code_at(y: int) -> bool:
+        near = image.getpixel((left + INSIDE, y))
+        if not apart(near, ground):
+            return False
+        # The block's top padding is one ground across; a line of words that crosses both ends is not.
+        across = range(left + INSIDE, right - INSIDE, max(1, (right - left - 2 * INSIDE) // CODE_SAMPLES))
+        return all(not apart(image.getpixel((x, y)), near) for x in [*across, right - INSIDE])
+
     for y in range(top + 60, image.height):
-        near, far = image.getpixel((left + INSIDE, y)), image.getpixel((right - INSIDE, y))
-        if apart(near, ground) and apart(far, ground) and not apart(near, far):
+        if code_at(y):
             return y
     raise ValueError("no code block under the card")
+
+
+def longest_run(flags: list[bool]) -> int:
+    """The most flags on end that are set."""
+    longest = run = 0
+    for flag in flags:
+        run = run + 1 if flag else 0
+        longest = max(longest, run)
+    return longest
 
 
 def samples_bottom(image: Image.Image, left: int, right: int, code: int) -> int:
@@ -79,9 +102,13 @@ def samples_bottom(image: Image.Image, left: int, right: int, code: int) -> int:
     def empty(y: int) -> bool:
         return not any(apart(image.getpixel((x, y)), ground) for x in range(left + 4, right - 4))
 
-    pill = image.getpixel((left + 24, code - TABS_MIDDLE_ABOVE_CODE))
+    # The chosen tab, the first or another, stands out of the ground somewhere along the tabs' middle.
+    tabs = code - TABS_MIDDLE_ABOVE_CODE - OVER_WORDS
+    stands_out = [
+        sum(abs(a - b) for a, b in zip(image.getpixel((x, tabs)), ground)) > PILL for x in range(left + 4, right - 4)
+    ]
     y = code
-    if sum(abs(a - b) for a, b in zip(pill, ground)) > PILL:
+    if longest_run(stands_out) >= PILL_WIDE:
         y = code - TABS_MIDDLE_ABOVE_CODE
         while not empty(y - 1):
             y -= 1

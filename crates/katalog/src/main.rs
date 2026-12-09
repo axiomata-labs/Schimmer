@@ -34,7 +34,18 @@ use schimmer::menus::{self, Entry, Menu};
 // The icons the catalog shows beyond the ones gpui-kit embeds by default.
 gpui_kit::assets::icon_assets!(
     ExtraIcons,
-    [Bold, Italic, Palette, Underline, Volume2, VolumeX]
+    [
+        Bold,
+        Eraser,
+        Italic,
+        MousePointer2,
+        Palette,
+        Pencil,
+        Square,
+        Underline,
+        Volume2,
+        VolumeX
+    ]
 );
 
 /// gpui-kit's icons and the catalog's extra ones.

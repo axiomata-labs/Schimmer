@@ -123,6 +123,8 @@ impl RenderOnce for Choice {
                     .accessibility_label(label.clone())
                     .aria_selected(here)
                     .track_focus(&focuses[index])
+                    // gpui-base's button sets the Tab stop itself: one stop for the choice, the chosen option.
+                    .tab_stop(index == chosen.min(count.saturating_sub(1)))
                     .when_some(on_key.filter(|_| !disabled), |option, pick| {
                         option.on_key_down(move |event, window, cx| {
                             if let Some(to) = stepped(index, neighbours.len(), event, true) {

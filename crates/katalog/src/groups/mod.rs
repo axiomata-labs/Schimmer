@@ -98,6 +98,8 @@ pub struct Store {
     pub marks: Vec<bool>,
     /// Which of the toolbar's styles are on: bold, italic, underlined.
     pub styles: Vec<bool>,
+    /// The palette's chosen tool.
+    pub pen: usize,
     pub day: Option<NaiveDate>,
     pub span: (Option<NaiveDate>, Option<NaiveDate>),
     pub page: usize,
@@ -312,6 +314,7 @@ impl Store {
             picked: Some(0),
             marks: vec![true, false, false],
             styles: vec![true, false, false],
+            pen: 1,
             day: NaiveDate::from_ymd_opt(2026, 11, 24),
             span: (
                 NaiveDate::from_ymd_opt(2026, 12, 3),

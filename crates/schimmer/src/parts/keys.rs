@@ -99,6 +99,13 @@ fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut Tes
         Some(&("choice", 1)),
         "a key with a modifier is the app's"
     );
+    // Back with the Tab key: the choice is one stop, so the focus goes to the tabs, not to the choice's first option.
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.focus_prev(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "left");
+    assert_eq!(picks.borrow().last(), Some(&("tab", 1)));
 }
 
 /// A window with radios one under the other, the third chosen.
@@ -2296,4 +2303,60 @@ fn a_tool_disabled_while_it_has_the_focus_keeps_it_and_the_arrows_go_on_from_the
     cx.simulate_keystrokes(window, "right");
     press(cx, window, "enter");
     assert_eq!(*log.borrow(), vec!["c"]);
+}
+
+/// A palette of three tools, one chosen, its tools' names beside their signs.
+struct Palette {
+    log: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl Render for Palette {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let tool = |id: &'static str| {
+            let log = Rc::clone(&self.log);
+            super::Tool::new(id, id)
+                .icon(gpui_kit::assets::IconName::Plus)
+                .chosen(id == "pen")
+                .on_run(move |_, _| log.borrow_mut().push(id))
+        };
+        div().h(px(400.)).child(
+            super::Toolbar::new("palette", "Zeichnen")
+                .vertical()
+                .labels(super::ToolLabels::Beside)
+                .tool(tool("select"))
+                .tool(tool("pen"))
+                .rule()
+                .tool(tool("eraser")),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_palette_is_reached_at_its_chosen_tool_and_goes_down_with_the_arrows_up_and_down(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Palette { log: kept })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    // The Tab key stops at the chosen tool; ← → are not the palette's.
+    cx.simulate_keystrokes(window, "right");
+    press(cx, window, "enter");
+    cx.simulate_keystrokes(window, "down down");
+    press(cx, window, "enter");
+    cx.simulate_keystrokes(window, "up up");
+    press(cx, window, "enter");
+    assert_eq!(*log.borrow(), vec!["pen", "eraser", "select"]);
 }

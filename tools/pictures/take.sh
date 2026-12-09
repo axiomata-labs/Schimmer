@@ -55,6 +55,8 @@ shot part-table --entry Table $NARROW
 shot part-progress --entry Progress $NARROW
 shot part-toolbar --light --entry Toolbar --state Tools $NARROW
 shot part-toolbar-narrow --light --entry Toolbar --state Narrow $NARROW
+shot part-toolbar-labels --entry Toolbar --state Labels $NARROW
+shot part-palette --entry Toolbar --state Palette --fold --window 1100x1300
 
 uv run -q --no-project --with pillow python -I tools/pictures/cut.py "$RAW" "$OUT"
 rm -rf "${RAW:?}"

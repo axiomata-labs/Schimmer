@@ -154,7 +154,7 @@ pub use tabs::{Tabs, TabsLook};
 pub use tags::Tags;
 pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
-pub use toolbar::{ToggleGroup, ToggleItem, Tool, Toolbar};
+pub use toolbar::{ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar};
 
 use std::panic::Location;
 use std::time::Duration;

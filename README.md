@@ -48,8 +48,9 @@ a key to an editor's surface.
   - Inter and JetBrains Mono built in.
   - One undo history (⌘Z / ⇧⌘Z).
   - Menus written once: the system's menu bar on macOS, a bar in the window elsewhere.
-  - Toolbars: one stop for the Tab key, the arrows from tool to tool, what does not fit in a menu for more; a slab's
-    head for an app without a rail (`Slab::head`, `Head`).
+  - Toolbars: one stop for the Tab key, the arrows from tool to tool, what does not fit in a menu for more; signs,
+    names or both; a palette of tools down a slab's side, one of them chosen; a slab's head for an app without a
+    rail (`Slab::head`, `Head`).
   - The system's file dialogs.
   - Two languages for an app's texts.
 
@@ -67,6 +68,7 @@ The parts most windows are made of, in Graphit and Papier.
 | ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, and badges, in the light theme](docs/images/part-chips.png) |
 | ![A table with a chosen row](docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](docs/images/part-progress.png) |
 | ![A toolbar: undo and redo, bold pressed, italic, underline and a menu to insert, in the light theme](docs/images/part-toolbar.png) | ![A toolbar in a narrow room: the last tools in the menu behind the key for more, in the light theme](docs/images/part-toolbar-narrow.png) |
+| ![Toolbars whose tools show their names beside their signs, under them, and alone](docs/images/part-toolbar-labels.png) | ![Palettes of drawing tools, one chosen: signs only, with names, and one too low for all](docs/images/part-palette.png) |
 
 ## Gallery
 

@@ -236,6 +236,7 @@ pub struct Tool {
     icon: Option<IconName>,
     keys: Option<SharedString>,
     pressed: Option<bool>,
+    chosen: Option<bool>,
     disabled: bool,
     run: Option<Run>,
     menu: Option<(Vec<MenuItem>, Option<Take>)>,
@@ -250,13 +251,14 @@ impl Tool {
             icon: None,
             keys: None,
             pressed: None,
+            chosen: None,
             disabled: false,
             run: None,
             menu: None,
         }
     }
 
-    /// Its sign: it shows only this, its name in its tooltip; a tool with a menu shows it before its word.
+    /// Its sign: as the toolbar's [`ToolLabels`] say, it shows only this, its name in its tooltip, or its name too.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
@@ -276,6 +278,14 @@ impl Tool {
         self
     }
 
+    /// It is one of a few tools of which one is chosen — the pen of a palette, the hand, the eraser —, `chosen` now:
+    /// the chosen one wears the neutral glass, and a screen reader hears one of a group of radios. The app keeps
+    /// which is chosen and moves it in [`Tool::on_run`].
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = Some(chosen);
+        self
+    }
+
     /// Whether it cannot be used now: fainter, passed by the arrows.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -288,7 +298,8 @@ impl Tool {
         self
     }
 
-    /// It opens `items`; `take` is told the one taken.
+    /// It opens `items`; `take` is told the one taken. A tool with a menu is neither pressed nor chosen: its items
+    /// carry their own checks.
     pub fn menu(
         mut self,
         items: impl IntoIterator<Item = MenuItem>,
@@ -312,11 +323,13 @@ enum Entry {
 struct Held {
     /// The tool the arrows or the pointer reached last: the Tab key comes back to it.
     reached: Option<SharedString>,
-    /// Each tool's width as last drawn, px: those in the menu keep theirs, to know when they fit again.
-    widths: HashMap<SharedString, f32>,
-    /// The size of the words the widths were measured at, px: at another the tools are measured again.
-    rem: f32,
-    /// The width the toolbar is given, px, once it has been measured.
+    /// Each tool's length along the toolbar as last drawn, px: those in the menu keep theirs, to know when they fit
+    /// again.
+    lengths: HashMap<SharedString, f32>,
+    /// How the lengths were measured — the size of the words, px, the labels, the way —: otherwise the tools are
+    /// measured again.
+    measured: Option<(f32, ToolLabels, bool)>,
+    /// The length the toolbar is given, px, once it has been measured.
     room: Option<f32>,
 }
 
@@ -325,7 +338,10 @@ struct Held {
 /// and the Tab key comes back to the tool reached last. It takes the width it is given; the tools that do not fit go,
 /// from its end, into a menu behind a key for more — so it wants a width given it, as a slab, a head or a column
 /// give: in a room only as wide as what it shows, a tool in the menu would not come back. Its id is its own in the
-/// window: the tools' widths and the tool reached are kept by it.
+/// window: the tools' widths and the tool reached are kept by it. A palette ([`Toolbar::vertical`]) wants a height
+/// given it in the same way. Its tools show their signs, their names or both
+/// ([`Toolbar::labels`]); standing one under the other ([`Toolbar::vertical`]) they are a palette, whose tools are
+/// mostly modes of which one is chosen ([`Tool::chosen`]).
 #[derive(IntoElement)]
 pub struct Toolbar {
     id: ElementId,
@@ -333,6 +349,22 @@ pub struct Toolbar {
     entries: Vec<Entry>,
     more: SharedString,
     at_end: bool,
+    labels: ToolLabels,
+    down: bool,
+}
+
+/// How the tools of a [`Toolbar`] show themselves. A tool without a sign shows its name in each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolLabels {
+    /// Only its sign, its name in its tooltip.
+    #[default]
+    Icons,
+    /// Its sign and its name beside it.
+    Beside,
+    /// Its sign and its name small under it: a taller toolbar, as the head of a document's window.
+    Under,
+    /// Only its name.
+    Words,
 }
 
 impl Toolbar {
@@ -344,10 +376,25 @@ impl Toolbar {
             entries: Vec::new(),
             more: "More".into(),
             at_end: false,
+            labels: ToolLabels::Icons,
+            down: false,
         }
     }
 
-    /// It stands at the end of the width it is given, not at its start: at a head's end.
+    /// How its tools show themselves: only their signs unless said otherwise. An app may let its owner choose.
+    pub fn labels(mut self, labels: ToolLabels) -> Self {
+        self.labels = labels;
+        self
+    }
+
+    /// Its tools stand one under the other — a palette at a slab's side —, ↑ ↓ go from tool to tool, and those that
+    /// do not fit the height it is given go into the menu for more; with their names, each fills the palette's width.
+    pub fn vertical(mut self) -> Self {
+        self.down = true;
+        self
+    }
+
+    /// It stands at the end of the room it is given, not at its start: at a head's end.
     pub fn at_end(mut self) -> Self {
         self.at_end = true;
         self
@@ -377,12 +424,15 @@ impl RenderOnce for Toolbar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let held = window.use_keyed_state((self.id.clone(), "toolbar"), cx, |_, _| Held::default());
-        let rem = f32::from(window.rem_size());
-        // Widths measured at another size of the words are no longer theirs; those of tools gone are forgotten.
+        let (labels, down) = (self.labels, self.down);
+        let measured = (f32::from(window.rem_size()), labels, down);
+        // Lengths measured at another size of the words, with other labels or the other way are no longer theirs;
+        // those of tools gone are forgotten.
         held.update(cx, |held, _| {
-            if held.rem != rem {
-                held.rem = rem;
-                held.widths.clear();
+            if held.measured != Some(measured) {
+                held.measured = Some(measured);
+                held.lengths.clear();
+                held.room = None;
             }
             let tools: Vec<&SharedString> = self
                 .entries
@@ -392,7 +442,7 @@ impl RenderOnce for Toolbar {
                     Entry::Rule => None,
                 })
                 .collect();
-            held.widths.retain(|id, _| tools.contains(&id));
+            held.lengths.retain(|id, _| tools.contains(&id));
         });
         let gap = f32::from(grown_px(TOOLBAR_GAP, window));
         let widths: Vec<Option<f32>> = {
@@ -400,7 +450,7 @@ impl RenderOnce for Toolbar {
             self.entries
                 .iter()
                 .map(|entry| match entry {
-                    Entry::Tool(tool) => held.widths.get(&tool.id).copied(),
+                    Entry::Tool(tool) => held.lengths.get(&tool.id).copied(),
                     Entry::Rule => Some(f32::from(grown_px(RULE_WIDTH + 2. * RULE_ROOM, window))),
                 })
                 .collect()
@@ -410,7 +460,7 @@ impl RenderOnce for Toolbar {
             .iter()
             .map(|entry| matches!(entry, Entry::Rule))
             .collect();
-        // The room for the tools: inside the toolbar's inset and its edge.
+        // The room for the tools: inside the toolbar's inset and its edge. The key for more is as long as it is wide.
         let insets = 2. * f32::from(grown_px(TOOLBAR_INSET, window)) + 2. * EDGE;
         let inside = held.read(cx).room.map(|room| room - insets);
         let more_width = f32::from(grown_px(CONTROL_HEIGHT, window));
@@ -450,7 +500,13 @@ impl RenderOnce for Toolbar {
             })
             .collect();
         stops.extend(more_focus.map(|focus| (MORE.into(), focus)));
-        let reached = held.read(cx).reached.clone();
+        // Before any is reached, the Tab key stops at the chosen tool of a palette, as at a group of radios.
+        // One in the menu for more: the key for more stands for it.
+        let chosen = entries.iter().chain(&hidden).find_map(|entry| match entry {
+            Entry::Tool(tool) if tool.chosen == Some(true) => Some(tool.id.clone()),
+            _ => None,
+        });
+        let reached = held.read(cx).reached.clone().or(chosen);
         let stop = reached
             .and_then(|reached| {
                 stops.iter().position(|(id, _)| *id == reached).or_else(|| {
@@ -486,25 +542,32 @@ impl RenderOnce for Toolbar {
                 Entry::Tool(tool) => {
                     let id = tool_id(&tool);
                     let focus = focus_for(&tool.id);
-                    let width = (held.clone(), tool.id.clone());
+                    let length = (held.clone(), tool.id.clone());
                     let reach = reacher(&held, tool.id.clone());
                     div()
                         .relative()
                         .flex_none()
                         .child(measure(move |bounds, cx| {
-                            let (held, tool) = (&width.0, width.1.clone());
-                            let wide = f32::from(bounds.size.width);
-                            let was = held.read(cx).widths.get(&tool).copied();
-                            if was.is_none_or(|was| (was - wide).abs() >= REMEASURE) {
+                            let (held, tool) = (&length.0, length.1.clone());
+                            let long = f32::from(along_of(bounds.size, down));
+                            let was = held.read(cx).lengths.get(&tool).copied();
+                            if was.is_none_or(|was| (was - long).abs() >= REMEASURE) {
                                 held.update(cx, |held, cx| {
-                                    held.widths.insert(tool, wide);
+                                    held.lengths.insert(tool, long);
                                     cx.notify();
                                 });
                             }
                         }))
-                        .child(tool_key(tool, id, focus, reach))
+                        .child(tool_key(tool, id, focus, labels, down, reach))
                         .into_any_element()
                 }
+                // Across the palette, as wide as its tools.
+                Entry::Rule if down => div()
+                    .flex_none()
+                    .h(grown(RULE_WIDTH))
+                    .m(grown(RULE_ROOM))
+                    .bg(rule)
+                    .into_any_element(),
                 Entry::Rule => div()
                     .flex_none()
                     .w(grown(RULE_WIDTH))
@@ -518,8 +581,24 @@ impl RenderOnce for Toolbar {
             let (menu, acts) = overflow(hidden);
             let reach = reacher(&held, MORE.into());
             let tab_stop = stops.len() - 1 == stop;
-            DropdownKey::new(more_id, SharedString::default(), menu)
-                .icon_only(IconName::Ellipsis, self.more.clone())
+            // A round key, as long as the room for it counts it — in a palette with the tools' names, a row with its
+            // own name as long as a key is high.
+            let worded = down && labels != ToolLabels::Icons;
+            let look = Look::of(
+                Some(IconName::Ellipsis),
+                if worded {
+                    ToolLabels::Beside
+                } else {
+                    ToolLabels::Icons
+                },
+                down,
+            );
+            DropdownKey::new(more_id, self.more.clone(), menu)
+                .when_some(look.icon, DropdownKey::icon)
+                .when(!look.worded, |key| key.wordless(self.more.clone()))
+                .bare()
+                .when(look.stacked, DropdownKey::stacked)
+                .when(look.fills, DropdownKey::fills)
                 .quiet()
                 .when_some(
                     stops.last().map(|(_, focus)| focus.clone()),
@@ -552,18 +631,18 @@ impl RenderOnce for Toolbar {
             .relative()
             .flex()
             .items_center()
+            .when(down, |room| room.flex_col().h_full().min_h_0())
+            .when(!down, |room| room.w_full().min_w_0())
             .when(self.at_end, |room| room.justify_end())
-            .w_full()
-            .min_w_0()
             .child(measure(move |bounds, cx| {
-                let wide = f32::from(bounds.size.width);
+                let long = f32::from(along_of(bounds.size, down));
                 if room
                     .read(cx)
                     .room
-                    .is_none_or(|was| (was - wide).abs() >= REMEASURE)
+                    .is_none_or(|was| (was - long).abs() >= REMEASURE)
                 {
                     room.update(cx, |held, cx| {
-                        held.room = Some(wide);
+                        held.room = Some(long);
                         cx.notify();
                     });
                 }
@@ -573,10 +652,21 @@ impl RenderOnce for Toolbar {
                     .id(self.id)
                     .role(Role::Toolbar)
                     .aria_label(self.name)
-                    .aria_orientation(Orientation::Horizontal)
+                    .aria_orientation(if down {
+                        Orientation::Vertical
+                    } else {
+                        Orientation::Horizontal
+                    })
                     .flex_none()
                     .p(grown(TOOLBAR_INSET))
-                    .rounded_full()
+                    // A palette with its tools' names is a slab's column, its corners those of a card.
+                    .map(|bar| {
+                        if down && labels != ToolLabels::Icons {
+                            bar.rounded(grown(PALETTE_CORNER))
+                        } else {
+                            bar.rounded_full()
+                        }
+                    })
                     .bg(palette.card)
                     .border_1()
                     .border_color(line(&palette))
@@ -592,7 +682,7 @@ impl RenderOnce for Toolbar {
                         };
                         let usable: Vec<bool> =
                             arrows.iter().map(|(_, _, usable)| *usable).collect();
-                        let Some(to) = along(from, &usable, event) else {
+                        let Some(to) = along(from, &usable, down, event) else {
                             return;
                         };
                         cx.stop_propagation();
@@ -608,6 +698,7 @@ impl RenderOnce for Toolbar {
                         div()
                             .flex()
                             .items_center()
+                            .when(down, |tools| tools.flex_col().items_stretch())
                             .gap(grown(TOOLBAR_GAP))
                             .children(items)
                             .children(more_key),
@@ -620,8 +711,15 @@ impl RenderOnce for Toolbar {
 const MORE: &str = "\u{0}more";
 /// The width of a line between groups, px.
 const RULE_WIDTH: f32 = 1.;
+/// The corners of a palette whose tools show their names, px: a card's.
+const PALETTE_CORNER: f32 = 14.;
 
-/// How far a measured width may move before what fits is worked out again, px: less is a rounding of the layout.
+/// A size's length along a toolbar: its height where the toolbar goes down.
+fn along_of(size: Size<Pixels>, down: bool) -> Pixels {
+    if down { size.height } else { size.width }
+}
+
+/// How far a measured length may move before what fits is worked out again, px: less is a rounding of the layout.
 const REMEASURE: f32 = 0.5;
 /// A toolbar's edge, px: a hairline, as `border_1`.
 const EDGE: f32 = 1.;
@@ -645,18 +743,25 @@ fn reacher(held: &Entity<Held>, id: SharedString) -> impl Fn(&mut App) + 'static
     }
 }
 
-/// The key of `tool`, tracking the toolbar's `focus` for it, a Tab stop where told.
+/// The key of `tool`, tracking the toolbar's `focus` for it, a Tab stop where told, showing itself as `labels` say;
+/// in a palette that goes `down` with the tools' names, it fills the palette's width.
 fn tool_key(
     tool: Tool,
     id: ElementId,
     focus: (FocusHandle, bool),
+    labels: ToolLabels,
+    down: bool,
     reach: impl Fn(&mut App) + 'static,
 ) -> AnyElement {
     let reach = Rc::new(reach);
+    let look = Look::of(tool.icon, labels, down);
     if let Some((items, take)) = tool.menu {
         let reached = Rc::clone(&reach);
-        return DropdownKey::new(id, tool.name, items)
-            .when_some(tool.icon, DropdownKey::icon)
+        return DropdownKey::new(id, tool.name.clone(), items)
+            .when_some(look.icon, DropdownKey::icon)
+            .when(!look.worded, |key| key.wordless(tool.name))
+            .when(look.stacked, DropdownKey::stacked)
+            .when(look.fills, DropdownKey::fills)
             .quiet()
             .disabled(tool.disabled)
             .focus(focus.0, focus.1)
@@ -668,17 +773,21 @@ fn tool_key(
             })
             .into_any_element();
     }
-    let key = match tool.icon {
-        Some(icon) => Key::icon_only(id, icon, tool.name.clone()),
-        // A word with keys shows them in a tooltip that names it again.
-        None => Key::new(id, tool.name.clone())
+    let key = match look.icon {
+        Some(icon) if !look.worded => Key::icon_only(id, icon, tool.name.clone()),
+        // A name shown with keys shows them in a tooltip that names it again.
+        icon => Key::new(id, tool.name.clone())
+            .when_some(icon, Key::icon)
             .when(tool.keys.is_some(), |key| key.tooltip(tool.name.clone())),
     };
     key.quiet()
+        .when(look.stacked, Key::stacked)
+        .when(look.fills, Key::fills)
         .disabled(tool.disabled)
         .focus(focus.0, focus.1)
         .when_some(tool.keys, Key::tooltip_keys)
         .when_some(tool.pressed, Key::chosen)
+        .when_some(tool.chosen, |key, chosen| key.chosen(chosen).one_of())
         .when_some(tool.run, |key, run| {
             key.on_click(move |_, window, cx| {
                 reach(cx);
@@ -686,6 +795,33 @@ fn tool_key(
             })
         })
         .into_any_element()
+}
+
+/// How a tool's key shows itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Look {
+    /// The sign it shows.
+    icon: Option<IconName>,
+    /// Whether its name shows.
+    worded: bool,
+    /// Whether its name stands under its sign.
+    stacked: bool,
+    /// Whether it fills the toolbar's width: a palette's tool with its name.
+    fills: bool,
+}
+
+impl Look {
+    /// The look of a tool with `icon` in a toolbar whose tools show themselves as `labels` say, going `down` or not.
+    fn of(icon: Option<IconName>, labels: ToolLabels, down: bool) -> Self {
+        let icon = icon.filter(|_| labels != ToolLabels::Words);
+        let worded = icon.is_none() || labels != ToolLabels::Icons;
+        Self {
+            icon,
+            worded,
+            stacked: labels == ToolLabels::Under && icon.is_some(),
+            fills: down && worded,
+        }
+    }
 }
 
 /// What an item of the menu for more does.
@@ -730,7 +866,7 @@ fn overflow(hidden: Vec<Entry>) -> (Vec<MenuItem>, Rc<Vec<Act>>) {
                 if let Some(keys) = tool.keys {
                     item = item.keys(keys);
                 }
-                if let Some(on) = tool.pressed {
+                if let Some(on) = tool.pressed.or(tool.chosen) {
                     item = item.checked(on);
                 }
                 vec![(item, Act::Run(tool.run))]
@@ -797,17 +933,20 @@ fn fitting(
         .unwrap_or(0)
 }
 
-/// The stop an arrow, Home or End `event` goes to from stop `from` among stops that are `usable` or not: the next
-/// usable one that way, none past the ends; none for another key, or one held with a modifier, which is the app's.
-fn along(from: usize, usable: &[bool], event: &KeyDownEvent) -> Option<usize> {
+/// The stop an arrow, Home or End `event` goes to from stop `from` among stops that are `usable` or not, in a
+/// toolbar that goes `down` or across: the next usable one that way, none past the ends; none for another key, an
+/// arrow across the way, or a key held with a modifier, which is the app's.
+fn along(from: usize, usable: &[bool], down: bool, event: &KeyDownEvent) -> Option<usize> {
     if event.keystroke.modifiers.modified() {
         return None;
     }
     let mut ahead = (from + 1..usable.len()).filter(|&to| usable[to]);
     let mut behind = (0..from).rev().filter(|&to| usable[to]);
     match event.keystroke.key.as_str() {
-        "right" => ahead.next(),
-        "left" => behind.next(),
+        "down" if down => ahead.next(),
+        "up" if down => behind.next(),
+        "right" if !down => ahead.next(),
+        "left" if !down => behind.next(),
         "home" => usable.iter().position(|usable| *usable),
         "end" => usable.iter().rposition(|usable| *usable),
         _ => None,
@@ -819,7 +958,9 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use super::{Act, Entry, MenuItem, Tool, fitting, overflow};
+    use gpui_kit::assets::IconName;
+
+    use super::{Act, Entry, Look, MenuItem, Tool, ToolLabels, fitting, overflow};
 
     const NONE: [bool; 4] = [false; 4];
 
@@ -909,5 +1050,49 @@ mod tests {
             "the second item of the tool's own menu"
         );
         assert!(matches!(acts[4], Act::Run(None)));
+    }
+
+    #[test]
+    fn a_tool_shows_its_sign_its_name_or_both_and_its_name_where_it_has_no_sign() {
+        let sign = Some(IconName::Plus);
+        let look = |icon, labels, down| {
+            let look = Look::of(icon, labels, down);
+            (look.icon.is_some(), look.worded, look.stacked, look.fills)
+        };
+        assert_eq!(
+            look(sign, ToolLabels::Icons, false),
+            (true, false, false, false)
+        );
+        assert_eq!(
+            look(sign, ToolLabels::Beside, false),
+            (true, true, false, false)
+        );
+        assert_eq!(
+            look(sign, ToolLabels::Under, false),
+            (true, true, true, false)
+        );
+        assert_eq!(
+            look(sign, ToolLabels::Words, false),
+            (false, true, false, false)
+        );
+        assert_eq!(
+            look(None, ToolLabels::Icons, false),
+            (false, true, false, false),
+            "no sign: its name"
+        );
+        assert_eq!(
+            look(None, ToolLabels::Under, false),
+            (false, true, false, false),
+            "nothing to stand under"
+        );
+        // Down a palette, a tool with its name fills the palette's width; one with only its sign is round.
+        assert_eq!(
+            look(sign, ToolLabels::Beside, true),
+            (true, true, false, true)
+        );
+        assert_eq!(
+            look(sign, ToolLabels::Icons, true),
+            (true, false, false, false)
+        );
     }
 }
