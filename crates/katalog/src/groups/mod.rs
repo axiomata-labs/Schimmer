@@ -96,6 +96,8 @@ pub struct Store {
     /// The stars the rating sample was given.
     pub stars: u8,
     pub marks: Vec<bool>,
+    /// Which of the toolbar's styles are on: bold, italic, underlined.
+    pub styles: Vec<bool>,
     pub day: Option<NaiveDate>,
     pub span: (Option<NaiveDate>, Option<NaiveDate>),
     pub page: usize,
@@ -309,6 +311,7 @@ impl Store {
             tab: 0,
             picked: Some(0),
             marks: vec![true, false, false],
+            styles: vec![true, false, false],
             day: NaiveDate::from_ymd_opt(2026, 11, 24),
             span: (
                 NaiveDate::from_ymd_opt(2026, 12, 3),

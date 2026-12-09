@@ -111,6 +111,12 @@ pub struct DropdownKey {
     disabled: bool,
     /// What a screen reader hears in place of its word.
     spoken: Option<SharedString>,
+    /// Its name in a tooltip: for a key with only a sign.
+    tooltip: Option<SharedString>,
+    /// Whether it goes without the chevron after its word: a toolbar's key for more.
+    bare: bool,
+    /// The focus it tracks where what holds it keeps it, and whether the Tab key stops at it.
+    focus: Option<(FocusHandle, bool)>,
 }
 
 impl DropdownKey {
@@ -129,7 +135,25 @@ impl DropdownKey {
             quiet: false,
             disabled: false,
             spoken: None,
+            tooltip: None,
+            bare: false,
+            focus: None,
         }
+    }
+
+    /// A key that is only `icon`, without a chevron; `name` is what it opens, in its tooltip and for a screen reader.
+    pub(crate) fn icon_only(mut self, icon: IconName, name: impl Into<SharedString>) -> Self {
+        self.label = SharedString::default();
+        self.icon = Some(icon);
+        self.tooltip = Some(name.into());
+        self.bare = true;
+        self
+    }
+
+    /// It tracks `focus`, which what holds it keeps, instead of a focus of its own; a Tab stop only where `tab_stop`.
+    pub(crate) fn focus(mut self, focus: FocusHandle, tab_stop: bool) -> Self {
+        self.focus = Some((focus, tab_stop));
+        self
     }
 
     /// What a screen reader hears in place of its word ("Geschwindigkeit: 1,5×" for a key that says "1,5×").
@@ -168,7 +192,11 @@ impl RenderOnce for DropdownKey {
         let hung = hang(&self.id, &self.items, self.take, None, window, cx);
         let (state, items) = (hung.state.clone(), Rc::new(self.items));
         let key = Key::new(self.id, self.label)
-            .trail(IconName::ChevronDown)
+            .when(!self.bare, |key| key.trail(IconName::ChevronDown))
+            .when_some(self.tooltip, Key::tooltip)
+            .when_some(self.focus, |key, (focus, tab_stop)| {
+                key.focus(focus, tab_stop)
+            })
             .expanded(hung.open)
             .disabled(self.disabled)
             .when_some(self.icon, Key::icon)

@@ -32,7 +32,10 @@ use groups::{Ctx, Group, Store};
 use schimmer::menus::{self, Entry, Menu};
 
 // The icons the catalog shows beyond the ones gpui-kit embeds by default.
-gpui_kit::assets::icon_assets!(ExtraIcons, [Palette, Volume2, VolumeX]);
+gpui_kit::assets::icon_assets!(
+    ExtraIcons,
+    [Bold, Italic, Palette, Underline, Volume2, VolumeX]
+);
 
 /// gpui-kit's icons and the catalog's extra ones.
 struct CatalogAssets;
@@ -548,6 +551,7 @@ fn main() {
     });
     let contrast = flag("--contrast");
     let folded = flag("--fold");
+    let second = flag("--second");
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -629,27 +633,40 @@ fn main() {
             .side(sight.side)
             .title("Schimmer Catalog");
         let desk = shot.is_some();
-        let opened = window::open(&opening, cx, |window, cx| {
-            cx.new(|cx| {
-                let focus = cx.focus_handle();
-                window.focus(&focus, cx);
-                Catalog {
-                    sight,
-                    page: first_page,
-                    store: Store::new(window, cx),
-                    groups: Rc::new(groups::all()),
-                    shown: HashMap::new(),
-                    trying: Trying::default(),
-                    desk,
-                    only: only.clone(),
-                    only_state: only_state.clone(),
-                    folded,
-                    focus,
-                }
+        // The second window alone, as the catalog's, to be looked at or drawn into a picture.
+        let opened = if second {
+            let opening = Opening::main(width, height)
+                .side(Side::Bottom)
+                .title("Second window");
+            let dark = desk.then_some(!sight.light);
+            window::open(&opening, cx, |_, cx| {
+                cx.new(|_| groups::windows::Second { desk: dark })
             })
-        });
+            .map(|(window, _)| window)
+        } else {
+            window::open(&opening, cx, |window, cx| {
+                cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    window.focus(&focus, cx);
+                    Catalog {
+                        sight,
+                        page: first_page,
+                        store: Store::new(window, cx),
+                        groups: Rc::new(groups::all()),
+                        shown: HashMap::new(),
+                        trying: Trying::default(),
+                        desk,
+                        only: only.clone(),
+                        only_state: only_state.clone(),
+                        folded,
+                        focus,
+                    }
+                })
+            })
+            .map(|(window, _)| window)
+        };
         match opened {
-            Ok((window, _)) => {
+            Ok(window) => {
                 if let Some(path) = shot {
                     schimmer::look::shoot(window, path, cx);
                 } else if let Some(path) = heard {

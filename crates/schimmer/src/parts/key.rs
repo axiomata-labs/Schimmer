@@ -75,6 +75,9 @@ pub struct Key {
     leaves_focus: bool,
     /// What a screen reader hears in place of its word ("Seite 5" for a key that says "5").
     spoken: Option<SharedString>,
+    /// The focus it tracks where what holds it keeps it — a toolbar, whose arrows go from key to key —, and whether
+    /// the Tab key stops at it; else a focus of its own, a stop.
+    focus: Option<(FocusHandle, bool)>,
 }
 
 impl Key {
@@ -98,7 +101,15 @@ impl Key {
             spoken: None,
             small: false,
             leaves_focus: false,
+            focus: None,
         }
+    }
+
+    /// It tracks `focus`, which what holds it keeps, instead of a focus of its own; the Tab key stops at it only where
+    /// `tab_stop` — one stop for a group whose arrows go from key to key.
+    pub(crate) fn focus(mut self, focus: FocusHandle, tab_stop: bool) -> Self {
+        self.focus = Some((focus, tab_stop));
+        self
     }
 
     /// What a screen reader hears in place of its word.
@@ -227,7 +238,11 @@ pub(crate) fn veiled(colour: Hsla, amount: f32) -> Hsla {
 impl RenderOnce for Key {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let focus = focus_of(&self.id, window, cx);
+        // gpui-base's button sets the Tab stop on the focus it tracks: its own word counts, not the handle's.
+        let (focus, tab_stop) = match self.focus.clone() {
+            Some(held) => held,
+            None => (focus_of(&self.id, window, cx), true),
+        };
         let focused = focus.is_focused(window);
         let usable = !self.disabled;
         let wordless = self.label.is_empty();
@@ -278,6 +293,7 @@ impl RenderOnce for Key {
         };
         BaseButton::new(self.id)
             .track_focus(&focus)
+            .tab_stop(tab_stop)
             .when(self.leaves_focus, |key| {
                 key.focusable(false).tab_stop(false)
             })

@@ -16,8 +16,9 @@ shows every part in its states with its code — each sample's body is the code 
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
   app's two catalogs of texts to show), `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
   and the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over
-  the desktop — a rail at the left, top or bottom that folds, slabs that yield as drawers, floats, the system's blur
-  masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
+  the desktop — a rail at the left, top or bottom that folds — or none, and a slab's head (`Slab::head`, `parts::Head`)
+  holds the tools and the window's buttons —, slabs that yield as drawers, floats, the system's blur masked to the
+  slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
   `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
   draws, `shell/native.rs` holds what only macOS does, `shell/frame.rs` the frame the shell draws on Linux — the
   window's keys and the margin told to the compositor, `shell/needs.rs` the system's settings for access: less motion,

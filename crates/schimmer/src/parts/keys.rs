@@ -2161,3 +2161,139 @@ fn a_graph_goes_from_node_to_node_by_its_keys_and_opens_one(cx: &mut TestAppCont
         "⇧Tab goes back through the nodes"
     );
 }
+
+/// A window with a toolbar of four tools, the second disabled, a toggle group and a key after them.
+struct Tools {
+    log: Rc<RefCell<Vec<&'static str>>>,
+    /// Whether the first tool cannot be used now.
+    first_off: bool,
+}
+
+impl Render for Tools {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let tool = |id: &'static str| {
+            let log = Rc::clone(&self.log);
+            super::Tool::new(id, id).on_run(move |_, _| log.borrow_mut().push(id))
+        };
+        let (after, toggled) = (Rc::clone(&self.log), Rc::clone(&self.log));
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                super::Toolbar::new("tools", "Werkzeuge")
+                    .tool(tool("a").disabled(self.first_off))
+                    .tool(tool("b").disabled(true))
+                    .rule()
+                    .tool(tool("c"))
+                    .tool(tool("d")),
+            )
+            .child(
+                super::ToggleGroup::new(
+                    "marks",
+                    "Auszeichnung",
+                    [super::ToggleItem::word("F"), super::ToggleItem::word("K")],
+                )
+                .on_toggle(move |_, _, _, _| toggled.borrow_mut().push("toggle")),
+            )
+            .child(
+                super::Key::new("after", "Danach")
+                    .on_click(move |_, _, _| after.borrow_mut().push("after")),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn a_toolbar_is_one_stop_its_arrows_pass_what_cannot_be_used_and_tab_comes_back_to_the_tool_reached(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Tools {
+                    log: kept,
+                    first_off: false,
+                })
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    press(cx, window, "enter");
+    // → passes the disabled tool and the line; End and Home go to the ends.
+    cx.simulate_keystrokes(window, "right");
+    press(cx, window, "enter");
+    cx.simulate_keystrokes(window, "end");
+    press(cx, window, "enter");
+    cx.simulate_keystrokes(window, "home");
+    press(cx, window, "enter");
+    assert_eq!(*log.borrow(), vec!["a", "c", "d", "a"]);
+    // The toolbar and the toggle group are one stop each: the Tab key goes on to the key after them, and back to
+    // the tool reached last.
+    cx.simulate_keystrokes(window, "right");
+    cx.run_until_parked();
+    let tab = |cx: &mut TestAppContext, on: bool| {
+        cx.update_window(window, |_, window, cx| {
+            if on {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    tab(cx, true);
+    tab(cx, true);
+    press(cx, window, "enter");
+    tab(cx, false);
+    tab(cx, false);
+    press(cx, window, "enter");
+    assert_eq!(log.borrow()[4..], ["after", "c"]);
+}
+
+#[gpui_kit::test]
+fn a_tool_disabled_while_it_has_the_focus_keeps_it_and_the_arrows_go_on_from_there(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let mut tools = None;
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                let made = cx.new(|_| Tools {
+                    log: kept,
+                    first_off: false,
+                });
+                tools = Some(made.clone());
+                made
+            })
+        })
+        .expect("a test window opens")
+        .0;
+    let tools = tools.expect("the window's view is made");
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    // The first tool, which has the focus, is pressed and cannot be used any more — as Undo with nothing to undo.
+    cx.update(|cx| {
+        tools.update(cx, |tools, cx| {
+            tools.first_off = true;
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "right");
+    press(cx, window, "enter");
+    assert_eq!(*log.borrow(), vec!["c"]);
+}

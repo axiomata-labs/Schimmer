@@ -21,13 +21,13 @@ use schimmer::menus::{self, Entry, Menu};
 use schimmer::parts::{
     Accordion, Avatar, Badge, BadgeTone, BoxNames, Breadcrumb, Calendar, CalendarNames, Card,
     Check, Chip, Choice, Column, Combobox, Command, CommandPalette, ContextMenu, DateField, Dialog,
-    Disclosure, Divider, DropTakes, DropZone, DropdownKey, EmptyState, Facts, Figure, Fit, Form,
-    FormField, HoverCard, Kbd, Key, Link, LongList, MenuBar, MenuItem, NaiveDate, Notice,
-    NoticeTone, NumberField, Order, OtpField, Pagination, PasswordField, Picker, Picture, Pictures,
-    Popover, Progress, Radio, Radios, Row, SearchField, SectionHeading, SettingRow, ShortcutField,
-    Skeleton, Slider, Spinner, Split, SplitKey, Statement, Stepper, Switch as Toggle, Table, Tabs,
-    TabsLook, Tags, TextArea, TextField, TimeField, Tip, Toast, ToggleGroup, ToggleItem, Toolbar,
-    Tree, TreeItem, Trend, show_toast,
+    Disclosure, Divider, DropTakes, DropZone, EmptyState, Facts, Figure, Fit, Form, FormField,
+    HoverCard, Kbd, Key, Link, LongList, MenuBar, MenuItem, NaiveDate, Notice, NoticeTone,
+    NumberField, Order, OtpField, Pagination, PasswordField, Picker, Picture, Pictures, Popover,
+    Progress, Radio, Radios, Row, SearchField, SectionHeading, SettingRow, ShortcutField, Skeleton,
+    Slider, Spinner, Split, SplitKey, Statement, Stepper, Switch as Toggle, Table, Tabs, TabsLook,
+    Tags, TextArea, TextField, TimeField, Tip, Toast, Tool, Toolbar, Tree, TreeItem, Trend,
+    show_toast,
 };
 use schimmer::parts::{
     AspectRatio, BarChart, Carousel, CodeView, ColorField, ColorNames, ColorPicker, Datelike as _,
@@ -1091,44 +1091,40 @@ impl Gallery {
             did.clone(),
             did.clone(),
         );
+        let mark = |index: usize, tool: Tool| {
+            let (on, marks) = (self.marks[index], marks.clone());
+            tool.pressed(on).on_run(move |_, cx| {
+                marks
+                    .update(cx, |gallery, cx| {
+                        gallery.marks[index] = !on;
+                        cx.notify();
+                    })
+                    .ok();
+            })
+        };
         let toolbar = Toolbar::new("tools", "Werkzeuge")
-            .child(
-                ToggleGroup::new(
-                    "marks",
-                    "Auszeichnung",
-                    [
-                        ToggleItem::icon(IconName::Bold, "Fett"),
-                        ToggleItem::icon(IconName::Italic, "Kursiv"),
-                        ToggleItem::icon(IconName::Underline, "Unterstrichen"),
-                    ],
-                )
-                .on(self.marks.clone())
-                .on_toggle(move |index, on, _, cx| {
-                    marks
-                        .update(cx, |gallery, cx| {
-                            gallery.marks[index] = on;
-                            cx.notify();
-                        })
-                        .ok();
-                }),
-            )
+            .more_name("Mehr")
+            .tool(mark(0, Tool::new("bold", "Fett").icon(IconName::Bold)))
+            .tool(mark(
+                1,
+                Tool::new("italic", "Kursiv").icon(IconName::Italic),
+            ))
+            .tool(mark(
+                2,
+                Tool::new("underline", "Unterstrichen").icon(IconName::Underline),
+            ))
             .rule()
-            .child(
-                DropdownKey::new(
-                    "insert",
-                    "Einfügen",
-                    [
-                        MenuItem::new("Bild").icon(IconName::Image),
-                        MenuItem::new("Tabelle"),
-                        MenuItem::new("Trennlinie"),
-                    ],
-                )
-                .quiet()
-                .on_take(move |index, _, cx| on_drop(format!("Einfügen, Eintrag {index}"), cx)),
-            )
+            .tool(Tool::new("insert", "Einfügen").menu(
+                [
+                    MenuItem::new("Bild").icon(IconName::Image),
+                    MenuItem::new("Tabelle"),
+                    MenuItem::new("Trennlinie"),
+                ],
+                move |index, _, cx| on_drop(format!("Einfügen, Eintrag {index}"), cx),
+            ))
             .rule()
-            .child(Key::icon_only("undo", IconName::Undo2, "Rückgängig").quiet())
-            .child(Key::icon_only("redo", IconName::Redo2, "Wiederholen").quiet());
+            .tool(Tool::new("undo", "Rückgängig").icon(IconName::Undo2))
+            .tool(Tool::new("redo", "Wiederholen").icon(IconName::Redo2));
         let bar = MenuBar::new("menus", "Menüs")
             .menu(
                 menus[0],

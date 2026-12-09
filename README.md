@@ -48,6 +48,8 @@ a key to an editor's surface.
   - Inter and JetBrains Mono built in.
   - One undo history (⌘Z / ⇧⌘Z).
   - Menus written once: the system's menu bar on macOS, a bar in the window elsewhere.
+  - Toolbars: one stop for the Tab key, the arrows from tool to tool, what does not fit in a menu for more; a slab's
+    head for an app without a rail (`Slab::head`, `Head`).
   - The system's file dialogs.
   - Two languages for an app's texts.
 
@@ -64,6 +66,7 @@ The parts most windows are made of, in Graphit and Papier.
 | ![A form with labels beside the fields, a required mark and an error](docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](docs/images/part-setting.png) |
 | ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, and badges, in the light theme](docs/images/part-chips.png) |
 | ![A table with a chosen row](docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](docs/images/part-progress.png) |
+| ![A toolbar: undo and redo, bold pressed, italic, underline and a menu to insert, in the light theme](docs/images/part-toolbar.png) | ![A toolbar in a narrow room: the last tools in the menu behind the key for more, in the light theme](docs/images/part-toolbar-narrow.png) |
 
 ## Gallery
 
@@ -90,6 +93,12 @@ The rail folds to its icons, by its arrow or with ⌘0, and where the window gro
 It can stand at the top as well, here in Papier:
 
 <img alt="The catalog in the light theme with the rail along the top" src="docs/images/rail-top-light.png">
+
+An app needs no rail: then a slab's head holds its tools, its title and the window's three buttons, and a drag on it
+moves the window:
+
+<img alt="A window without a rail in the light theme: a head with tools at both ends and a title in the middle"
+     src="docs/images/head-light.png">
 
 ## The catalog
 

@@ -1,8 +1,11 @@
-//! A toolbar and a toggle group. The toggle group: a few keys side by side in a well, each on or off on its own —
-//! bold, italic, underlined —; those on wear the ink. It is one stop for the Tab key: the arrows go from key to key,
-//! Enter or Space turn the one with the focus. The toolbar: a row on a card's ground that holds keys, dropdown keys
-//! and toggle groups, with thin lines between what belongs together; a screen reader hears it by its name.
+//! A toolbar and a toggle group. The toggle group: a few keys side by side in a well, each on or off on its own — bold,
+//! italic, underlined —; those on wear the ink. It is one stop for the Tab key: the arrows go from key to key, Enter or
+//! Space turn the one with the focus. The toolbar: a row on a card's ground that holds keys, keys that are on or off
+//! and keys that open a menu ([`Tool`]), with thin lines between what belongs together; a screen reader hears it by its
+//! name. It is one stop for the Tab key, the arrows go from tool to tool, and what does not fit goes into a menu behind
+//! a key for more.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -11,7 +14,10 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CONTROL_HEIGHT, DISABLED, Inert as _, focus_of, grown, line, roving, stepped};
+use super::{
+    CONTROL_HEIGHT, DISABLED, DropdownKey, Inert as _, Key, MenuItem, focus_of, grown, grown_px,
+    line, roving, stepped,
+};
 use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette};
 
@@ -143,6 +149,8 @@ impl RenderOnce for ToggleGroup {
                 let name = item.label.clone();
                 BaseButton::new(ids[index].clone())
                     .track_focus(&focuses[index])
+                    // gpui-base's button sets the Tab stop itself: one stop for the group.
+                    .tab_stop(index == stop)
                     .disabled(disabled)
                     .selected(on)
                     .aria_toggled(if on {
@@ -216,12 +224,115 @@ impl RenderOnce for ToggleGroup {
     }
 }
 
-/// A row of tools.
+type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+type Take = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// A tool of a [`Toolbar`]: a key that does something, one that is on or off, or one that opens a menu. Its name is
+/// what a screen reader says, and its item in the menu of the tools that do not fit.
+#[derive(Clone)]
+pub struct Tool {
+    id: SharedString,
+    name: SharedString,
+    icon: Option<IconName>,
+    keys: Option<SharedString>,
+    pressed: Option<bool>,
+    disabled: bool,
+    run: Option<Run>,
+    menu: Option<(Vec<MenuItem>, Option<Take>)>,
+}
+
+impl Tool {
+    /// A tool `id` — one of its own in its toolbar — named `name`: its word, or its tooltip where it shows a sign.
+    pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            icon: None,
+            keys: None,
+            pressed: None,
+            disabled: false,
+            run: None,
+            menu: None,
+        }
+    }
+
+    /// Its sign: it shows only this, its name in its tooltip; a tool with a menu shows it before its word.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The keys that do the same ("⌘B"): in its tooltip, and beside it in the menu of what does not fit. A tool with
+    /// a menu shows none: its items carry their own.
+    pub fn keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.keys = Some(keys.into());
+        self
+    }
+
+    /// It is on or off — bold, a grid shown —, `on` now: on, it wears the neutral glass, and a screen reader hears
+    /// that it is pressed.
+    pub fn pressed(mut self, on: bool) -> Self {
+        self.pressed = Some(on);
+        self
+    }
+
+    /// Whether it cannot be used now: fainter, passed by the arrows.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Called when it is used: a click, Enter or Space, or its item in the menu of what does not fit.
+    pub fn on_run(mut self, run: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.run = Some(Rc::new(run));
+        self
+    }
+
+    /// It opens `items`; `take` is told the one taken.
+    pub fn menu(
+        mut self,
+        items: impl IntoIterator<Item = MenuItem>,
+        take: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.menu = Some((items.into_iter().collect(), Some(Rc::new(take))));
+        self
+    }
+}
+
+/// What a toolbar holds, in its order.
+#[derive(Clone)]
+enum Entry {
+    Tool(Tool),
+    /// A thin line between what belongs together.
+    Rule,
+}
+
+/// What a toolbar keeps from frame to frame.
+#[derive(Default)]
+struct Held {
+    /// The tool the arrows or the pointer reached last: the Tab key comes back to it.
+    reached: Option<SharedString>,
+    /// Each tool's width as last drawn, px: those in the menu keep theirs, to know when they fit again.
+    widths: HashMap<SharedString, f32>,
+    /// The size of the words the widths were measured at, px: at another the tools are measured again.
+    rem: f32,
+    /// The width the toolbar is given, px, once it has been measured.
+    room: Option<f32>,
+}
+
+/// A row of tools — keys, keys that are on or off, keys that open a menu — with thin lines between what belongs
+/// together. It is one stop for the Tab key: the arrows go from tool to tool, Home and End to the first and the last,
+/// and the Tab key comes back to the tool reached last. It takes the width it is given; the tools that do not fit go,
+/// from its end, into a menu behind a key for more — so it wants a width given it, as a slab, a head or a column
+/// give: in a room only as wide as what it shows, a tool in the menu would not come back. Its id is its own in the
+/// window: the tools' widths and the tool reached are kept by it.
 #[derive(IntoElement)]
 pub struct Toolbar {
     id: ElementId,
     name: SharedString,
-    items: Vec<Option<AnyElement>>,
+    entries: Vec<Entry>,
+    more: SharedString,
+    at_end: bool,
 }
 
 impl Toolbar {
@@ -230,55 +341,573 @@ impl Toolbar {
         Self {
             id: id.into(),
             name: name.into(),
-            items: Vec::new(),
+            entries: Vec::new(),
+            more: "More".into(),
+            at_end: false,
         }
     }
 
-    /// A tool at its end: a key, a dropdown key, a toggle group.
-    pub fn child(mut self, tool: impl IntoElement) -> Self {
-        self.items.push(Some(tool.into_any_element()));
+    /// It stands at the end of the width it is given, not at its start: at a head's end.
+    pub fn at_end(mut self) -> Self {
+        self.at_end = true;
+        self
+    }
+
+    /// A tool at its end.
+    pub fn tool(mut self, tool: Tool) -> Self {
+        self.entries.push(Entry::Tool(tool));
         self
     }
 
     /// A thin line at its end, between what belongs together.
     pub fn rule(mut self) -> Self {
-        self.items.push(None);
+        self.entries.push(Entry::Rule);
+        self
+    }
+
+    /// The name of the key that holds the tools that do not fit, in its tooltip and for a screen reader; "More"
+    /// unless said otherwise.
+    pub fn more_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.more = name.into();
         self
     }
 }
 
 impl RenderOnce for Toolbar {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let rule = line(&palette.on_card());
-        let items = self.items.into_iter().map(|item| match item {
-            Some(tool) => tool,
-            None => div()
-                .flex_none()
-                .w(grown(1.))
-                .h(grown(RULE_HEIGHT))
-                .mx(grown(RULE_ROOM))
-                .bg(rule)
-                .into_any_element(),
+        let held = window.use_keyed_state((self.id.clone(), "toolbar"), cx, |_, _| Held::default());
+        let rem = f32::from(window.rem_size());
+        // Widths measured at another size of the words are no longer theirs; those of tools gone are forgotten.
+        held.update(cx, |held, _| {
+            if held.rem != rem {
+                held.rem = rem;
+                held.widths.clear();
+            }
+            let tools: Vec<&SharedString> = self
+                .entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    Entry::Tool(tool) => Some(&tool.id),
+                    Entry::Rule => None,
+                })
+                .collect();
+            held.widths.retain(|id, _| tools.contains(&id));
         });
-        super::own_width(
-            div()
-                .id(self.id)
-                .role(Role::Toolbar)
-                .aria_label(self.name)
-                .flex_none()
-                .p(grown(TOOLBAR_INSET))
-                .rounded_full()
-                .bg(palette.card)
-                .border_1()
-                .border_color(line(&palette))
-                .child(OnCard::new(
+        let gap = f32::from(grown_px(TOOLBAR_GAP, window));
+        let widths: Vec<Option<f32>> = {
+            let held = held.read(cx);
+            self.entries
+                .iter()
+                .map(|entry| match entry {
+                    Entry::Tool(tool) => held.widths.get(&tool.id).copied(),
+                    Entry::Rule => Some(f32::from(grown_px(RULE_WIDTH + 2. * RULE_ROOM, window))),
+                })
+                .collect()
+        };
+        let rules: Vec<bool> = self
+            .entries
+            .iter()
+            .map(|entry| matches!(entry, Entry::Rule))
+            .collect();
+        // The room for the tools: inside the toolbar's inset and its edge.
+        let insets = 2. * f32::from(grown_px(TOOLBAR_INSET, window)) + 2. * EDGE;
+        let inside = held.read(cx).room.map(|room| room - insets);
+        let more_width = f32::from(grown_px(CONTROL_HEIGHT, window));
+        let shown = fitting(&widths, &rules, gap, inside, more_width);
+
+        // Every tool's focus, shown or in the menu: one in the menu that had the focus hands it to the key for more.
+        let tool_id = |tool: &Tool| ElementId::from((self.id.clone(), tool.id.clone()));
+        let more_id = ElementId::from((self.id.clone(), SharedString::from("more")));
+        let focuses: HashMap<SharedString, FocusHandle> = self
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Tool(tool) => Some((tool.id.clone(), focus_of(&tool_id(tool), window, cx))),
+                Entry::Rule => None,
+            })
+            .collect();
+        let mut entries = self.entries;
+        let hidden = entries.split_off(shown);
+        let more = hidden.iter().any(|entry| matches!(entry, Entry::Tool(_)));
+        let more_focus = more.then(|| focus_of(&more_id, window, cx));
+        if let Some(more_focus) = more_focus.clone()
+            && hidden.iter().any(
+                |entry| matches!(entry, Entry::Tool(tool) if focuses[&tool.id].is_focused(window)),
+            )
+        {
+            window.defer(cx, move |window, cx| window.focus(&more_focus, cx));
+        }
+
+        // The stops the arrows go along: the tools shown that can be used, then the key for more.
+        let mut stops: Vec<(SharedString, FocusHandle)> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Tool(tool) if !tool.disabled => {
+                    Some((tool.id.clone(), focuses[&tool.id].clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        stops.extend(more_focus.map(|focus| (MORE.into(), focus)));
+        let reached = held.read(cx).reached.clone();
+        let stop = reached
+            .and_then(|reached| {
+                stops.iter().position(|(id, _)| *id == reached).or_else(|| {
+                    // A tool reached that went into the menu: the key for more stands for it.
+                    hidden
+                        .iter()
+                        .any(|entry| matches!(entry, Entry::Tool(tool) if tool.id == reached))
+                        .then(|| stops.len().saturating_sub(1))
+                })
+            })
+            .unwrap_or(0);
+        let stops: Rc<Vec<(SharedString, FocusHandle)>> = Rc::new(stops);
+        // A tool's focus, and whether the Tab key stops at it: one stop for the toolbar. A tool that cannot be used
+        // keeps its focus too, so one disabled while it has it does not drop it.
+        let focus_for = |id: &SharedString| {
+            let tab_stop = stops.get(stop).is_some_and(|(tool, _)| tool == id);
+            (focuses[id].clone(), tab_stop)
+        };
+
+        let order: Vec<(SharedString, FocusHandle, bool)> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Tool(tool) => {
+                    Some((tool.id.clone(), focuses[&tool.id].clone(), !tool.disabled))
+                }
+                Entry::Rule => None,
+            })
+            .collect();
+        let rule = line(&palette.on_card());
+        let items: Vec<AnyElement> = entries
+            .into_iter()
+            .map(|entry| match entry {
+                Entry::Tool(tool) => {
+                    let id = tool_id(&tool);
+                    let focus = focus_for(&tool.id);
+                    let width = (held.clone(), tool.id.clone());
+                    let reach = reacher(&held, tool.id.clone());
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(grown(TOOLBAR_GAP))
-                        .children(items),
-                )),
-        )
+                        .relative()
+                        .flex_none()
+                        .child(measure(move |bounds, cx| {
+                            let (held, tool) = (&width.0, width.1.clone());
+                            let wide = f32::from(bounds.size.width);
+                            let was = held.read(cx).widths.get(&tool).copied();
+                            if was.is_none_or(|was| (was - wide).abs() >= REMEASURE) {
+                                held.update(cx, |held, cx| {
+                                    held.widths.insert(tool, wide);
+                                    cx.notify();
+                                });
+                            }
+                        }))
+                        .child(tool_key(tool, id, focus, reach))
+                        .into_any_element()
+                }
+                Entry::Rule => div()
+                    .flex_none()
+                    .w(grown(RULE_WIDTH))
+                    .h(grown(RULE_HEIGHT))
+                    .mx(grown(RULE_ROOM))
+                    .bg(rule)
+                    .into_any_element(),
+            })
+            .collect();
+        let more_key = more.then(|| {
+            let (menu, acts) = overflow(hidden);
+            let reach = reacher(&held, MORE.into());
+            let tab_stop = stops.len() - 1 == stop;
+            DropdownKey::new(more_id, SharedString::default(), menu)
+                .icon_only(IconName::Ellipsis, self.more.clone())
+                .quiet()
+                .when_some(
+                    stops.last().map(|(_, focus)| focus.clone()),
+                    |key, focus| key.focus(focus, tab_stop),
+                )
+                .on_take(move |index, window, cx| {
+                    reach(cx);
+                    match acts.get(index) {
+                        Some(Act::Run(Some(run))) => run(window, cx),
+                        Some(Act::Take(Some(take), item)) => take(*item, window, cx),
+                        _ => {}
+                    }
+                })
+        });
+        // What the arrows go along: every tool shown, in its order — one that cannot be used is passed, but the focus
+        // may stand on it, disabled while it had it —, then the key for more.
+        let arrows: Rc<Vec<(SharedString, FocusHandle, bool)>> = Rc::new(
+            order
+                .into_iter()
+                .chain(
+                    stops
+                        .last()
+                        .filter(|_| more)
+                        .map(|(id, focus)| (id.clone(), focus.clone(), true)),
+                )
+                .collect(),
+        );
+        let (remember, room) = (held.clone(), held.clone());
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .when(self.at_end, |room| room.justify_end())
+            .w_full()
+            .min_w_0()
+            .child(measure(move |bounds, cx| {
+                let wide = f32::from(bounds.size.width);
+                if room
+                    .read(cx)
+                    .room
+                    .is_none_or(|was| (was - wide).abs() >= REMEASURE)
+                {
+                    room.update(cx, |held, cx| {
+                        held.room = Some(wide);
+                        cx.notify();
+                    });
+                }
+            }))
+            .child(
+                div()
+                    .id(self.id)
+                    .role(Role::Toolbar)
+                    .aria_label(self.name)
+                    .aria_orientation(Orientation::Horizontal)
+                    .flex_none()
+                    .p(grown(TOOLBAR_INSET))
+                    .rounded_full()
+                    .bg(palette.card)
+                    .border_1()
+                    .border_color(line(&palette))
+                    // A press on its ground is its own: it moves no window it stands in the head of.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    // The arrows go from tool to tool; a menu open from one of them keeps its own.
+                    .on_key_down(move |event, window, cx| {
+                        let Some(from) = arrows
+                            .iter()
+                            .position(|(_, focus, _)| focus.is_focused(window))
+                        else {
+                            return;
+                        };
+                        let usable: Vec<bool> =
+                            arrows.iter().map(|(_, _, usable)| *usable).collect();
+                        let Some(to) = along(from, &usable, event) else {
+                            return;
+                        };
+                        cx.stop_propagation();
+                        let (id, focus, _) = &arrows[to];
+                        window.focus(focus, cx);
+                        let id = id.clone();
+                        remember.update(cx, |held, cx| {
+                            held.reached = Some(id);
+                            cx.notify();
+                        });
+                    })
+                    .child(OnCard::new(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(grown(TOOLBAR_GAP))
+                            .children(items)
+                            .children(more_key),
+                    )),
+            )
+    }
+}
+
+/// What the key for more is called among the stops: no tool's id, which a toolbar's own tools never are.
+const MORE: &str = "\u{0}more";
+/// The width of a line between groups, px.
+const RULE_WIDTH: f32 = 1.;
+
+/// How far a measured width may move before what fits is worked out again, px: less is a rounding of the layout.
+const REMEASURE: f32 = 0.5;
+/// A toolbar's edge, px: a hairline, as `border_1`.
+const EDGE: f32 = 1.;
+
+/// An invisible child that tells `measured` the bounds of what holds it, as it is drawn.
+fn measure(measured: impl Fn(Bounds<Pixels>, &mut App) + 'static) -> impl IntoElement {
+    canvas(move |bounds, _, cx| measured(bounds, cx), |_, (), _, _| {})
+        .absolute()
+        .inset_0()
+}
+
+/// What remembers that tool `id` was reached last: the Tab key stops there now.
+fn reacher(held: &Entity<Held>, id: SharedString) -> impl Fn(&mut App) + 'static {
+    let held = held.clone();
+    move |cx| {
+        let id = id.clone();
+        held.update(cx, |held, cx| {
+            held.reached = Some(id);
+            cx.notify();
+        });
+    }
+}
+
+/// The key of `tool`, tracking the toolbar's `focus` for it, a Tab stop where told.
+fn tool_key(
+    tool: Tool,
+    id: ElementId,
+    focus: (FocusHandle, bool),
+    reach: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    let reach = Rc::new(reach);
+    if let Some((items, take)) = tool.menu {
+        let reached = Rc::clone(&reach);
+        return DropdownKey::new(id, tool.name, items)
+            .when_some(tool.icon, DropdownKey::icon)
+            .quiet()
+            .disabled(tool.disabled)
+            .focus(focus.0, focus.1)
+            .when_some(take, |key, take| {
+                key.on_take(move |index, window, cx| {
+                    reached(cx);
+                    take(index, window, cx);
+                })
+            })
+            .into_any_element();
+    }
+    let key = match tool.icon {
+        Some(icon) => Key::icon_only(id, icon, tool.name.clone()),
+        // A word with keys shows them in a tooltip that names it again.
+        None => Key::new(id, tool.name.clone())
+            .when(tool.keys.is_some(), |key| key.tooltip(tool.name.clone())),
+    };
+    key.quiet()
+        .disabled(tool.disabled)
+        .focus(focus.0, focus.1)
+        .when_some(tool.keys, Key::tooltip_keys)
+        .when_some(tool.pressed, Key::chosen)
+        .when_some(tool.run, |key, run| {
+            key.on_click(move |_, window, cx| {
+                reach(cx);
+                run(window, cx);
+            })
+        })
+        .into_any_element()
+}
+
+/// What an item of the menu for more does.
+enum Act {
+    Run(Option<Run>),
+    /// An item of a tool's own menu, told to its taker.
+    Take(Option<Take>, usize),
+}
+
+/// The menu of the tools that do not fit, `hidden`, in their order: a tool is an item, a tool with a menu its items;
+/// a line between them begins another kind.
+fn overflow(hidden: Vec<Entry>) -> (Vec<MenuItem>, Rc<Vec<Act>>) {
+    let mut items: Vec<(MenuItem, Act)> = Vec::new();
+    // Whether the next item begins another kind: after a line, and round a tool's own menu.
+    let mut apart = false;
+    for entry in hidden {
+        let tool = match entry {
+            Entry::Rule => {
+                apart = true;
+                continue;
+            }
+            Entry::Tool(tool) => tool,
+        };
+        let disabled = tool.disabled;
+        let mut menu_items: Vec<(MenuItem, Act)> = match tool.menu {
+            Some((menu, take)) => {
+                apart = true;
+                menu.into_iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        // A tool that cannot be used takes its items with it; one of an app's own stays as it is.
+                        let item = if disabled { item.disabled(true) } else { item };
+                        (item, Act::Take(take.clone(), index))
+                    })
+                    .collect()
+            }
+            None => {
+                let mut item = MenuItem::new(tool.name).disabled(disabled);
+                if let Some(icon) = tool.icon {
+                    item = item.icon(icon);
+                }
+                if let Some(keys) = tool.keys {
+                    item = item.keys(keys);
+                }
+                if let Some(on) = tool.pressed {
+                    item = item.checked(on);
+                }
+                vec![(item, Act::Run(tool.run))]
+            }
+        };
+        let own_menu =
+            menu_items.len() > 1 || matches!(menu_items.first(), Some((_, Act::Take(..))));
+        if apart && !items.is_empty() && !menu_items.is_empty() {
+            let (first, act) = menu_items.remove(0);
+            menu_items.insert(0, (first.divided(), act));
+        }
+        let empty = menu_items.is_empty();
+        items.extend(menu_items);
+        // A line before an empty menu still stands before what comes next.
+        apart = own_menu || (apart && empty);
+    }
+    let (items, acts) = items.into_iter().unzip();
+    (items, Rc::new(acts))
+}
+
+/// How many of a toolbar's entries are shown in `room`, px, given their `widths` and which are `rules`, `gap` apart;
+/// the rest go into a menu behind a key `more` wide. All while a width or the room is not known yet: they are drawn
+/// to be measured. A line is never the last shown.
+fn fitting(
+    widths: &[Option<f32>],
+    rules: &[bool],
+    gap: f32,
+    room: Option<f32>,
+    more: f32,
+) -> usize {
+    let count = widths.len();
+    let Some(widths) = widths.iter().copied().collect::<Option<Vec<f32>>>() else {
+        return count;
+    };
+    let Some(room) = room else {
+        return count;
+    };
+    // A rounding of the layout is no lack of room.
+    let room = room + REMEASURE;
+    let across = |shown: usize| -> f32 {
+        widths[..shown].iter().sum::<f32>() + gap * shown.saturating_sub(1) as f32
+    };
+    if across(count) <= room {
+        return count;
+    }
+    (0..count)
+        .rev()
+        .map(|shown| {
+            // A line at the end of what is shown goes with the rest.
+            let mut shown = shown;
+            while shown > 0 && rules[shown - 1] {
+                shown -= 1;
+            }
+            shown
+        })
+        .find(|&shown| {
+            let with_more = if shown == 0 {
+                more
+            } else {
+                across(shown) + gap + more
+            };
+            with_more <= room
+        })
+        .unwrap_or(0)
+}
+
+/// The stop an arrow, Home or End `event` goes to from stop `from` among stops that are `usable` or not: the next
+/// usable one that way, none past the ends; none for another key, or one held with a modifier, which is the app's.
+fn along(from: usize, usable: &[bool], event: &KeyDownEvent) -> Option<usize> {
+    if event.keystroke.modifiers.modified() {
+        return None;
+    }
+    let mut ahead = (from + 1..usable.len()).filter(|&to| usable[to]);
+    let mut behind = (0..from).rev().filter(|&to| usable[to]);
+    match event.keystroke.key.as_str() {
+        "right" => ahead.next(),
+        "left" => behind.next(),
+        "home" => usable.iter().position(|usable| *usable),
+        "end" => usable.iter().rposition(|usable| *usable),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::{Act, Entry, MenuItem, Tool, fitting, overflow};
+
+    const NONE: [bool; 4] = [false; 4];
+
+    #[test]
+    fn all_tools_show_where_they_fit_or_are_not_measured_yet() {
+        let widths = [Some(30.), Some(30.), Some(30.), Some(30.)];
+        assert_eq!(
+            fitting(&widths, &NONE, 4., Some(132.), 30.),
+            4,
+            "4 × 30 and 3 gaps of 4"
+        );
+        assert_eq!(
+            fitting(
+                &[Some(30.), None, Some(30.), Some(30.)],
+                &NONE,
+                4.,
+                Some(10.),
+                30.
+            ),
+            4
+        );
+        assert_eq!(
+            fitting(&widths, &NONE, 4., None, 30.),
+            4,
+            "the room is not known yet"
+        );
+    }
+
+    #[test]
+    fn tools_that_do_not_fit_go_from_the_end_and_leave_room_for_the_key_for_more() {
+        let widths = [Some(30.), Some(30.), Some(30.), Some(30.)];
+        // Two tools and the key for more: 30 + 4 + 30 + 4 + 30.
+        assert_eq!(fitting(&widths, &NONE, 4., Some(98.), 30.), 2);
+        assert_eq!(fitting(&widths, &NONE, 4., Some(97.), 30.), 1);
+        assert_eq!(
+            fitting(&widths, &NONE, 4., Some(20.), 30.),
+            0,
+            "not even the key: it still is the one shown"
+        );
+    }
+
+    #[test]
+    fn a_line_is_never_the_last_tool_shown() {
+        let widths = [Some(30.), Some(9.), Some(30.), Some(30.)];
+        let rules = [false, true, false, false];
+        // 30 + 4 + 9 + 4 + 30 would fit the line, but it would end the row: it goes with the tools after it.
+        assert_eq!(fitting(&widths, &rules, 4., Some(81.), 30.), 1);
+    }
+
+    #[test]
+    fn the_menu_for_more_holds_each_tool_as_an_item_a_tools_own_menu_as_its_items_and_lines_between_kinds()
+     {
+        let ran = Rc::new(Cell::new(false));
+        let kept = Rc::clone(&ran);
+        let hidden = vec![
+            Entry::Rule,
+            Entry::Tool(
+                Tool::new("bold", "Bold")
+                    .keys("⌘B")
+                    .pressed(true)
+                    .on_run(move |_, _| kept.set(true)),
+            ),
+            Entry::Tool(Tool::new("off", "Off").disabled(true)),
+            Entry::Rule,
+            Entry::Tool(Tool::new("insert", "Insert").disabled(true).menu(
+                [MenuItem::new("Image"), MenuItem::new("Table")],
+                |_, _, _| {},
+            )),
+            Entry::Tool(Tool::new("last", "Last")),
+        ];
+        let (items, acts) = overflow(hidden);
+        let labels: Vec<&str> = items.iter().map(|item| item.label.as_ref()).collect();
+        assert_eq!(labels, ["Bold", "Off", "Image", "Table", "Last"]);
+        // A line that begins the menu is drawn by no item; one after a tool, and round a tool's own menu, is.
+        let divided: Vec<bool> = items.iter().map(|item| item.divided).collect();
+        assert_eq!(divided, [false, false, true, false, true]);
+        assert_eq!(items[0].checked, Some(true));
+        assert_eq!(items[0].keys.as_deref(), Some("⌘B"));
+        assert!(
+            items[1].disabled && items[2].disabled && items[3].disabled,
+            "a disabled tool's items with it"
+        );
+        assert!(!items[4].disabled);
+        assert!(matches!(acts[0], Act::Run(Some(_))));
+        assert!(
+            matches!(acts[3], Act::Take(Some(_), 1)),
+            "the second item of the tool's own menu"
+        );
+        assert!(matches!(acts[4], Act::Run(None)));
     }
 }

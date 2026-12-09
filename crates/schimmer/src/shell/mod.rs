@@ -104,6 +104,11 @@ const CORNER_GRIP: f32 = MARGIN + 10.;
 const LEAST_WINDOW: (f64, f64) = (480., 360.);
 /// What the first slab's head leaves free for the three buttons, px.
 const LIGHTS_HEAD: f32 = 28.;
+/// A slab's head ([`Slab::head`]): its height — the three buttons stand in its middle where it holds them —, the room
+/// it leaves after them, and the room between it and the content under it, px.
+const SLAB_HEAD: f32 = 54.;
+const AFTER_LIGHTS: f32 = 12.;
+const UNDER_HEAD: f32 = 8.;
 /// How far a float at the top or bottom stands from the window's edge — higher than the slabs' top — and how far
 /// in from the side at a corner, px.
 const FLOAT_EDGE: f32 = 8.;
@@ -417,6 +422,8 @@ pub struct Slab {
     /// Its width as the app kept it, px.
     width: Option<f32>,
     resized: Option<Resized>,
+    /// What stands over its content, not scrolled with it.
+    head: Option<AnyElement>,
 }
 
 impl Slab {
@@ -432,7 +439,17 @@ impl Slab {
             moves: false,
             width: None,
             resized: None,
+            head: None,
         }
+    }
+
+    /// A head over its content — tools, a title, a search; mostly a [`crate::parts::Head`] —: it stays while the
+    /// content scrolls, leaves the window's three buttons their room where the slab holds them (the first slab of a
+    /// window without a rail, or with the rail at its foot), and a drag on its empty ground moves the window, as one
+    /// on the rail does. For an app without a rail, whose window has no other head.
+    pub fn head(mut self, head: impl IntoElement) -> Self {
+        self.head = Some(head.into_any_element());
+        self
     }
 
     /// What its ground is painted with: a slab's, unless asked for otherwise.
@@ -866,6 +883,10 @@ impl RenderOnce for Shell {
             });
         }
 
+        // Where a slab holds the three buttons, the room its head leaves them, from the slab's edge.
+        let lights_room = LIGHTS_IN_SLAB.0 - MARGIN
+            + native::lights_width(window).unwrap_or(LIGHTS_WIDTH)
+            + AFTER_LIGHTS;
         let mut row_slabs: Vec<AnyElement> = Vec::new();
         let mut in_row: Vec<InRow> = Vec::new();
         let mut row_width = 0.;
@@ -874,7 +895,7 @@ impl RenderOnce for Shell {
         let mut drawer_in_row = false;
         for (slab, width) in self.slabs.into_iter().zip(laid.widths) {
             let first = row_slabs.is_empty();
-            let lights = first && lights_in_slab;
+            let lights = (first && lights_in_slab).then_some(lights_room);
             match width {
                 Some(width) => {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
@@ -898,7 +919,7 @@ impl RenderOnce for Shell {
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
                         let min = slab.min;
-                        let view = slab_view(slab, None, false, &palette, &spots, &state)
+                        let view = slab_view(slab, None, None, &palette, &spots, &state)
                             .shadow(palette.float_shadow())
                             .into_any_element();
                         open_drawer = Some((min, view));
@@ -1331,11 +1352,12 @@ fn mask(state: &Entity<State>, height: f32, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// A slab with its content, scrolling by itself; `width` in the row, or as wide as it is given (a drawer).
+/// A slab with its content, scrolling by itself under its head; `width` in the row, or as wide as it is given (a
+/// drawer); `lights` the room the window's three buttons take from its edge, where it holds them.
 fn slab_view(
     slab: Slab,
     width: Option<f32>,
-    lights: bool,
+    lights: Option<f32>,
     palette: &Palette,
     spots: &Spots,
     state: &Entity<State>,
@@ -1346,8 +1368,22 @@ fn slab_view(
         ground,
         scroll,
         moves,
+        head,
         ..
     } = slab;
+    let has_head = head.is_some();
+    let head = head.map(|head| {
+        let row = div()
+            .id(SharedString::from(format!("{id}-head")))
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(grown(SLAB_HEAD))
+            .px(px(SLAB_PADDING))
+            .when_some(lights, |row, room| row.pl(px(room)))
+            .child(head);
+        frame::title_bar(moves_window(row, state))
+    });
     let wrapper = div()
         .h_full()
         .flex_none()
@@ -1361,6 +1397,8 @@ fn slab_view(
         .map(frame::over_gap);
     let surface = div()
         .size_full()
+        .flex()
+        .flex_col()
         .bg(match ground {
             Ground::Slab => palette.slab,
             Ground::Deep => palette.deep_slab(),
@@ -1369,15 +1407,22 @@ fn slab_view(
         .border_color(palette.slab_edge)
         .rounded(px(SLAB_RADIUS))
         .shadow(palette.slab_shadow())
+        .children(head)
         .child(
             div()
                 .id(id)
-                .size_full()
+                .w_full()
+                .flex_1()
+                .min_h_0()
                 .overflow_y_scroll()
                 .when_some(scroll, |content, scroll| content.track_scroll(&scroll))
                 .p(px(SLAB_PADDING))
-                // With the rail at the bottom, the first slab's head holds the window's three buttons.
-                .when(lights, |content| content.pt(px(SLAB_PADDING + LIGHTS_HEAD)))
+                // The first slab's top holds the window's three buttons, without a rail or with it at the bottom; a
+                // head holds them in its row.
+                .when(lights.is_some() && !has_head, |content| {
+                    content.pt(px(SLAB_PADDING + LIGHTS_HEAD))
+                })
+                .when(has_head, |content| content.pt(px(UNDER_HEAD)))
                 .child(content),
         );
     let surface = if moves {

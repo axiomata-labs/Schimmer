@@ -24,6 +24,7 @@ shot hero-light --light --glass --page 0 $WIDE
 shot rail-folded-light --light --glass --fold --page 0 $WIDE
 shot rail-top-light --light --rail top --entry Calendar $WIDE
 shot words-twice --text-scale 2 --fold --page 0 $WIDE
+shot head-light --light --second --window 1100x300
 
 # The gallery: a part's card with its code.
 shot editor --entry Editor $WIDE
@@ -52,6 +53,8 @@ shot part-notice --light --entry Notice $NARROW
 shot part-chips --light --entry "Chip and badge" $NARROW
 shot part-table --entry Table $NARROW
 shot part-progress --entry Progress $NARROW
+shot part-toolbar --light --entry Toolbar --state Tools $NARROW
+shot part-toolbar-narrow --light --entry Toolbar --state Narrow $NARROW
 
 uv run -q --no-project --with pillow python -I tools/pictures/cut.py "$RAW" "$OUT"
 rm -rf "${RAW:?}"

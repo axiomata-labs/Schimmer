@@ -1,12 +1,14 @@
 //! Commands and tools: a command palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover
 //! card, and the app's steps back and forward.
 
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     Command, CommandPalette, DropdownKey, HoverCard, Key, Link, MenuBar, MenuItem, SplitKey,
-    ToggleGroup, ToggleItem, Toolbar, grown,
+    ToggleGroup, ToggleItem, Tool, Toolbar, grown,
 };
 use schimmer::undo::{self, Step};
 
@@ -43,8 +45,14 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Toolbar",
-                about: "Tools in a row, with lines between what belongs together.",
-                states: vec![state!("Tools", toolbar), state!("Toggles", toggles)],
+                about: "Tools in a row, with lines between what belongs together: one stop for the Tab key, \
+                        ← → go from tool to tool, Home and End to the ends. What does not fit goes into a menu \
+                        behind the key for more.",
+                states: vec![
+                    state!("Tools", toolbar),
+                    state!("Narrow", narrow_toolbar),
+                    state!("Toggles", toggles),
+                ],
             },
             Entry {
                 title: "Hover card",
@@ -121,12 +129,49 @@ fn split_key(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     .into_any_element()
 }
 
-fn toolbar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    Toolbar::new("tools", "Tools")
-        .child(Key::icon_only("undo", IconName::Undo2, "Undo").quiet())
-        .child(Key::icon_only("redo", IconName::Redo2, "Redo").quiet())
+fn toolbar(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = Rc::new(ctx.set(|store, (index, on): (usize, bool)| store.styles[index] = on));
+    // A style is on or off: pressed, it turns.
+    let style = |index: usize, id: &'static str, name: &'static str, icon: IconName| {
+        let (on, set) = (ctx.store.styles[index], Rc::clone(&set));
+        let turn = move |_: &mut Window, cx: &mut App| set((index, !on), cx);
+        Tool::new(id, name).icon(icon).pressed(on).on_run(turn)
+    };
+    Toolbar::new("tools", "Text tools")
+        .tool(Tool::new("undo", "Undo").icon(IconName::Undo2).keys("⌘Z"))
+        .tool(Tool::new("redo", "Redo").icon(IconName::Redo2).keys("⇧⌘Z"))
         .rule()
-        .child(DropdownKey::new("insert-tool", "Insert", [MenuItem::new("Image")]).quiet())
+        .tool(style(0, "bold", "Bold", IconName::Bold))
+        .tool(style(1, "italic", "Italic", IconName::Italic))
+        .tool(style(2, "underline", "Underline", IconName::Underline))
+        .rule()
+        .tool(Tool::new("insert", "Insert").icon(IconName::Plus).menu(
+            [
+                MenuItem::new("Image"),
+                MenuItem::new("Table"),
+                MenuItem::new("Link"),
+            ],
+            |_, _, _| {},
+        ))
+        .into_any_element()
+}
+
+fn narrow_toolbar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // In a narrow room the tools from the end go into the menu behind the key for more.
+    let tool =
+        |id: &'static str, name: &'static str, icon: IconName| Tool::new(id, name).icon(icon);
+    div()
+        .w(grown(230.))
+        .child(
+            Toolbar::new("view-tools", "View")
+                .tool(tool("back", "Back", IconName::ChevronLeft))
+                .tool(tool("forward", "Forward", IconName::ChevronRight))
+                .rule()
+                .tool(tool("find", "Find", IconName::Search).keys("⌘F"))
+                .tool(tool("copy", "Copy", IconName::Copy).keys("⌘C"))
+                .tool(tool("share", "Share", IconName::ExternalLink))
+                .tool(tool("settings", "Settings", IconName::Settings)),
+        )
         .into_any_element()
 }
 

@@ -6,11 +6,14 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::files::{self, Pick};
 use schimmer::menus;
 use schimmer::parts::terminal::{TerminalView, program_takes};
-use schimmer::parts::{Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, grown, show_toast};
+use schimmer::parts::{
+    Head, Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, Tool, Toolbar, grown, show_toast,
+};
 use schimmer::shell::{Shell, Side, Slab};
 use schimmer::window::{self, Opening};
 
@@ -38,7 +41,8 @@ pub fn group() -> Group {
         entries: vec![
             Entry {
                 title: "Window",
-                about: "Another window in the same look; the settings open only once.",
+                about: "Another window in the same look, without a rail: its slab's head holds its tools, its title \
+                        and the window's buttons, and moves it. The settings open only once.",
                 states: vec![
                     state!("Second window", second_window),
                     state!("Settings", settings),
@@ -108,7 +112,7 @@ pub fn open_second(cx: &mut App) {
     let opening = Opening::main(720., 480.)
         .side(Side::Bottom)
         .title("Second window");
-    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second)) {
+    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second::default())) {
         show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
     }
 }
@@ -282,18 +286,52 @@ fn shown(path: &Path) -> SharedString {
     path.display().to_string().into()
 }
 
-/// The second window: a slab of its own, in the same look.
-struct Second;
+/// The second window: a slab of its own, in the same look, without a rail — its head holds its tools.
+#[derive(Default)]
+pub struct Second {
+    /// The desktop painted behind it, dark or light, where it is drawn into a picture.
+    pub desk: Option<bool>,
+}
 
 impl Render for Second {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Shell::new("second").slab(Slab::new(
-            "only",
-            v_flex()
-                .gap(grown(8.))
-                .child(div().text_lg().child("A second window"))
-                .child("The same slabs, the same margin, the same glaze."),
-        ))
+        let going = Toolbar::new("second-going", "Going")
+            .tool(
+                Tool::new("back", "Back")
+                    .icon(IconName::ChevronLeft)
+                    .keys("⌘["),
+            )
+            .tool(
+                Tool::new("forward", "Forward")
+                    .icon(IconName::ChevronRight)
+                    .keys("⌘]"),
+            );
+        let doing = Toolbar::new("second-doing", "Actions")
+            .tool(Tool::new("share", "Share").icon(IconName::ExternalLink))
+            .tool(Tool::new("find", "Find").icon(IconName::Search).keys("⌘F"))
+            .at_end();
+        let head = Head::new("second-head")
+            .start(going)
+            .title("Second window")
+            .subtitle("Without a rail")
+            .end(doing);
+        div()
+            .size_full()
+            .when_some(self.desk, |root, dark| {
+                root.child(schimmer::look::desk(dark))
+            })
+            .child(
+                Shell::new("second").slab(
+                    Slab::new(
+                        "only",
+                        v_flex()
+                            .gap(grown(8.))
+                            .child(div().text_lg().child("A second window"))
+                            .child("The same slabs, the same margin, the same glaze."),
+                    )
+                    .head(head),
+                ),
+            )
     }
 }
 
