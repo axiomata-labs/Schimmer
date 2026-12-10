@@ -25,6 +25,8 @@ pub mod motion;
 pub mod parts;
 mod ring;
 pub mod shell;
+#[cfg(test)]
+mod testing;
 pub mod theme;
 pub mod undo;
 pub mod window;

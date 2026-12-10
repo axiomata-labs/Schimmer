@@ -12,6 +12,7 @@ use gpui_kit::{
 };
 
 use super::{HistoryAsk, TermCell, TermUpdate, TerminalScreen, TerminalView};
+use crate::testing::Opened as _;
 
 /// A window showing one terminal, keeping what it told.
 struct Shown {
@@ -40,16 +41,17 @@ fn row(text: &str) -> Vec<TermCell> {
 fn a_terminal_tells_its_size_focus_keys_and_text_and_keeps_the_apps_keys(cx: &mut TestAppContext) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(TerminalScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (told, screen) = (told.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown { screen, told })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (told, screen) = (told.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Shown { screen, told })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| {
         screen.update(cx, |screen, cx| {
@@ -141,16 +143,17 @@ fn focus_still(visual: &mut VisualTestContext, focus: &FocusHandle) -> bool {
 fn the_wheel_scrolls_into_the_history_and_a_link_opens_by_its_click(cx: &mut TestAppContext) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(TerminalScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (told, screen) = (told.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown { screen, told })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (told, screen) = (told.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Shown { screen, told })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| {
         screen.update(cx, |screen, cx| {

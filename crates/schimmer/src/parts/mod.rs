@@ -375,6 +375,7 @@ mod tests {
     };
 
     use super::{CONTROL_HEIGHT, Key, WORDS, grown, step, words_at_own_size};
+    use crate::testing::Opened as _;
 
     /// A key, and the room it takes kept.
     struct OneKey(Rc<Cell<Option<Bounds<Pixels>>>>);
@@ -402,11 +403,11 @@ mod tests {
             gpui_kit::init(cx);
             words_at_own_size(cx);
             gpui_kit::component::Theme::update(cx, |theme| theme.font_size = px(WORDS * scale));
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| OneKey(kept))
             })
-            .expect("a window opens");
-        });
+        })
+        .opened(cx);
         cx.run_until_parked();
         f32::from(room.get().expect("drawn").size.height)
     }

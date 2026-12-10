@@ -17,6 +17,8 @@ use gpui_kit::{
     Styled as _, TestAppContext, Window, WindowOptions, div, point, px,
 };
 
+use crate::testing::Opened as _;
+
 use super::{Choice, Column, Dialog, Picker, Radio, Radios, Slider, Table, Tabs};
 
 /// A window with tabs and a choice, each keeping what it was asked for.
@@ -67,7 +69,7 @@ fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut Tes
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Board {
                     tab: 1,
                     option: 0,
@@ -75,7 +77,7 @@ fn the_tab_key_reaches_each_group_once_and_the_arrows_step_along_it(cx: &mut Tes
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -131,12 +133,15 @@ fn the_arrows_stop_at_the_last_radio_and_choose_on_the_way_back(cx: &mut TestApp
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Group { picks: kept })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
+    // A second frame: the radios' focuses are made in the first, and only a frame drawn with them knows their stops.
+    cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
     cx.run_until_parked();
@@ -168,7 +173,7 @@ impl Render for Span {
 fn each_thumb_of_a_span_is_a_stop_and_the_keys_move_it_but_never_past_the_other(
     cx: &mut TestAppContext,
 ) {
-    let (window, state) = cx.update(|cx| {
+    let (opened, state) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
@@ -180,13 +185,12 @@ fn each_thumb_of_a_span_is_a_stop_and_the_keys_move_it_but_never_past_the_other(
                 .default_value((8., 18.))
         });
         let shown = state.clone();
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| Span { state: shown })
-        })
-        .expect("a test window opens")
-        .0;
-        (window, state)
+        });
+        (task, state)
     });
+    let window = opened.opened(cx).0;
     let value = |cx: &mut TestAppContext| cx.read(|cx| state.read(cx).value());
     let next = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| window.focus_next(cx))
@@ -254,14 +258,14 @@ fn the_tab_key_reaches_the_chosen_row_and_the_arrows_choose_along_the_table(
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Rows {
                     chosen: Some(1),
                     picks: kept,
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -328,7 +332,7 @@ fn a_picker_opens_on_an_arrow_and_takes_the_lit_option_on_enter(cx: &mut TestApp
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Layers {
                     chosen: Some(0),
                     dialog: false,
@@ -336,7 +340,7 @@ fn a_picker_opens_on_an_arrow_and_takes_the_lit_option_on_enter(cx: &mut TestApp
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -383,7 +387,7 @@ fn a_dialog_takes_the_focus_and_closes_on_escape(cx: &mut TestAppContext) {
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Layers {
                     chosen: None,
                     dialog: true,
@@ -391,7 +395,7 @@ fn a_dialog_takes_the_focus_and_closes_on_escape(cx: &mut TestAppContext) {
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.run_until_parked();
     cx.simulate_keystrokes(window, "escape");
@@ -431,24 +435,25 @@ fn a_seam_a_link_and_a_code_field_are_stops_and_answer_their_keys(cx: &mut TestA
     let shares = Rc::new(RefCell::new(Vec::new()));
     let clicks = Rc::new(RefCell::new(0));
     let (kept_shares, kept_clicks) = (Rc::clone(&shares), Rc::clone(&clicks));
-    let (window, code) = cx.update(|cx| {
+    let (opened, code) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut code = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let code = Rc::new(RefCell::new(None));
+        let made_code = Rc::clone(&code);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             let state = cx.new(|cx| gpui_kit::base::OtpState::new(4, window, cx));
-            code = Some(state.clone());
+            *made_code.borrow_mut() = Some(state.clone());
             cx.new(|_| Stops {
                 shares: kept_shares,
                 clicks: kept_clicks,
                 code: state,
             })
-        })
-        .expect("a test window opens")
-        .0;
-        (window, code.expect("the code's state is made"))
+        });
+        (task, code)
     });
+    let window = opened.opened(cx).0;
+    let code = code.take().expect("the code's state is made");
     let next = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| window.focus_next(cx))
             .unwrap();
@@ -527,15 +532,16 @@ fn suggestions_chips_and_a_shortcut_take_what_is_typed_and_pressed(cx: &mut Test
     );
     let (kept_tags, kept_picks, kept_keys) =
         (Rc::clone(&tags), Rc::clone(&picks), Rc::clone(&keys));
-    let (window, city) = cx.update(|cx| {
+    let (opened, city) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut city = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let city = Rc::new(RefCell::new(None));
+        let made_city = Rc::clone(&city);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
             let tag = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
-            city = Some(field.clone());
+            *made_city.borrow_mut() = Some(field.clone());
             cx.new(|_| Typing {
                 city: field,
                 tag,
@@ -543,11 +549,11 @@ fn suggestions_chips_and_a_shortcut_take_what_is_typed_and_pressed(cx: &mut Test
                 picks: kept_picks,
                 keys: kept_keys,
             })
-        })
-        .expect("a test window opens")
-        .0;
-        (window, city.expect("the city's state is made"))
+        });
+        (task, city)
     });
+    let window = opened.opened(cx).0;
+    let city = city.take().expect("the city's state is made");
     // What reaches the field's own Enter: taking an option must not also send it, as to a form around the field.
     let entered = Rc::new(RefCell::new(0));
     let counted = Rc::clone(&entered);
@@ -669,12 +675,13 @@ impl Render for Commands {
 fn a_toggle_group_is_one_stop_and_the_palette_does_what_fits(cx: &mut TestAppContext) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let kept = Rc::clone(&log);
-    let (window, board) = cx.update(|cx| {
+    let (opened, board) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut board = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let board = Rc::new(RefCell::new(None));
+        let made_board = Rc::clone(&board);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
             let made = cx.new(|_| Commands {
                 field,
@@ -682,13 +689,13 @@ fn a_toggle_group_is_one_stop_and_the_palette_does_what_fits(cx: &mut TestAppCon
                 on: vec![false; 3],
                 log: kept,
             });
-            board = Some(made.clone());
+            *made_board.borrow_mut() = Some(made.clone());
             made
-        })
-        .expect("a test window opens")
-        .0;
-        (window, board.expect("the board is made"))
+        });
+        (task, board)
     });
+    let window = opened.opened(cx).0;
+    let board = board.take().expect("the board is made");
     // The toggle group: one stop; → moves the focus without turning anything, Enter turns the key with the focus.
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -812,11 +819,11 @@ fn a_calendar_a_tree_and_a_long_list_answer_their_keys(cx: &mut TestAppContext) 
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Ways { log: kept })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     let next = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| window.focus_next(cx))
@@ -878,11 +885,11 @@ fn the_colour_field_the_hue_and_a_swatch_answer_their_keys(cx: &mut TestAppConte
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Colours { told: kept })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     let next = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| window.focus_next(cx))
@@ -965,14 +972,14 @@ fn a_data_grid_chooses_runs_writes_a_cell_and_sizes_moves_and_sorts_its_columns(
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Grid {
                     chosen: Rc::default(),
                     log: kept,
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     let next = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| window.focus_next(cx))
@@ -1070,7 +1077,7 @@ fn an_item_is_taken_up_moved_along_its_lane_and_to_the_next_and_put_down_or_back
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Lanes {
                     lanes: vec![
                         ("todo", vec!["a", "b", "c"]),
@@ -1081,7 +1088,7 @@ fn an_item_is_taken_up_moved_along_its_lane_and_to_the_next_and_put_down_or_back
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -1143,11 +1150,11 @@ fn option_and_the_arrows_move_a_row_of_a_tree(cx: &mut TestAppContext) {
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Rows2 { log: kept })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -1194,13 +1201,13 @@ fn command_z_takes_back_the_app_s_step_unless_a_field_with_the_focus_takes_it(
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
             crate::undo::init(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
                 let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
                 *kept.borrow_mut() = Some(field.clone());
                 cx.new(|_| Typed { field })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     let (back, again) = (Rc::clone(&value), Rc::clone(&value));
     cx.update(|cx| {
@@ -1311,7 +1318,7 @@ fn sheeted(terminal: bool, cx: &mut TestAppContext) -> (AnyWindowHandle, FocusHa
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|cx| {
                     let handle = cx.focus_handle();
                     *kept_field.borrow_mut() = Some(handle.clone());
@@ -1324,7 +1331,7 @@ fn sheeted(terminal: bool, cx: &mut TestAppContext) -> (AnyWindowHandle, FocusHa
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.run_until_parked();
     let field = field.borrow().clone().expect("the view was built");
@@ -1442,14 +1449,14 @@ fn the_plane_zooms_and_moves_by_its_keys_and_a_drag_draws_a_frame_that_chooses(
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Drawing {
                     views: seen,
                     frames: framed,
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
@@ -1565,12 +1572,13 @@ fn the_log_follows_its_end_until_scrolled_away_and_enter_sends_what_is_written(
 ) {
     let sent = Rc::new(RefCell::new(Vec::new()));
     let kept = Rc::clone(&sent);
-    let (window, talk) = cx.update(|cx| {
+    let (opened, talk) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut talk = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let talk = Rc::new(RefCell::new(None));
+        let made_talk = Rc::clone(&talk);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             let input = cx.new(|cx| super::ChatInput::state("Nachricht schreiben", window, cx));
             let made = cx.new(|_| Talk {
                 lines: 10,
@@ -1578,13 +1586,13 @@ fn the_log_follows_its_end_until_scrolled_away_and_enter_sends_what_is_written(
                 input,
                 sent: kept,
             });
-            talk = Some(made.clone());
+            *made_talk.borrow_mut() = Some(made.clone());
             made
-        })
-        .expect("a test window opens")
-        .0;
-        (window, talk.expect("the talk is made"))
+        });
+        (task, talk)
     });
+    let window = opened.opened(cx).0;
+    let talk = talk.take().expect("the talk is made");
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let bottom = |visual: &mut gpui_kit::VisualTestContext, line: &'static str| {
@@ -1709,12 +1717,13 @@ fn the_timeline_goes_where_it_is_pressed_and_dragged_and_its_keys_step_it(cx: &m
     let asked = Rc::new(RefCell::new(Vec::new()));
     let other = Rc::new(RefCell::new(Vec::new()));
     let (kept, kept_other) = (Rc::clone(&asked), Rc::clone(&other));
-    let (window, tune) = cx.update(|cx| {
+    let (opened, tune) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut tune = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        let tune = Rc::new(RefCell::new(None));
+        let made_tune = Rc::clone(&tune);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             let made = cx.new(|_| Tune {
                 at: 20.,
                 follow: true,
@@ -1722,13 +1731,13 @@ fn the_timeline_goes_where_it_is_pressed_and_dragged_and_its_keys_step_it(cx: &m
                 asked: kept,
                 other: kept_other,
             });
-            tune = Some(made.clone());
+            *made_tune.borrow_mut() = Some(made.clone());
             made
-        })
-        .expect("a test window opens")
-        .0;
-        (window, tune.expect("the tune is made"))
+        });
+        (task, tune)
     });
+    let window = opened.opened(cx).0;
+    let tune = tune.take().expect("the tune is made");
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     // The timeline runs between the two times, 44 px and a gap of 8 each; its thumb keeps 10 px free at both ends:
@@ -1814,24 +1823,25 @@ impl Render for Stars {
 
 #[gpui_kit::test]
 fn a_rating_is_a_stop_whose_keys_give_take_and_set_stars(cx: &mut TestAppContext) {
-    let (window, stars) = cx.update(|cx| {
+    let (opened, stars) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::parts::words_at_own_size(cx);
         crate::theme::install(cx);
-        let mut stars = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        let stars = Rc::new(RefCell::new(None));
+        let made_stars = Rc::clone(&stars);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             let made = cx.new(|_| Stars {
                 stars: 3,
                 follow: true,
                 asked: Vec::new(),
             });
-            stars = Some(made.clone());
+            *made_stars.borrow_mut() = Some(made.clone());
             made
-        })
-        .expect("a test window opens")
-        .0;
-        (window, stars.expect("the rating is made"))
+        });
+        (task, stars)
     });
+    let window = opened.opened(cx).0;
+    let stars = stars.take().expect("the rating is made");
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let now =
@@ -1890,19 +1900,20 @@ fn a_crops_frame_grows_by_its_corner_moves_by_its_middle_and_by_the_keys(cx: &mu
         origin: point(0.25, 0.25),
         size: gpui_kit::size(0.5, 0.5),
     };
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::parts::words_at_own_size(cx);
-        crate::theme::install(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Cut {
-                frames: kept,
-                frame: start,
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Cut {
+                    frames: kept,
+                    frame: start,
+                })
             })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let near = |frame: gpui_kit::Bounds<f32>, x: f32, y: f32, width: f32, height: f32| {
@@ -2008,21 +2019,22 @@ fn a_diff_steps_by_its_keys_tells_its_clicks_and_copies_what_is_chosen(cx: &mut 
         DiffRow::Line(DiffLine::new(Change::Same, Some(3), Some(3), "gamma")),
     ]);
     let told = Rc::new(RefCell::new(Vec::new()));
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::parts::words_at_own_size(cx);
-        crate::theme::install(cx);
-        let told = told.clone();
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Changes {
-                rows,
-                current: None,
-                told,
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            let told = told.clone();
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Changes {
+                    rows,
+                    current: None,
+                    told,
+                })
             })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
@@ -2108,17 +2120,18 @@ impl Render for Known {
 #[gpui_kit::test]
 fn a_network_goes_from_its_middle_outward_by_its_keys_and_opens_a_node(cx: &mut TestAppContext) {
     let told = Rc::new(RefCell::new(Vec::new()));
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::parts::words_at_own_size(cx);
-        crate::theme::install(cx);
-        let told = told.clone();
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Known { told, chosen: None })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            let told = told.clone();
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Known { told, chosen: None })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
@@ -2181,17 +2194,18 @@ impl Render for Steps {
 #[gpui_kit::test]
 fn a_graph_goes_from_node_to_node_by_its_keys_and_opens_one(cx: &mut TestAppContext) {
     let told = Rc::new(RefCell::new(Vec::new()));
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::parts::words_at_own_size(cx);
-        crate::theme::install(cx);
-        let told = told.clone();
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Steps { told, chosen: None })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            let told = told.clone();
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Steps { told, chosen: None })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     visual.run_until_parked();
     let last = |told: &Rc<RefCell<Vec<String>>>| told.borrow().last().cloned().unwrap_or_default();
@@ -2293,14 +2307,14 @@ fn a_toolbar_is_one_stop_its_arrows_pass_what_cannot_be_used_and_tab_comes_back_
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Tools {
                     log: kept,
                     first_off: false,
                 })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
@@ -2344,24 +2358,25 @@ fn a_tool_disabled_while_it_has_the_focus_keeps_it_and_the_arrows_go_on_from_the
 ) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let kept = Rc::clone(&log);
-    let mut tools = None;
+    let tools = Rc::new(RefCell::new(None));
+    let made_tools = Rc::clone(&tools);
     let window = cx
         .update(|cx| {
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 let made = cx.new(|_| Tools {
                     log: kept,
                     first_off: false,
                 });
-                tools = Some(made.clone());
+                *made_tools.borrow_mut() = Some(made.clone());
                 made
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
-    let tools = tools.expect("the window's view is made");
+    let tools = tools.take().expect("the window's view is made");
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();
     cx.run_until_parked();
@@ -2415,11 +2430,11 @@ fn a_palette_is_reached_at_its_chosen_tool_and_goes_down_with_the_arrows_up_and_
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Palette { log: kept })
             })
         })
-        .expect("a test window opens")
+        .opened(cx)
         .0;
     cx.update_window(window, |_, window, cx| window.focus_next(cx))
         .unwrap();

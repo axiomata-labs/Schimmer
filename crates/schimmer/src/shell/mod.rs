@@ -2559,6 +2559,7 @@ mod tests {
 
     use super::{Page, Rail, Shell, Slab, fold_to};
     use crate::motion::Turning;
+    use crate::testing::Opened as _;
 
     /// What Inter's ascent and descent take together, of the font size: a label's box at least this tall keeps the
     /// dots over a capital and the tail under the line.
@@ -2603,13 +2604,16 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_rail_page_keeps_room_for_the_dots_over_its_capital(cx: &mut TestAppContext) {
-        let window = cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Railed))
-                .expect("a test window opens")
-                .0
-        });
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Railed)
+                })
+            })
+            .opened(cx)
+            .0;
         let mut visual = VisualTestContext::from_window(window, cx);
         visual.run_until_parked();
         let label = visual

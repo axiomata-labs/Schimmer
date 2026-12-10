@@ -3,8 +3,13 @@
 //! or nothing behind the slabs, no ground of gpui-kit's under the view —, so a second window looks like the first
 //! without the app repeating what Schimmer knows. A window an app wants once — its settings — is opened with
 //! [`open_once`]: asked again, the one standing comes to the front instead of a twin.
+//!
+//! A window opens on the app's next turn, as GPUI opens every window: [`open`] and [`open_once`] give back a task
+//! that ends once it stands. Detach it where nothing waits for the window (`.detach_and_log_err(cx)`); a pending task
+//! dropped takes the window back before it opens.
 
 use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 
 use gpui_kit::*;
 
@@ -115,24 +120,37 @@ impl Opening {
 }
 
 /// Opens a window as `opening` says, its view built by `build`, and clears gpui-kit's ground under it: the view
-/// paints its own slabs and the desktop shows between them.
+/// paints its own slabs and the desktop shows between them. The task ends with the window and its view once it
+/// stands.
 ///
 /// # Errors
-/// When the system gives no window — no display, or the platform refused it.
+/// When the system gives no window — no display, the platform refused it, the app is quitting.
 pub fn open<V: Render>(
     opening: &Opening,
     cx: &mut App,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
-    let (window, view) = gpui_kit::open_window(opening.options(cx), cx, build)?;
-    // The window was opened a line above and nothing has closed it since: the update cannot miss it.
-    window.update(cx, |_, window, cx| theme::clear_ground(window, cx))?;
-    Ok((window, view))
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<gpui_kit::Result<(AnyWindowHandle, Entity<V>)>> {
+    gpui_kit::open_window(opening.options(cx), cx, move |window, cx| {
+        // gpui-kit's root, whose ground is cleared, is made after the view: deferred, the ground goes within the
+        // same turn, before the system shows a frame.
+        window.defer(cx, theme::clear_ground);
+        build(window, cx)
+    })
+}
+
+/// A window the app opens only once: on its way, or standing.
+#[derive(Clone)]
+enum Kept {
+    /// On its way while the task that opens it lives: a task dropped before its end takes the window back, and the
+    /// name is free again.
+    Opening(Weak<()>),
+    /// Opened: it stands as long as the app lists it.
+    Standing(AnyWindowHandle),
 }
 
 /// The windows the app opens only once, by the name it gave them.
 #[derive(Default)]
-struct Once(HashMap<SharedString, AnyWindowHandle>);
+struct Once(HashMap<SharedString, Kept>);
 
 impl Global for Once {}
 
@@ -140,30 +158,52 @@ impl Global for Once {}
 /// the front and `build` is not called. Closed by the user, it is opened anew the next time.
 ///
 /// # Errors
-/// When the system gives no window ([`open`]).
+/// When the system gives no window ([`open`]), and when it is asked again while it is still on its way: no twin
+/// opens, and there is no window yet to give back.
 pub fn open_once<V: Render>(
     name: impl Into<SharedString>,
     opening: &Opening,
     cx: &mut App,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> gpui_kit::Result<AnyWindowHandle> {
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<gpui_kit::Result<AnyWindowHandle>> {
     let name = name.into();
-    let standing = cx
+    let kept = cx
         .try_global::<Once>()
-        .and_then(|once| once.0.get(&name).copied());
-    // A handle outlives its window: whether the window still stands is asked of the app's list, not learned by
-    // reaching it — the window handling the event that asks (its own key, ⌘,) is out of reach while it does, and
-    // would be taken for closed.
-    if let Some(window) = standing.filter(|window| cx.windows().contains(window)) {
-        // Out of reach only while it handles the event that asked, and then it is in front already.
-        window
-            .update(cx, |_, window, _| window.activate_window())
-            .ok();
-        return Ok(window);
+        .and_then(|once| once.0.get(&name).cloned());
+    match kept {
+        Some(Kept::Opening(on_its_way)) if on_its_way.upgrade().is_some() => {
+            return Task::ready(Err(anyhow::anyhow!("the window {name} is still opening")));
+        }
+        // A handle outlives its window: whether the window still stands is asked of the app's list, not learned by
+        // reaching it — the window handling the event that asks (its own key, ⌘,) is out of reach while it does,
+        // and would be taken for closed.
+        Some(Kept::Standing(window)) if cx.windows().contains(&window) => {
+            // Out of reach only while it handles the event that asked, and then it is in front already.
+            window
+                .update(cx, |_, window, _| window.activate_window())
+                .ok();
+            return Task::ready(Ok(window));
+        }
+        _ => {}
     }
-    let (window, _) = open(opening, cx, build)?;
-    cx.default_global::<Once>().0.insert(name, window);
-    Ok(window)
+    let on_its_way = Rc::new(());
+    cx.default_global::<Once>()
+        .0
+        .insert(name.clone(), Kept::Opening(Rc::downgrade(&on_its_way)));
+    let opened = open(opening, cx, build);
+    cx.spawn(async move |cx| {
+        // Held as long as the task: dropped with it, the window is no longer on its way.
+        let _on_its_way = on_its_way;
+        let opened = opened.await;
+        cx.update(|cx| {
+            let once = &mut cx.default_global::<Once>().0;
+            match &opened {
+                Ok((window, _)) => once.insert(name, Kept::Standing(*window)),
+                Err(_) => once.remove(&name),
+            };
+        });
+        opened.map(|(window, _)| window)
+    })
 }
 
 #[cfg(test)]
@@ -171,6 +211,7 @@ mod tests {
     use gpui_kit::{AppContext as _, Context, IntoElement, Render, TestAppContext, Window, div};
 
     use super::{Opening, Side, open_once};
+    use crate::testing::Opened as _;
 
     struct Empty;
 
@@ -199,8 +240,8 @@ mod tests {
                     built.set(built.get() + 1);
                     cx.new(|_| Empty)
                 })
-                .expect("the test platform gives windows")
             })
+            .opened(cx)
         };
         let first = open(cx);
         let again = open(cx);
@@ -219,7 +260,7 @@ mod tests {
                 })
             })
             .expect("the window stands")
-            .expect("the test platform gives windows");
+            .opened(cx);
         assert_eq!(inside, first);
         assert_eq!(built.get(), 1, "no twin opened from inside");
 
@@ -229,5 +270,45 @@ mod tests {
         let anew = open(cx);
         assert_ne!(first, anew);
         assert_eq!(built.get(), 2);
+    }
+
+    #[gpui_kit::test]
+    fn a_window_asked_for_again_on_its_way_opens_no_twin(cx: &mut TestAppContext) {
+        let opening = Opening::settings();
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let ask = |cx: &mut TestAppContext| {
+            let built = built.clone();
+            cx.update(|cx| {
+                open_once("settings", &opening, cx, move |_, cx| {
+                    built.set(built.get() + 1);
+                    cx.new(|_| Empty)
+                })
+            })
+        };
+        // Both asked within one turn: the first is still on its way when the second comes.
+        let (first, second) = (ask(cx), ask(cx));
+        let window = first.opened(cx);
+        assert!(
+            cx.foreground_executor().block_test(second).is_err(),
+            "nothing to give back yet"
+        );
+        assert_eq!(built.get(), 1, "no twin");
+        assert_eq!(
+            ask(cx).opened(cx),
+            window,
+            "once it stands, it is given back"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_window_whose_task_was_dropped_on_its_way_can_be_asked_for_again(cx: &mut TestAppContext) {
+        let opening = Opening::settings();
+        let ask = |cx: &mut TestAppContext| {
+            cx.update(|cx| open_once("settings", &opening, cx, |_, cx| cx.new(|_| Empty)))
+        };
+        drop(ask(cx));
+        cx.run_until_parked();
+        let window = ask(cx).opened(cx);
+        assert!(cx.update(|cx| cx.windows().contains(&window)));
     }
 }

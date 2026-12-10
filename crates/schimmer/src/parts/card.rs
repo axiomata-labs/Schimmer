@@ -146,6 +146,7 @@ mod tests {
 
     use super::Card;
     use crate::shell::{self, Colours, OwnColours, Palette};
+    use crate::testing::Opened as _;
 
     /// A part that keeps the ink it was laid out with.
     #[derive(IntoElement)]
@@ -194,7 +195,7 @@ mod tests {
             card: Some(hsla(0., 0., 0.98, 1.)),
             ..Colours::default()
         };
-        let palette = cx.update(|cx| {
+        let (opened, palette) = cx.update(|cx| {
             gpui_kit::init(cx);
             crate::theme::install(cx);
             shell::colours(
@@ -204,16 +205,16 @@ mod tests {
                 },
                 cx,
             );
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            let task = gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| Page {
                     outside,
                     inside,
                     built,
                 })
-            })
-            .expect("a test window opens");
-            Palette::of(cx)
+            });
+            (task, Palette::of(cx))
         });
+        opened.opened(cx);
         cx.run_until_parked();
         assert_eq!(
             seen_outside.get(),

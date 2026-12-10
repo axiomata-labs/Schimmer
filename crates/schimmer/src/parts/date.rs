@@ -988,6 +988,7 @@ mod tests {
     };
 
     use super::{CalendarNames, DateField, moved, spanned, weeks};
+    use crate::testing::Opened as _;
 
     /// A date field with a day chosen that may be emptied, counting how often it is.
     struct Due {
@@ -1018,20 +1019,21 @@ mod tests {
     fn a_date_is_emptied_by_backspace_and_by_its_cross(cx: &mut TestAppContext) {
         let cleared = Rc::new(Cell::new(0));
         let given = Rc::clone(&cleared);
-        let window = cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::theme::install(cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: point(px(0.), px(0.)),
-                    size: size(px(400.), px(300.)),
-                })),
-                ..WindowOptions::default()
-            };
-            gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Due { cleared: given }))
-                .expect("a test window opens")
-                .0
-        });
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                let options = WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds {
+                        origin: point(px(0.), px(0.)),
+                        size: size(px(400.), px(300.)),
+                    })),
+                    ..WindowOptions::default()
+                };
+                gpui_kit::open_window(options, cx, move |_, cx| cx.new(|_| Due { cleared: given }))
+            })
+            .opened(cx)
+            .0;
         let mut visual = VisualTestContext::from_window(window, cx);
         visual.run_until_parked();
         visual.simulate_keystrokes("tab backspace");

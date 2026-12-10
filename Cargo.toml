@@ -11,7 +11,9 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 # GPUI through gpui-kit, pinned exactly: the one place the family's apps take their version from — an app pins the
 # same one. One version step every week or two, never a quarter at once; deny.toml keeps git sources and GPL out.
-gpui-kit = "=0.12.0"
+gpui-kit = "=0.13.0"
+# An error of Schimmer's own where GPUI's `Result` asks for one: the version GPUI already brings.
+anyhow = "1"
 # The appearance, the glass and the language as an app keeps them in its settings.
 serde = { version = "1", features = ["derive"] }
 # The two themes, read from the embedded file.

@@ -96,11 +96,20 @@ pub fn open_folding(cx: &mut App) {
     let opening = Opening::main(FOLDING_WINDOW.0, FOLDING_WINDOW.1)
         .side(Side::Bottom)
         .title("Boards");
-    if let Err(err) = window::open(&opening, cx, |_, cx| {
+    let opened = window::open(&opening, cx, |_, cx| {
         cx.new(|cx| Folding::new(None, false, None, cx))
-    }) {
-        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
-    }
+    });
+    toast_if_none(opened, cx);
+}
+
+/// Says in a toast when the window `opened` did not open.
+fn toast_if_none<T: 'static>(opened: Task<Result<T>>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        if let Err(err) = opened.await {
+            cx.update(|cx| show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx));
+        }
+    })
+    .detach();
 }
 
 /// How large the window with a folding slab opens — room for a task's details beside the board —, and the least its
@@ -288,9 +297,8 @@ pub fn open_second(cx: &mut App) {
     let opening = Opening::main(720., 480.)
         .side(Side::Bottom)
         .title("Second window");
-    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Second::default())) {
-        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
-    }
+    let opened = window::open(&opening, cx, |_, cx| cx.new(|_| Second::default()));
+    toast_if_none(opened, cx);
 }
 
 /// Opens the settings window, or brings it to the front.
@@ -299,9 +307,7 @@ pub fn open_settings(cx: &mut App) {
     let opened = window::open_once("settings", &opening, cx, |_, cx| {
         cx.new(|_| Settings { capture: true })
     });
-    if let Err(err) = opened {
-        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
-    }
+    toast_if_none(opened, cx);
 }
 
 fn sheet(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {

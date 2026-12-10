@@ -17,6 +17,7 @@ use super::{
     Minimap, Problem, Severity, Stretch, Suggestion, SuggestionList,
 };
 use crate::parts::Token;
+use crate::testing::Opened as _;
 
 /// A window showing one editor, keeping what it told.
 struct Shown {
@@ -98,20 +99,21 @@ fn frame() -> EditorFrame {
 fn an_editor_tells_what_it_hears_and_where_its_cells_are(cx: &mut TestAppContext) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(EditorScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (told, screen) = (told.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown {
-                screen,
-                told,
-                compose: true,
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (told, screen) = (told.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Shown {
+                    screen,
+                    told,
+                    compose: true,
+                })
             })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame(), cx)));
     visual.run_until_parked();
@@ -220,20 +222,21 @@ fn opened_composing(
 ) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(EditorScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (told, screen) = (told.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Shown {
-                screen,
-                told,
-                compose,
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (told, screen) = (told.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Shown {
+                    screen,
+                    told,
+                    compose,
+                })
             })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame, cx)));
     visual.run_until_parked();
@@ -365,16 +368,17 @@ impl Render for Listed {
 fn a_click_on_a_suggestion_is_told_and_the_editor_keeps_the_focus(cx: &mut TestAppContext) {
     let picked = Rc::new(RefCell::new(Vec::new()));
     let screen = cx.new(EditorScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (picked, screen) = (picked.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Listed { screen, picked })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (picked, screen) = (picked.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Listed { screen, picked })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame(), cx)));
     visual.run_until_parked();
@@ -497,16 +501,17 @@ const CARD_WIDTH: f32 = 300.;
 fn a_click_on_a_cards_action_is_told_and_the_editor_keeps_the_focus(cx: &mut TestAppContext) {
     let acted = Rc::new(RefCell::new(0));
     let screen = cx.new(EditorScreen::new);
-    let window = cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::install(cx);
-        let (acted, screen) = (acted.clone(), screen.clone());
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Carded { screen, acted })
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let (acted, screen) = (acted.clone(), screen.clone());
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Carded { screen, acted })
+            })
         })
-        .expect("a test window opens")
-        .0
-    });
+        .opened(cx)
+        .0;
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|_, cx| screen.update(cx, |screen, cx| screen.show(frame(), cx)));
     visual.run_until_parked();

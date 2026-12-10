@@ -420,6 +420,7 @@ mod tests {
     };
 
     use super::{Entry, Menu, drawn, flattened, keys_of, set};
+    use crate::testing::Opened as _;
 
     actions!(menus_test, [Save, Grid, Quit]);
 
@@ -523,7 +524,7 @@ mod tests {
                 gpui_kit::init(cx);
                 crate::theme::install(cx);
                 set(menus(true), cx).expect("the keys can be read");
-                gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
                     cx.new(|cx| {
                         let focus = cx.focus_handle();
                         window.focus(&focus, cx);
@@ -535,7 +536,7 @@ mod tests {
                     })
                 })
             })
-            .expect("a test window opens")
+            .opened(cx)
             .0;
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| {

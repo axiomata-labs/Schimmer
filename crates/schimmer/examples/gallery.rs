@@ -2254,7 +2254,7 @@ fn main() {
             .side(sight.side)
             .title("Schimmer-Galerie");
         let desk = shot.is_some();
-        let opened = schimmer::window::open(&opening, cx, |window, cx| {
+        let opened = schimmer::window::open(&opening, cx, move |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
@@ -2292,17 +2292,18 @@ fn main() {
                 }
             })
         });
-        match opened {
+        cx.spawn(async move |cx| match opened.await {
             Ok((window, _)) => {
                 if let Some(path) = shot {
-                    schimmer::look::shoot(window, path, cx);
+                    cx.update(|cx| schimmer::look::shoot(window, path, cx));
                 }
             }
             Err(err) => {
                 eprintln!("the window did not open: {err}");
-                cx.quit();
+                cx.update(|cx| cx.quit());
             }
-        }
+        })
+        .detach();
         cx.activate(true);
     });
 }

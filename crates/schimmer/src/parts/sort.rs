@@ -1528,6 +1528,7 @@ mod tests {
         DRIFT_EDGE, DRIFT_MOST, Dragged, Group, LaneMove, SortBoard, SortItem, SortLane, SortMove,
         Taken, among_others, carried_to, drift_at, landing_at, places, shown_with,
     };
+    use crate::testing::Opened as _;
 
     fn spots() -> Vec<Bounds<gpui_kit::Pixels>> {
         (0..3)
@@ -1621,27 +1622,28 @@ mod tests {
             Rc::clone(&moves.2),
             Rc::clone(&moves.3),
         );
-        let window = cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::theme::install(cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: point(px(0.), px(0.)),
-                    size: size(px(900.), px(400.)),
-                })),
-                ..WindowOptions::default()
-            };
-            gpui_kit::open_window(options, cx, |_, cx| {
-                cx.new(|_| Sorting {
-                    moves: given.0,
-                    lane_moves: given.1,
-                    opened: given.2,
-                    told: given.3,
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                let options = WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds {
+                        origin: point(px(0.), px(0.)),
+                        size: size(px(900.), px(400.)),
+                    })),
+                    ..WindowOptions::default()
+                };
+                gpui_kit::open_window(options, cx, move |_, cx| {
+                    cx.new(|_| Sorting {
+                        moves: given.0,
+                        lane_moves: given.1,
+                        opened: given.2,
+                        told: given.3,
+                    })
                 })
             })
-            .expect("a test window opens")
-            .0
-        });
+            .opened(cx)
+            .0;
         let mut visual = VisualTestContext::from_window(window, cx);
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();

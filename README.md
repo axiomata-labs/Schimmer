@@ -152,7 +152,7 @@ version:
 ```toml
 [dependencies]
 schimmer = { git = "https://github.com/axiomata-labs/Schimmer", features = ["editor", "terminal"] }
-gpui-kit = "=0.12.0"
+gpui-kit = "=0.13.0"
 ```
 
 The smallest app is a window with a rail and one slab. Shortened here; the whole file is
@@ -166,7 +166,8 @@ fn main() {
         shell::bind_keys(cx);
         shell::dress(Appearance::System, Glass::default(), None, cx);
         let opening = Opening::main(900., 600.).title("Hello");
-        window::open(&opening, cx, |_, cx| cx.new(|_| Hello { page: 0 })).ok();
+        // The window opens on the app's next turn; a task dropped before would take it back.
+        window::open(&opening, cx, |_, cx| cx.new(|_| Hello { page: 0 })).detach_and_log_err(cx);
         cx.activate(true);
     });
 }

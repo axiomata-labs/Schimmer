@@ -67,10 +67,15 @@ fn main() {
         shell::bind_keys(cx);
         shell::dress(Appearance::System, Glass::default(), None, cx);
         let opening = Opening::main(WINDOW.0, WINDOW.1).title("Hello");
-        if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Hello { page: 0 })) {
-            eprintln!("the window did not open: {err}");
-            cx.quit();
-        }
+        // The window opens on the app's next turn: only then is it known whether it did.
+        let opened = window::open(&opening, cx, |_, cx| cx.new(|_| Hello { page: 0 }));
+        cx.spawn(async move |cx| {
+            if let Err(err) = opened.await {
+                eprintln!("the window did not open: {err}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

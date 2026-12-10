@@ -701,17 +701,19 @@ fn main() {
         return;
     }
     application().with_assets(CatalogAssets).run(move |cx| {
-        match start.open(cx) {
+        let opening = start.open(cx);
+        cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 if let Some(path) = heard {
-                    schimmer::look::listen(window, path, cx);
+                    cx.update(|cx| schimmer::look::listen(window, path, cx));
                 }
             }
             Err(err) => {
                 eprintln!("the window did not open: {err}");
-                cx.quit();
+                cx.update(|cx| cx.quit());
             }
-        }
+        })
+        .detach();
         cx.activate(true);
     });
 }
@@ -752,8 +754,9 @@ struct Start {
 }
 
 impl Start {
-    /// Readies the app — its theme, keys, menus, the system's settings asked for — and opens its window.
-    fn open(self, cx: &mut App) -> Result<AnyWindowHandle> {
+    /// Readies the app — its theme, keys, menus, the system's settings asked for — and opens its window: the task
+    /// ends with it once it stands.
+    fn open(self, cx: &mut App) -> Task<Result<AnyWindowHandle>> {
         let Start {
             sight,
             first_page,
@@ -805,22 +808,22 @@ impl Start {
                 .side(Side::Bottom)
                 .title("Second window");
             let dark = desk.then_some(!sight.light);
-            return window::open(&opening, cx, |_, cx| {
+            let opened = window::open(&opening, cx, move |_, cx| {
                 cx.new(|_| groups::windows::Second { desk: dark })
-            })
-            .map(|(window, _)| window);
+            });
+            return handle_of(opened, cx);
         }
         if folding {
             let opening = Opening::main(width, height)
                 .side(Side::Bottom)
                 .title("Boards");
             let dark = desk.then_some(!sight.light);
-            return window::open(&opening, cx, |_, cx| {
+            let opened = window::open(&opening, cx, move |_, cx| {
                 cx.new(|cx| groups::windows::Folding::new(dark, folded, detail.as_deref(), cx))
-            })
-            .map(|(window, _)| window);
+            });
+            return handle_of(opened, cx);
         }
-        window::open(&opening, cx, |window, cx| {
+        let opened = window::open(&opening, cx, move |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
@@ -838,7 +841,15 @@ impl Start {
                     focus,
                 }
             })
-        })
-        .map(|(window, _)| window)
+        });
+        handle_of(opened, cx)
     }
+}
+
+/// The window `opened` ends with, without its view.
+fn handle_of<V: 'static>(
+    opened: Task<Result<(AnyWindowHandle, Entity<V>)>>,
+    cx: &mut App,
+) -> Task<Result<AnyWindowHandle>> {
+    cx.spawn(async move |_| opened.await.map(|(window, _)| window))
 }

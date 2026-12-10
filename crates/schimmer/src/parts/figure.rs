@@ -368,6 +368,7 @@ mod tests {
     };
 
     use super::{ROW_PAD, Row};
+    use crate::testing::Opened as _;
 
     /// Where a row's sign before it and its part at its end lay out, as wide as a list of [`LIST`] px at [`AT`].
     struct List {
@@ -406,15 +407,15 @@ mod tests {
             gpui_kit::init(cx);
             crate::parts::words_at_own_size(cx);
             crate::theme::install(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| List {
                     flush,
                     start: seen_start,
                     end: seen_end,
                 })
             })
-            .expect("a window opens");
-        });
+        })
+        .opened(cx);
         cx.run_until_parked();
         let (start, end) = (start.get().expect("drawn"), end.get().expect("drawn"));
         (f32::from(start.left()), f32::from(end.right()))

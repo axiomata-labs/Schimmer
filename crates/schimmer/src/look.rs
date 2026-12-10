@@ -85,9 +85,9 @@ pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
 /// Draws a window into the picture `path` (PNG) without a window on the screen: nothing opens, nothing takes the
 /// focus, and the picture is the same on every run — the clock is GPUI's test clock, and what moves is there at once
 /// (less motion). `assets` are the app's; `open` does what the app does when it starts — dresses, sets its state —
-/// and opens its window with [`crate::window::open`], whose handle it gives back. The language and how numbers and
-/// days are written stay the app's to set before (`lang::set`, `formats::set`): left alone, the formats are the
-/// machine's, and a picture taken on another machine may differ.
+/// and opens its window with [`crate::window::open`], whose task it gives back with the window's handle. The language
+/// and how numbers and days are written stay the app's to set before (`lang::set`, `formats::set`): left alone, the
+/// formats are the machine's, and a picture taken on another machine may differ.
 ///
 /// # Errors
 /// Where the system draws nothing off-screen (Windows, a Linux without a GPU), where `open` fails, or where the
@@ -95,7 +95,7 @@ pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
 #[cfg(feature = "shots")]
 pub fn render(
     assets: impl AssetSource,
-    open: impl FnOnce(&mut App) -> Result<AnyWindowHandle>,
+    open: impl FnOnce(&mut App) -> Task<Result<AnyWindowHandle>>,
     path: &std::path::Path,
 ) -> Result<()> {
     use std::sync::Arc;
@@ -116,7 +116,9 @@ pub fn render(
             cx,
         );
         open(cx)
-    })?;
+    });
+    // The window opens on the app's next turn: run it until the window stands.
+    let window = cx.foreground_executor().block_test(window)?;
     // One pixel of the picture to one of the window, as a picture taken on a screen of normal density: the
     // README's are cut to it.
     cx.simulate_window_scale_factor_change(window, PICTURE_SCALE);

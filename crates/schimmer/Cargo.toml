@@ -17,6 +17,7 @@ terminal = []
 editor = ["dep:unicode-segmentation"]
 
 [dependencies]
+anyhow.workspace = true
 chrono.workspace = true
 gpui-kit.workspace = true
 markdown.workspace = true

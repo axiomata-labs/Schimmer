@@ -670,6 +670,7 @@ mod tests {
 
     use super::{DockBar, Showing, showing};
     use crate::shell::{Page, Shell, Slab};
+    use crate::testing::Opened as _;
 
     /// A window with a dock of a few pages.
     struct Docked;
@@ -692,20 +693,21 @@ mod tests {
 
     /// Opens the dock in a window `width` px wide and tells whether the first page shows its name.
     fn named_at(width: f32, cx: &mut TestAppContext) -> bool {
-        let window = cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::theme::install(cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: point(px(0.), px(0.)),
-                    size: size(px(width), px(600.)),
-                })),
-                ..WindowOptions::default()
-            };
-            gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Docked))
-                .expect("a test window opens")
-                .0
-        });
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                let options = WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds {
+                        origin: point(px(0.), px(0.)),
+                        size: size(px(width), px(600.)),
+                    })),
+                    ..WindowOptions::default()
+                };
+                gpui_kit::open_window(options, cx, move |_, cx| cx.new(|_| Docked))
+            })
+            .opened(cx)
+            .0;
         let mut visual = VisualTestContext::from_window(window, cx);
         // Drawn with its names, measured, drawn again as it fits.
         for _ in 0..3 {
