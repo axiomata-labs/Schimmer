@@ -32,6 +32,9 @@ const COMMENT_CORNER: f32 = 12.;
 /// How wide and high a graph sample is, px.
 const GRAPH_WIDTH: f32 = 760.;
 const GRAPH_HEIGHT: f32 = 360.;
+/// The room a network is shown in, px: larger, for its many dots and their names.
+const NETWORK_WIDTH: f32 = 1040.;
+const NETWORK_HEIGHT: f32 = 460.;
 /// The broad plan: how many cards stand in each of its columns.
 const BROAD: [u64; 6] = [3, 4, 3, 4, 3, 3];
 /// The ids of the plan's start and goal: no card has them.
@@ -801,54 +804,121 @@ fn graph_large(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 
 /// Someone's people, places and topics, round them: the app's data, made anew for each sample.
 fn known() -> (Vec<NetworkNode>, Vec<NetworkEdge>) {
+    // Groups: 1 people, 2 places, 3 topics, 4 projects, 5 work.
+    let node = |id: u64, name: &'static str, group: usize, about: &'static str| {
+        NetworkNode::new(id, name).group(group).about(about)
+    };
     let nodes = vec![
         NetworkNode::new(1, "You").middle(),
-        NetworkNode::new(2, "Ada").group(1).about("person, sister"),
-        NetworkNode::new(3, "Ben").group(1).about("person, friend"),
-        NetworkNode::new(4, "Lisbon").group(2).about("place"),
-        NetworkNode::new(5, "Chess").group(3).about("topic"),
-        NetworkNode::new(6, "Garden shed").group(4).about("project"),
-        NetworkNode::new(7, "Cara")
-            .group(1)
-            .about("person, Ada's daughter"),
-        NetworkNode::new(8, "Old flat")
-            .group(2)
-            .about("place, no longer")
-            .faded(),
+        node(2, "Ada", 1, "person, sister"),
+        node(3, "Ben", 1, "person, friend"),
+        node(4, "Cara", 1, "person, Ada's daughter"),
+        node(5, "Dan", 1, "person, Ada's husband"),
+        node(6, "Elsa", 1, "person, grandmother"),
+        node(7, "Finn", 1, "person, climbing partner"),
+        node(8, "Gia", 1, "person, neighbour"),
+        node(9, "Hugo", 1, "person, chess club"),
+        node(10, "Lisbon", 2, "place, holidays"),
+        node(11, "Porto", 2, "place"),
+        node(12, "Berlin", 2, "place, where you live"),
+        node(13, "Allotment", 2, "place, the garden"),
+        node(14, "Old flat", 2, "place, no longer").faded(),
+        node(15, "Chess", 3, "topic"),
+        node(16, "Jazz", 3, "topic"),
+        node(17, "Bouldering", 3, "topic"),
+        node(18, "Sourdough", 3, "topic"),
+        node(19, "Rust", 3, "topic"),
+        node(20, "Garden shed", 4, "project"),
+        node(21, "Openings book", 4, "project, on chess openings"),
+        node(22, "Bike repair", 4, "project"),
+        node(23, "New kitchen", 4, "project"),
+        node(24, "Studio", 5, "work, the company"),
+        node(25, "Iris", 5, "person, team lead"),
+        node(26, "Jonas", 5, "person, colleague"),
+        node(27, "Kai", 5, "person, colleague"),
+        node(28, "Release 2.0", 5, "work, due in March"),
+        node(29, "Hiring", 5, "work").faded(),
     ];
-    let edges = vec![
-        NetworkEdge::new(1, 2),
-        NetworkEdge::new(1, 3),
-        NetworkEdge::new(1, 4),
-        NetworkEdge::new(1, 5),
-        NetworkEdge::new(1, 6),
-        NetworkEdge::new(2, 4),
-        NetworkEdge::new(2, 7),
-        NetworkEdge::new(3, 5),
-        NetworkEdge::new(1, 8).faded(),
+    let ties = [
+        (1, 2),
+        (1, 3),
+        (1, 6),
+        (1, 7),
+        (1, 8),
+        (1, 12),
+        (1, 15),
+        (1, 16),
+        (1, 17),
+        (1, 18),
+        (1, 19),
+        (1, 20),
+        (1, 23),
+        (1, 24),
+        (1, 13),
+        (1, 10),
+        (2, 4),
+        (2, 5),
+        (2, 6),
+        (4, 5),
+        (2, 10),
+        (5, 11),
+        (10, 11),
+        (3, 15),
+        (3, 16),
+        (3, 22),
+        (9, 15),
+        (9, 21),
+        (15, 21),
+        (1, 21),
+        (7, 17),
+        (7, 3),
+        (8, 13),
+        (8, 18),
+        (13, 20),
+        (13, 18),
+        (12, 13),
+        (12, 22),
+        (12, 23),
+        (6, 18),
+        (24, 25),
+        (24, 26),
+        (24, 27),
+        (24, 28),
+        (25, 28),
+        (26, 28),
+        (27, 19),
+        (19, 28),
+        (26, 16),
+        (24, 12),
     ];
+    let mut edges: Vec<NetworkEdge> = ties
+        .into_iter()
+        .map(|(from, to)| NetworkEdge::new(from, to))
+        .collect();
+    edges.push(NetworkEdge::new(1, 14).faded());
+    edges.push(NetworkEdge::new(25, 29).faded());
     (nodes, edges)
 }
 
 fn network(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let (nodes, edges) = known();
-    graph_room(NetworkView::new("network", "What is known", nodes, edges).into_any_element())
+    network_room(NetworkView::new("network", "What is known", nodes, edges).into_any_element())
 }
 
 fn network_chosen(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let (nodes, edges) = known();
-    graph_room(
+    network_room(
         NetworkView::new("network-chosen", "What is known", nodes, edges)
             .chosen(Some(2))
             .into_any_element(),
     )
 }
 
-/// The room a graph or a network is shown in.
-fn graph_room(view: AnyElement) -> AnyElement {
+/// The room a network is shown in.
+fn network_room(view: AnyElement) -> AnyElement {
     div()
-        .w(grown(GRAPH_WIDTH))
-        .h(grown(GRAPH_HEIGHT))
+        .w(grown(NETWORK_WIDTH))
+        .h(grown(NETWORK_HEIGHT))
         .child(view)
         .into_any_element()
 }

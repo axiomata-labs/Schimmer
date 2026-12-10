@@ -49,8 +49,8 @@ shot data-grid --light --entry "Data grid" $WIDE
 shot calendar --entry Calendar $WIDE
 shot colour --entry "Colour picker" $WIDE
 shot chat --entry Chat $WIDE
-shot graph --entry Graph $WIDE
-shot network --light --entry Network --state Known $WIDE
+shot graph --entry Graph --state Plan $WIDE
+shot network --light --entry Network --state Known --window 1440x1000
 
 # The everyday parts: a card without its code, the rows of the README's table alternating Graphit and Papier.
 shot part-key --entry Key $NARROW
