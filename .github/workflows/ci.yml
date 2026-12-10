@@ -55,6 +55,26 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p schimmer --no-deps
 
+  # The README's pictures, taken again without a window and compared with docs/images: a part that changed its look
+  # fails here until its pictures are taken anew (tools/pictures/take.sh). The differences, drawn, are kept.
+  pictures:
+    name: Pictures
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+      - name: Take and compare
+        run: tools/pictures/take.sh --check
+      - name: Keep the differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: picture-differences
+          path: target/picture-diffs
+          if-no-files-found: ignore
+
   deny:
     name: Sources and licences
     runs-on: ubuntu-latest

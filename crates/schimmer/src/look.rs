@@ -2,8 +2,10 @@
 //! picture. An app's sample mode uses both to check its pages one by one (`docs/pitfalls.md` §2).
 //!
 //! A picture needs the feature `shots` (GPUI's `test-support`, which draws a window off-screen); without it
-//! [`shoot`] says so and ends the app. What a screen reader is told of the window — its tree of roles and names —
-//! [`listen`] writes down, with or without the feature.
+//! [`shoot`] says so and ends the app. [`shoot`] draws a window the app opened on the screen; `render` opens none — no
+//! window shows, none takes the focus, and the picture is the same on every run: the catalog's pictures, which CI
+//! compares with the README's (`tools/pictures/take.sh --check`). What a screen reader is told of the window — its
+//! tree of roles and names — [`listen`] writes down, with or without the feature.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,6 +15,9 @@ use gpui_kit::*;
 /// How many frames a picture, or the tree a screen reader hears, waits for: what a page reads in the background comes
 /// in over the first ones.
 const SHOT_FRAMES: u32 = 6;
+/// How many of the picture's pixels a pixel of the window takes, across: one, as on a screen of normal density.
+#[cfg(feature = "shots")]
+const PICTURE_SCALE: f32 = 1.;
 /// How far apart those frames are.
 const SHOT_FRAME: Duration = Duration::from_millis(120);
 
@@ -75,6 +80,58 @@ pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+/// Draws a window into the picture `path` (PNG) without a window on the screen: nothing opens, nothing takes the
+/// focus, and the picture is the same on every run — the clock is GPUI's test clock, and what moves is there at once
+/// (less motion). `assets` are the app's; `open` does what the app does when it starts — dresses, sets its state —
+/// and opens its window with [`crate::window::open`], whose handle it gives back. The language and how numbers and
+/// days are written stay the app's to set before (`lang::set`, `formats::set`): left alone, the formats are the
+/// machine's, and a picture taken on another machine may differ.
+///
+/// # Errors
+/// Where the system draws nothing off-screen (Windows, a Linux without a GPU), where `open` fails, or where the
+/// picture cannot be written.
+#[cfg(feature = "shots")]
+pub fn render(
+    assets: impl AssetSource,
+    open: impl FnOnce(&mut App) -> Result<AnyWindowHandle>,
+    path: &std::path::Path,
+) -> Result<()> {
+    use std::sync::Arc;
+
+    let text = gpui_kit::platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text,
+        Arc::new(assets),
+        gpui_kit::platform::current_headless_renderer,
+    );
+    let window = cx.update(|cx| {
+        // What moves is there at once: a picture of what comes and goes would depend on the moment it is taken.
+        crate::shell::set_needs(
+            Some(crate::shell::Needs {
+                less_motion: true,
+                ..crate::shell::needs(cx)
+            }),
+            cx,
+        );
+        open(cx)
+    })?;
+    // One pixel of the picture to one of the window, as a picture taken on a screen of normal density: the
+    // README's are cut to it.
+    cx.simulate_window_scale_factor_change(window, PICTURE_SCALE);
+    for _ in 0..SHOT_FRAMES {
+        cx.advance_clock(SHOT_FRAME);
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.refresh();
+            let drawn = window.draw(cx);
+            drawn.clear(cx);
+        })?;
+    }
+    let image = cx.capture_screenshot(window)?;
+    image.save(path)?;
+    Ok(())
 }
 
 /// Without the feature `shots` no picture can be taken: says so and ends the app.

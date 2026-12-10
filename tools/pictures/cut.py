@@ -41,7 +41,7 @@ CODE_SAMPLES = 16
 # The code block's last rows, softened into the card's ground, px.
 EDGE = 2
 
-WHOLE = ["hero-dark", "hero-light", "rail-folded-light", "rail-top-light", "words-twice", "head-light"]
+WHOLE = ["hero-dark", "hero-light", "rail-folded-light", "rail-top-light", "dock-dark", "words-twice", "head-light"]
 GALLERY = [
     "editor",
     "language-server",
@@ -53,6 +53,7 @@ GALLERY = [
     "colour",
     "chat",
     "graph",
+    "network",
 ]
 
 

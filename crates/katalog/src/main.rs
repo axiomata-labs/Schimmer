@@ -675,7 +675,85 @@ fn main() {
     if shot.is_some() {
         schimmer::formats::set(Some(schimmer::formats::Formats::of_locale("en-US")));
     }
+    let start = Start {
+        sight,
+        first_page,
+        size: (width, height),
+        text_scale,
+        contrast,
+        folded,
+        second,
+        only,
+        only_state,
+        desk: shot.is_some(),
+    };
+    // A picture is drawn without a window on the screen: nothing takes the focus.
+    if let Some(path) = shot {
+        shoot(start, &path);
+        return;
+    }
     application().with_assets(CatalogAssets).run(move |cx| {
+        match start.open(cx) {
+            Ok(window) => {
+                if let Some(path) = heard {
+                    schimmer::look::listen(window, path, cx);
+                }
+            }
+            Err(err) => {
+                eprintln!("the window did not open: {err}");
+                cx.quit();
+            }
+        }
+        cx.activate(true);
+    });
+}
+
+/// Draws the catalog as `start` says into the picture `path`, without a window on the screen.
+#[cfg(feature = "shots")]
+fn shoot(start: Start, path: &std::path::Path) {
+    if let Err(err) = schimmer::look::render(CatalogAssets, |cx| start.open(cx), path) {
+        eprintln!("no picture was taken: {err}");
+        std::process::exit(1);
+    }
+}
+
+/// Without the feature `shots` no picture can be taken.
+#[cfg(not(feature = "shots"))]
+fn shoot(_: Start, _: &std::path::Path) {
+    eprintln!("a picture needs a build with `--features shots`");
+    std::process::exit(2);
+}
+
+/// How the catalog starts: what its arguments asked for.
+struct Start {
+    sight: Sight,
+    first_page: usize,
+    size: (f32, f32),
+    text_scale: Option<f32>,
+    contrast: bool,
+    folded: bool,
+    second: bool,
+    only: Option<String>,
+    only_state: Option<String>,
+    /// A picture is taken: the painted desktop lies behind the glass.
+    desk: bool,
+}
+
+impl Start {
+    /// Readies the app — its theme, keys, menus, the system's settings asked for — and opens its window.
+    fn open(self, cx: &mut App) -> Result<AnyWindowHandle> {
+        let Start {
+            sight,
+            first_page,
+            size: (width, height),
+            text_scale,
+            contrast,
+            folded,
+            second,
+            only,
+            only_state,
+            desk,
+        } = self;
         gpui_kit::init(cx);
         theme::install(cx);
         shell::bind_keys(cx);
@@ -707,52 +785,36 @@ fn main() {
         } else {
             opening
         };
-        let desk = shot.is_some();
         // The second window alone, as the catalog's, to be looked at or drawn into a picture.
-        let opened = if second {
+        if second {
             let opening = Opening::main(width, height)
                 .side(Side::Bottom)
                 .title("Second window");
             let dark = desk.then_some(!sight.light);
-            window::open(&opening, cx, |_, cx| {
+            return window::open(&opening, cx, |_, cx| {
                 cx.new(|_| groups::windows::Second { desk: dark })
             })
-            .map(|(window, _)| window)
-        } else {
-            window::open(&opening, cx, |window, cx| {
-                cx.new(|cx| {
-                    let focus = cx.focus_handle();
-                    window.focus(&focus, cx);
-                    Catalog {
-                        sight,
-                        page: first_page,
-                        store: Store::new(window, cx),
-                        groups: Rc::new(groups::all()),
-                        shown: HashMap::new(),
-                        trying: Trying::default(),
-                        desk,
-                        only: only.clone(),
-                        only_state: only_state.clone(),
-                        folded,
-                        focus,
-                    }
-                })
-            })
-            .map(|(window, _)| window)
-        };
-        match opened {
-            Ok(window) => {
-                if let Some(path) = shot {
-                    schimmer::look::shoot(window, path, cx);
-                } else if let Some(path) = heard {
-                    schimmer::look::listen(window, path, cx);
-                }
-            }
-            Err(err) => {
-                eprintln!("the window did not open: {err}");
-                cx.quit();
-            }
+            .map(|(window, _)| window);
         }
-        cx.activate(true);
-    });
+        window::open(&opening, cx, |window, cx| {
+            cx.new(|cx| {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                Catalog {
+                    sight,
+                    page: first_page,
+                    store: Store::new(window, cx),
+                    groups: Rc::new(groups::all()),
+                    shown: HashMap::new(),
+                    trying: Trying::default(),
+                    desk,
+                    only,
+                    only_state,
+                    folded,
+                    focus,
+                }
+            })
+        })
+        .map(|(window, _)| window)
+    }
 }

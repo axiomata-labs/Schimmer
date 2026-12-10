@@ -90,6 +90,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Calendar** — a day or a range, moved through with the arrow keys. | **Colour** — area, hue, opacity, hex and swatches. |
 | ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
+| ![A network of people and places round one dot in the middle, coloured by group](docs/images/network.png) | |
+| **Network** — what belongs together, dots round a middle, coloured by group. | |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
@@ -99,6 +101,14 @@ The rail folds to its icons, by its arrow or with ⌘0, and where the window gro
 It can stand at the top as well, here in Papier:
 
 <img alt="The catalog in the light theme with the rail along the top" src="docs/images/rail-top-light.png">
+
+Or the navigation is a dock: one pill at the window's top, in its middle, only as wide as what it holds — the app's
+sign and name, its pages, a slot for its own parts, its keys at the end. Where the room grows short the pages' names
+go first, then the last pages go into a menu behind a key for more. A dot of the accent marks a page where something
+lives, a count what waits there:
+
+<img alt="The catalog in the dark theme over glass with a dock at the top: the app's sign, the pages as signs, two
+     keys at the end" src="docs/images/dock-dark.png">
 
 An app needs no rail: then a slab's head holds its tools, its title and the window's three buttons, and a drag on it
 moves the window:
@@ -120,7 +130,8 @@ cargo run -p schimmer-katalog -- --fold             # the rail folded to its ico
 cargo run -p schimmer-katalog -- --contrast --text-scale 1.25   # more contrast, larger words
 ```
 
-The pictures in this README are the catalog's, taken without a screen by `tools/pictures/take.sh`.
+The pictures in this README are the catalog's, taken without a window by `tools/pictures/take.sh`; CI takes them
+again and fails where one differs (`take.sh --check`).
 
 ## Getting started
 

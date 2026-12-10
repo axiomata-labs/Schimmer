@@ -59,6 +59,15 @@ named as a fresh folder of its own before anything reads it (Hauch: `cli::keep_s
 cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root. Set the sight before the first frame
 (inside the window's `cx.new`), or a gliding marker is caught on its way in the picture.
 
+`schimmer::look::render(assets, open, path)` draws a picture without opening a window at all (the catalog's
+`--shot`): GPUI's `HeadlessAppContext` on its test platform, with the system's text and its off-screen renderer —
+Metal on macOS, wgpu on Linux, none on Windows. Nothing shows and nothing takes the focus; the clock is the test
+clock and what moves is there at once (less motion), so the same page gives the same picture on every run. An app's
+`open` does what its start does — dresses, sets its state — and opens its window with `window::open`. CI takes the
+README's pictures so on macOS and compares them with `docs/images` (`tools/pictures/take.sh --check`, the job
+"Pictures"): a part that changed its look fails there until its pictures are taken anew; the differences, drawn in
+red, are kept as the run's artifact.
+
 ## 3. What cost time
 
 - **`Hsla::blend` keeps the alpha of the colour it is called on.** Blending a living colour onto a transparent one
