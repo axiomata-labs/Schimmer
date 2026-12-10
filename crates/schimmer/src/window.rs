@@ -25,6 +25,8 @@ pub struct Opening {
     size: Size<Pixels>,
     least: Size<Pixels>,
     side: Side,
+    /// Whether the navigation is a dock ([`shell::Shell::dock`]) rather than a rail.
+    docked: bool,
     title: Option<SharedString>,
 }
 
@@ -35,6 +37,7 @@ impl Opening {
             size: size(px(width), px(height)),
             least: size(px(MAIN_LEAST.0), px(MAIN_LEAST.1)),
             side: Side::Left,
+            docked: false,
             title: None,
         }
     }
@@ -46,6 +49,7 @@ impl Opening {
             size: size(px(SETTINGS_SIZE.0), px(SETTINGS_SIZE.1)),
             least: size(px(SETTINGS_LEAST.0), px(SETTINGS_LEAST.1)),
             side: Side::Bottom,
+            docked: false,
             title: None,
         }
     }
@@ -63,9 +67,18 @@ impl Opening {
     }
 
     /// Where its rail lies: the window's three buttons follow ([`shell::titlebar`]). A window without a rail takes
-    /// [`Side::Bottom`]: they sit in the first slab's head, where the shell keeps room for them.
+    /// [`Side::Bottom`]: they sit in the first slab's head, where the shell keeps room for them. After [`Self::dock`]
+    /// it takes the rail back, as [`shell::Shell::rail`] does: the last said counts.
     pub fn side(mut self, side: Side) -> Self {
         self.side = side;
+        self.docked = false;
+        self
+    }
+
+    /// Its navigation is a dock ([`shell::Shell::dock`]): the window's three buttons stand beside it
+    /// ([`shell::dock_titlebar`]).
+    pub fn dock(mut self) -> Self {
+        self.docked = true;
         self
     }
 
@@ -81,7 +94,11 @@ impl Opening {
         let glass = cx
             .try_global::<Look>()
             .map_or_else(Glass::default, |look| look.0);
-        let mut titlebar = shell::titlebar(self.side);
+        let mut titlebar = if self.docked {
+            shell::dock_titlebar()
+        } else {
+            shell::titlebar(self.side)
+        };
         titlebar.title = self.title.clone();
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

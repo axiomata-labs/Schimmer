@@ -19,7 +19,7 @@ a key to an editor's surface.
 ## What is in it
 
 - **The shell**
-  - Slabs over the desktop and a rail on the left, top or bottom that folds.
+  - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top.
   - Slabs give way as drawers when the window narrows, and floats lie over the page.
   - The system's blur is masked to the slabs.
   - A margin around them resizes the window, with its own frame on Linux.
@@ -115,6 +115,7 @@ code that runs.
 cargo run -p schimmer-katalog                       # Graphit
 cargo run -p schimmer-katalog -- --light --glass    # Papier, with the desktop shining through
 cargo run -p schimmer-katalog -- --rail top         # the rail along the top (or: bottom)
+cargo run -p schimmer-katalog -- --rail dock        # a dock at the top instead of a rail
 cargo run -p schimmer-katalog -- --fold             # the rail folded to its icons
 cargo run -p schimmer-katalog -- --contrast --text-scale 1.25   # more contrast, larger words
 ```

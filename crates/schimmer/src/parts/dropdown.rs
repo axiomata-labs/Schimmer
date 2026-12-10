@@ -92,6 +92,29 @@ fn toggle(state: &Entity<MenuState>, items: &[MenuItem], window: &mut Window, cx
     turn(state, opens, first_usable(items), window, cx);
 }
 
+/// A menu of `items` hanging from a key its caller draws itself — the dock's key for more, in the rail's colours —:
+/// `key` draws it in the window, told whether the menu is open and given what opens or closes it; `take` is told the
+/// item taken. The menu keeps its keys, as a dropdown key's does.
+pub(crate) fn hung_from(
+    id: ElementId,
+    items: Vec<MenuItem>,
+    take: impl Fn(usize, &mut Window, &mut App) + 'static,
+    key: impl FnOnce(bool, Rc<dyn Fn(&mut Window, &mut App)>, &mut Window, &mut App) -> AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let hung = hang(&id, &items, Some(Rc::new(take)), None, window, cx);
+    let (state, items) = (hung.state.clone(), Rc::new(items));
+    let toggled: Run = Rc::new(move |window, cx| toggle(&state, &items, window, cx));
+    div()
+        .flex_none()
+        .relative()
+        .child(measured(hung.at))
+        .child(key(hung.open, toggled, window, cx))
+        .children(hung.sheet)
+        .into_any_element()
+}
+
 /// An invisible child that notes where what holds it stands: the menu hangs from there.
 fn measured(at: Rc<Cell<Bounds<Pixels>>>) -> impl IntoElement {
     canvas(move |bounds, _, _| at.set(bounds), |_, (), _, _| {})

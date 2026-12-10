@@ -114,6 +114,7 @@ pub use diff::{
 };
 pub use disclosure::{Accordion, Disclosure};
 pub use drop::{DropTakes, DropZone};
+pub(crate) use dropdown::hung_from;
 pub use dropdown::{DropdownKey, MenuBar, SplitKey};
 pub use facts::Facts;
 pub use field::{NumberField, PasswordField, SearchField, TextArea, TextField};
@@ -156,6 +157,7 @@ pub use tabs::{Tabs, TabsLook};
 pub use tags::Tags;
 pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
+pub(crate) use toolbar::along;
 pub use toolbar::{ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar};
 
 use std::panic::Location;

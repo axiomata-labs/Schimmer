@@ -18,6 +18,7 @@
 //! Every gap between two slabs is a seam the owner draws to give one slab what the other gives up (`seam`); an app
 //! that keeps its own sharing turns them off ([`Shell::seams`]). Where a gap is a seam, it no longer moves the window.
 
+mod dock;
 mod dress;
 mod frame;
 pub mod layout;
@@ -36,6 +37,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+pub use dock::{DOCK_HEIGHT, DockBar};
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
@@ -105,6 +107,10 @@ const EDGE_GRIP: f32 = MARGIN;
 const CORNER_GRIP: f32 = MARGIN + 10.;
 /// The least the window is resized to, px.
 const LEAST_WINDOW: (f64, f64) = (480., 360.);
+/// Where the three buttons stand from the window's left beside a dock, and half their height — they stand in the
+/// dock's middle —, px.
+const LIGHTS_BY_DOCK: f32 = MARGIN + 6.;
+const LIGHTS_HALF: f32 = 7.;
 /// What the first slab's head leaves free for the three buttons, px.
 const LIGHTS_HEAD: f32 = 28.;
 /// A slab's head ([`Slab::head`]): its height — the three buttons stand in its middle where it holds them —, the room
@@ -122,6 +128,9 @@ pub const SLAB_PADDING: f32 = 24.;
 const SLAB_MIN: f32 = 320.;
 /// The height of the count of what waits on a page, px.
 const COUNT: f32 = 18.;
+/// The dot on a page's sign while something lives there, and how far it stands out over the sign's edge, px.
+const LIVE_DOT: f32 = 8.;
+const LIVE_OUT: f32 = 1.;
 /// Where the count sits on a folded page's sign, px.
 const COUNT_OFFSET: (f32, f32) = (-4., -8.);
 /// A key of the drawers' float, and the room their float takes at the window's right, px.
@@ -165,6 +174,9 @@ pub struct Page {
     pub pick: Go,
     /// What waits on it: a count at the end of its row (the one accent in the rail), and what a screen reader hears.
     pub waiting: Option<(SharedString, SharedString)>,
+    /// Something lives there — a session at work, a recording —: a dot of the accent on its sign, and what a screen
+    /// reader hears after its name.
+    pub live: Option<SharedString>,
     /// What a tooltip says while the pointer rests on it, and the keys that go there too: the app's choice, shown
     /// however the rail lies — at the side, on top, folded.
     pub tip: Option<(SharedString, Option<SharedString>)>,
@@ -177,6 +189,7 @@ impl Page {
             label: label.into(),
             pick,
             waiting: None,
+            live: None,
             tip: None,
         }
     }
@@ -204,6 +217,13 @@ impl Page {
         named: impl Into<SharedString>,
     ) -> Self {
         self.waiting = Some((count.into(), named.into()));
+        self
+    }
+
+    /// Something lives on the page — sessions at work, a recording under way —: a dot of the accent on its sign; a
+    /// screen reader hears `named` ("3 sessions at work") after its name. Not asked for, nothing lives there.
+    pub fn live(mut self, named: impl Into<SharedString>) -> Self {
+        self.live = Some(named.into());
         self
     }
 }
@@ -582,6 +602,8 @@ struct State {
     fold: Turning,
     /// The room the row was shared in last frame: the same room, a fold is the owner's.
     fold_room: Option<f32>,
+    /// What the dock measured and the stop its arrows reached.
+    dock: dock::Held,
 }
 
 /// Turns the standing rail's fold to `folded`: gliding where the row is shared in the room it had last frame — the
@@ -609,6 +631,25 @@ pub fn titlebar(side: Side) -> TitlebarOptions {
         appears_transparent: true,
         traffic_light_position: Some(point(px(x), px(y))),
     }
+}
+
+/// The window's three buttons for a dock ([`Shell::dock`]): in the window's top left corner, beside the dock, at the
+/// height of its middle.
+pub fn dock_titlebar() -> TitlebarOptions {
+    let (x, y) = lights_by_dock(1.);
+    TitlebarOptions {
+        title: None,
+        appears_transparent: true,
+        traffic_light_position: Some(point(px(x), px(y))),
+    }
+}
+
+/// Where the window's three buttons stand beside a dock, with the words `words` times their own size, px.
+fn lights_by_dock(words: f32) -> (f32, f32) {
+    (
+        LIGHTS_BY_DOCK,
+        MARGIN + DOCK_HEIGHT * words / 2. - LIGHTS_HALF,
+    )
 }
 
 /// Whether this system lets the blur lie only behind the slabs: elsewhere a blurred window would frost its gaps too,
@@ -696,6 +737,7 @@ pub struct Shell {
     /// The app's focus, held by the shell's root: its keys (⌘0, Esc) count wherever the app's focus is.
     focus: Option<FocusHandle>,
     rail: Option<Rail>,
+    dock: Option<DockBar>,
     slabs: Vec<Slab>,
     floats: Vec<Float>,
     /// Whether the gaps between the slabs are seams, and the name a screen reader says for each.
@@ -713,6 +755,7 @@ impl Shell {
             id: id.into(),
             focus: None,
             rail: None,
+            dock: None,
             slabs: Vec::new(),
             floats: Vec::new(),
             seams: true,
@@ -729,8 +772,18 @@ impl Shell {
         self
     }
 
+    /// The navigation as a rail at the left, the top or the bottom; it takes the place of a dock given before.
     pub fn rail(mut self, rail: Rail) -> Self {
         self.rail = Some(rail);
+        self.dock = None;
+        self
+    }
+
+    /// The navigation as a dock: a pill at the window's top, in its middle ([`DockBar`]); it takes the place of a rail
+    /// given before. The window opens with [`dock_titlebar`]: its three buttons stand at the dock's left.
+    pub fn dock(mut self, dock: DockBar) -> Self {
+        self.dock = Some(dock);
+        self.rail = None;
         self
     }
 
@@ -928,10 +981,14 @@ impl RenderOnce for Shell {
 
         // In a folded standing rail the three buttons stand in its middle; with the rail at the foot or without a
         // rail — a settings window, a second window —, in the first slab; elsewhere in the rail. Set each time the
-        // side changes, also while the window is open.
-        let lights_in_slab = self.rail.is_none() || side == Side::Bottom;
+        // side changes, also while the window is open. Beside a dock, in the window's corner at its height.
+        let docked = self.dock.is_some();
+        let lights_in_slab =
+            (self.rail.is_none() && !docked) || (rail_given && side == Side::Bottom);
         {
-            let lights = if lights_in_slab {
+            let lights = if docked {
+                lights_by_dock(words)
+            } else if lights_in_slab {
                 LIGHTS_IN_SLAB
             } else if standing && folded {
                 let width = native::lights_width(window).unwrap_or(LIGHTS_WIDTH);
@@ -1062,7 +1119,28 @@ impl RenderOnce for Shell {
         let rail = self
             .rail
             .map(|rail| rail_view(rail, folded, fold, &palette, &spots, &state, window, cx));
+        // The dock stands in the window's middle, as far from its right edge as the three buttons leave it at its left.
+        let dock = self.dock.map(|dock| {
+            let lights = lights_by_dock(words).0 - MARGIN
+                + native::lights_width(window).unwrap_or(LIGHTS_WIDTH)
+                + AFTER_LIGHTS;
+            dock::dock_view(
+                dock,
+                room - 2. * lights,
+                &palette,
+                &spots,
+                &state,
+                window,
+                cx,
+            )
+        });
         let body = match (side, rail) {
+            (_, None) if dock.is_some() => v_flex()
+                .size_full()
+                .p(px(MARGIN))
+                .gap(px(GAP))
+                .children(dock)
+                .child(row),
             (_, None) => h_flex().size_full().p(px(MARGIN)).child(row),
             (Side::Left, Some(rail)) => h_flex()
                 .size_full()
@@ -1720,134 +1798,24 @@ fn rail_view(
     };
     // The fold key goes by the fold asked for; the pages, while a standing rail glides, by how far it has come.
     let folded = if lying { folded } else { fold >= HALF_FOLDED };
-    let mut row = |index: usize, page: Page| -> AnyElement {
-        let here = index == chosen;
-        let pick = page.pick;
-        let id = ElementId::Name(SharedString::from(format!("rail-page:{index}")));
-        let focus = focus_of(&id, window, cx);
-        let focused = focus.is_focused(window);
-        let named = match &page.waiting {
-            Some((_, named)) => SharedString::from(format!("{}, {named}", page.label)),
-            None => page.label.clone(),
-        };
-        let sign = div()
-            .flex_none()
-            .size(grown(SIGN))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(if here {
-                palette.rail_chosen
-            } else {
-                palette.rail_ring
-            })
-            .child(Icon::new(page.icon).size_3p5().text_color(if here {
-                palette.rail_chosen_ink
-            } else {
-                palette.rail_quiet
-            }));
-        let colour = if here {
-            palette.rail_ink
-        } else {
-            palette.rail_quiet
-        };
-        let count = page.waiting.map(|(count, _)| {
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .h(grown(COUNT))
-                .min_w(grown(COUNT))
-                .px(grown(5.))
-                .rounded_full()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .bg(palette.accent)
-                .text_color(palette.accent_ink)
-                .child(count)
-        });
-        let tip = page.tip;
-        let base = BaseButton::new(id)
-            .selected(here)
-            .track_focus(&focus)
-            .accessibility_label(named)
-            .when_some(tip, |row, (text, keys)| {
-                row.tooltip(move |window, cx| {
-                    let tip = crate::parts::Tip::new(text.clone());
-                    match &keys {
-                        Some(keys) => tip.keys(keys.clone()),
-                        None => tip,
-                    }
-                    .build(window, cx)
-                })
-            })
-            .cursor_pointer()
-            .text_color(colour)
-            .keyed_ring(focused, window, cx)
-            // A page's click is its own: nothing under the rail gets it too.
-            .on_click(move |_, window, cx| {
-                cx.stop_propagation();
-                pick(window, cx);
-            });
-        if folded && !lying {
-            // The folded rail: the sign, its name small under it.
-            base.w_full()
-                .py(grown(6.))
-                .flex_col()
-                .justify_center()
-                .gap(grown(4.))
-                .rounded(grown(14.))
-                .hover(|row| row.bg(palette.rail_wash))
-                .child(div().relative().child(sign).children(count.map(|count| {
-                    div()
-                        .absolute()
-                        .top(grown(COUNT_OFFSET.0))
-                        .right(grown(COUNT_OFFSET.1))
-                        .child(count)
-                })))
-                .child(
-                    div()
-                        .text_size(grown(10.))
-                        .line_height(relative(LABEL_LINE))
-                        .max_w(grown(RAIL_FOLDED - FOLDED_NAME_INSET))
-                        .truncate()
-                        .child(page.label),
-                )
-                .into_any_element()
-        } else if folded {
-            base.size(grown(ROW))
-                .justify_center()
-                .rounded_full()
-                .when(here, |row| row.bg(palette.rail_wash))
-                .child(sign)
-                .into_any_element()
-        } else {
-            base.h(grown(ROW))
-                .when(!lying, |row| row.w_full())
-                .pl(grown(5.))
-                .pr(grown(12.))
-                .justify_start()
-                .gap(grown(10.))
-                .rounded_full()
-                .text_sm()
-                .when(here, |row| row.bg(palette.rail_wash))
-                .when(!here, |row| row.hover(|row| row.bg(palette.rail_wash)))
-                .child(sign)
-                .child(
-                    div()
-                        .debug_selector(|| format!("rail-label:{index}"))
-                        .flex_1()
-                        .min_w_0()
-                        .line_height(relative(LABEL_LINE))
-                        .truncate()
-                        .child(page.label),
-                )
-                .children(count)
-                .into_any_element()
-        }
+    let look = if folded && !lying {
+        PageLook::Under
+    } else if folded {
+        PageLook::Round
+    } else {
+        PageLook::Row { fills: !lying }
     };
+    let mut row = |index: usize, page: Page| -> AnyElement {
+        let at = PageAt {
+            kind: "rail",
+            index,
+            here: index == chosen,
+            tab_stop: true,
+            look,
+        };
+        page_view(page, at, palette, window, cx)
+    };
+
     let mut pages: Vec<AnyElement> = Vec::new();
     for (index, page) in rail.pages.into_iter().enumerate() {
         if !lying
@@ -1868,7 +1836,8 @@ fn rail_view(
         pages.push(row(index, page));
     }
     let apart = rail.apart.map(|page| row(count, page));
-    let keys = rail_keys(rail.keys, folded, lying, palette, window, cx);
+    // In the rail each key is a stop of the Tab key of its own.
+    let keys = rail_keys(rail.keys, folded, lying, &|_| true, palette, window, cx);
     // The rail's head: room for the window's three buttons — and on Windows a title bar, the window's natural handle.
     let head = frame::title_bar(div().id("rail-head"))
         .flex_none()
@@ -1911,7 +1880,7 @@ fn rail_view(
             .when(rail.side == Side::Top, |rail| {
                 rail.child(head.w(px(LIGHTS_ROOM)).h_full())
             })
-            .children(keys)
+            .children(keys.map(|keys| keys.pr(grown(KEYS_GAP))))
             .children(pages)
             .child(div().flex_1())
             .children(apart)
@@ -1953,6 +1922,202 @@ fn rail_view(
     .into_any_element()
 }
 
+/// How a page of the navigation shows itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageLook {
+    /// Its sign and its name in a row, filling the rail's width where it `fills` it (a standing rail).
+    Row { fills: bool },
+    /// Its sign, its name small under it: a folded standing rail.
+    Under,
+    /// Its sign alone in a round key, its name in its tooltip: a folded lying rail, a dock whose names do not fit.
+    Round,
+}
+
+/// Where a page is drawn: in the rail or the dock (`kind`, its id's start), its place among the pages, whether it is
+/// the page shown, whether the Tab key stops at it, and how it shows itself.
+struct PageAt {
+    kind: &'static str,
+    index: usize,
+    here: bool,
+    tab_stop: bool,
+    look: PageLook,
+}
+
+/// The dot of the accent on a sign while something lives there: at its shoulder, standing out a little over its edge.
+fn live_dot(palette: &Palette) -> Div {
+    div()
+        .absolute()
+        .top(grown(-LIVE_OUT))
+        .right(grown(-LIVE_OUT))
+        .size(grown(LIVE_DOT))
+        .rounded_full()
+        .bg(palette.accent)
+}
+
+/// A page's key: its sign in a circle — the chosen one's neutral, never the accent —, with a dot of the accent while
+/// something lives there and the count of what waits; its name beside it, under it, or in its tooltip.
+fn page_view(
+    page: Page,
+    at: PageAt,
+    palette: &Palette,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let PageAt {
+        kind,
+        index,
+        here,
+        tab_stop,
+        look,
+    } = at;
+    let pick = page.pick;
+    let id = ElementId::Name(SharedString::from(format!("{kind}-page:{index}")));
+    let focus = focus_of(&id, window, cx);
+    let focused = focus.is_focused(window);
+    // What a screen reader hears: its name, what lives there, what waits.
+    let named = [
+        Some(&page.label),
+        page.live.as_ref(),
+        page.waiting.as_ref().map(|(_, named)| named),
+    ]
+    .into_iter()
+    .flatten()
+    .map(SharedString::as_ref)
+    .collect::<Vec<&str>>()
+    .join(", ");
+    let sign = div()
+        .relative()
+        .flex_none()
+        .size(grown(SIGN))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(if here {
+            palette.rail_chosen
+        } else {
+            palette.rail_ring
+        })
+        .child(Icon::new(page.icon).size_3p5().text_color(if here {
+            palette.rail_chosen_ink
+        } else {
+            palette.rail_quiet
+        }))
+        // What lives there: a dot of the accent at the sign's shoulder.
+        .when(page.live.is_some(), |sign| sign.child(live_dot(palette)));
+    let colour = if here {
+        palette.rail_ink
+    } else {
+        palette.rail_quiet
+    };
+    let count = page.waiting.map(|(count, _)| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(grown(COUNT))
+            .min_w(grown(COUNT))
+            .px(grown(5.))
+            .rounded_full()
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .bg(palette.accent)
+            .text_color(palette.accent_ink)
+            .child(count)
+    });
+    // A round page shows its name in its tooltip where the app gives none of its own.
+    let tip = match (page.tip, look) {
+        (None, PageLook::Round) => Some((page.label.clone(), None)),
+        (tip, _) => tip,
+    };
+    let base = BaseButton::new(id)
+        .selected(here)
+        .track_focus(&focus)
+        .tab_stop(tab_stop)
+        .accessibility_label(SharedString::from(named))
+        .when_some(tip, |row, (text, keys)| {
+            row.tooltip(move |window, cx| {
+                let tip = crate::parts::Tip::new(text.clone());
+                match &keys {
+                    Some(keys) => tip.keys(keys.clone()),
+                    None => tip,
+                }
+                .build(window, cx)
+            })
+        })
+        .cursor_pointer()
+        .text_color(colour)
+        .keyed_ring(focused, window, cx)
+        // A page's click is its own: nothing under the rail gets it too.
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            pick(window, cx);
+        });
+    // Folded, the count sits on the sign's shoulder.
+    let signed = |sign: Div, count: Option<Div>| {
+        div().relative().child(sign).children(count.map(|count| {
+            div()
+                .absolute()
+                .top(grown(COUNT_OFFSET.0))
+                .right(grown(COUNT_OFFSET.1))
+                .child(count)
+        }))
+    };
+    match look {
+        PageLook::Under => base
+            .w_full()
+            .py(grown(6.))
+            .flex_col()
+            .justify_center()
+            .gap(grown(4.))
+            .rounded(grown(14.))
+            .hover(|row| row.bg(palette.rail_wash))
+            .child(signed(sign, count))
+            .child(
+                div()
+                    .text_size(grown(10.))
+                    .line_height(relative(LABEL_LINE))
+                    .max_w(grown(RAIL_FOLDED - FOLDED_NAME_INSET))
+                    .truncate()
+                    .child(page.label),
+            )
+            .into_any_element(),
+        PageLook::Round => base
+            .flex_none()
+            .size(grown(ROW))
+            .justify_center()
+            .rounded_full()
+            .when(here, |row| row.bg(palette.rail_wash))
+            .when(!here, |row| row.hover(|row| row.bg(palette.rail_wash)))
+            .child(signed(sign, count))
+            .into_any_element(),
+        PageLook::Row { fills } => base
+            .h(grown(ROW))
+            .when(fills, |row| row.w_full())
+            .pl(grown(5.))
+            .pr(grown(12.))
+            .justify_start()
+            .gap(grown(10.))
+            .rounded_full()
+            .text_sm()
+            .when(here, |row| row.bg(palette.rail_wash))
+            .when(!here, |row| row.hover(|row| row.bg(palette.rail_wash)))
+            .child(sign)
+            .child(
+                div()
+                    .debug_selector(move || format!("{kind}-label:{index}"))
+                    .flex_1()
+                    .min_w_0()
+                    .line_height(relative(LABEL_LINE))
+                    .truncate()
+                    .child(page.label),
+            )
+            .children(count)
+            .into_any_element(),
+    }
+}
+
 /// The pages of a standing rail, filling the room between its keys and the page apart: they scroll where a short
 /// window — or words grown large — leaves them less room than they take.
 fn standing_pages(pages: Vec<AnyElement>, folded: bool) -> impl IntoElement {
@@ -1979,6 +2144,7 @@ fn rail_keys(
     keys: Vec<RailKey>,
     folded: bool,
     lying: bool,
+    tab_stop: &dyn Fn(&RailKey) -> bool,
     palette: &Palette,
     window: &mut Window,
     cx: &mut App,
@@ -2002,12 +2168,14 @@ fn rail_keys(
                 Tone::Plain => (palette.rail_ring, palette.rail_quiet),
             };
             let (hover, held) = (veiled(ground, HOVER_VEIL), veiled(ground, PRESS_VEIL));
+            let stops = tab_stop(&key);
             let press = key.press;
             let tip = key.label.clone();
             BaseButton::new(id)
                 .selected(key.pressed)
                 .disabled(key.disabled)
                 .track_focus(&focus)
+                .tab_stop(stops)
                 .accessibility_label(key.label.clone())
                 .h(grown(ROW))
                 .flex_none()
@@ -2066,7 +2234,7 @@ fn rail_keys(
     Some(if folded && !lying {
         row.flex_col()
     } else if lying {
-        row.flex_row().pr(grown(KEYS_GAP))
+        row.flex_row()
     } else {
         row.flex_row().w_full()
     })

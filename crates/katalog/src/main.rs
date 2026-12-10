@@ -2,7 +2,7 @@
 //! states, with the code that draws it beside it — light and dark, solid and glass —, and a page to try an app's
 //! own colours (Q22) on all of it at once. It grew from the gallery, which stays the library's bench.
 //!
-//! `cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom] [--page N]`; a picture without a
+//! `cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom|dock] [--page N]`; a picture without a
 //! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
 //! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
 //! `--contrast`.
@@ -22,7 +22,8 @@ use schimmer::parts::{
     Card, Choice, CodeView, ColorField, ColorNames, Key, Statement, Tabs, TabsLook, grown, words,
 };
 use schimmer::shell::{
-    self, Anchor, Colours, Float, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
+    self, Anchor, Colours, DockBar, Float, OwnColours, Page, Palette, Rail, RailKey, Shell, Side,
+    Slab,
 };
 use schimmer::theme::{self, Appearance, Glass};
 use schimmer::window::{self, Opening};
@@ -90,12 +91,20 @@ const WINDOW_LEAST: (f32, f32) = (720., 520.);
 /// The least width of the page's slab, px.
 const PAGE_LEAST: f32 = 420.;
 
+/// The catalog's navigation: a rail, or a dock.
+enum Navigation {
+    Rail(Rail),
+    Dock(DockBar),
+}
+
 /// What the catalog is seen in.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Sight {
     light: bool,
     glass: bool,
     side: Side,
+    /// The navigation is a dock at the top (`--rail dock`), not a rail at `side`.
+    docked: bool,
 }
 
 impl Sight {
@@ -117,8 +126,8 @@ impl Sight {
     /// Where the float of switches lies: away from the rail, so the two never cover each other.
     fn float_anchor(self) -> Anchor {
         match self.side {
-            Side::Bottom => Anchor::Top,
-            Side::Top | Side::Left => Anchor::Bottom,
+            Side::Bottom if !self.docked => Anchor::Top,
+            _ => Anchor::Bottom,
         }
     }
 }
@@ -231,19 +240,22 @@ impl Catalog {
                     })),
             )
             .child(
-                Choice::new("side", ["Left", "Top", "Bottom"])
+                Choice::new("side", ["Left", "Top", "Bottom", "Dock"])
                     .name("Navigation")
-                    .chosen(match sight.side {
-                        Side::Left => 0,
-                        Side::Top => 1,
-                        Side::Bottom => 2,
+                    .chosen(match (sight.docked, sight.side) {
+                        (true, _) => 3,
+                        (false, Side::Left) => 0,
+                        (false, Side::Top) => 1,
+                        (false, Side::Bottom) => 2,
                     })
                     .on_pick(pick(|sight, index| Sight {
                         side: match index {
                             1 => Side::Top,
                             2 => Side::Bottom,
+                            3 => sight.side,
                             _ => Side::Left,
                         },
+                        docked: index == 3,
                         ..sight
                     })),
             )
@@ -474,14 +486,57 @@ impl Render for Catalog {
             .enumerate()
             .map(|(index, group)| page(index, group.icon, group.title).tip(group.lead))
             .collect();
-        let rail = Rail::new()
-            .side(self.sight.side)
-            .pages(pages)
-            .apart(
-                page(count, IconName::Palette, "Own colours").tip("Try own colours on all parts"),
+        let own_colours =
+            page(count, IconName::Palette, "Own colours").tip("Try own colours on all parts");
+        let this = cx.entity().downgrade();
+        let paper = RailKey::new(
+            "papier",
+            if self.sight.light {
+                IconName::Moon
+            } else {
+                IconName::Sun
+            },
+            if self.sight.light {
+                "Graphit"
+            } else {
+                "Papier"
+            },
+            Rc::new(move |window, cx| {
+                this.update(cx, |catalog, cx| {
+                    let sight = Sight {
+                        light: !catalog.sight.light,
+                        ..catalog.sight
+                    };
+                    catalog.set_sight(sight, window, cx);
+                })
+                .ok();
+            }),
+        );
+        let settings = RailKey::new(
+            "settings",
+            IconName::Settings,
+            "Settings",
+            Rc::new(|window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
+        );
+        let navigation = if self.sight.docked {
+            Navigation::Dock(
+                DockBar::new()
+                    .brand(IconName::GalleryVerticalEnd, "Schimmer")
+                    .caption("Catalog")
+                    .pages(pages.into_iter().chain([own_colours]))
+                    .chosen(self.page)
+                    .keys([paper, settings]),
             )
-            .chosen(self.page)
-            .folded(self.folded.then_some(true));
+        } else {
+            Navigation::Rail(
+                Rail::new()
+                    .side(self.sight.side)
+                    .pages(pages)
+                    .apart(own_colours)
+                    .chosen(self.page)
+                    .folded(self.folded.then_some(true)),
+            )
+        };
         let content = if self.page < count {
             self.group_page(self.page, window, cx)
         } else {
@@ -496,8 +551,11 @@ impl Render for Catalog {
                 .into_any_element(),
             None => content,
         };
-        let shell = Shell::new("catalog")
-            .rail(rail)
+        let shell = match navigation {
+            Navigation::Rail(rail) => Shell::new("catalog").rail(rail),
+            Navigation::Dock(dock) => Shell::new("catalog").dock(dock),
+        };
+        let shell = shell
             .track_focus(&self.focus)
             .slab(
                 Slab::new(SharedString::from(format!("page-{}", self.page)), content)
@@ -545,6 +603,7 @@ fn main() {
             Some("bottom") => Side::Bottom,
             _ => Side::Left,
         },
+        docked: value("--rail").as_deref() == Some("dock"),
     };
     let shot = value("--shot").map(PathBuf::from);
     let heard = value("--a11y").map(PathBuf::from);
@@ -643,6 +702,11 @@ fn main() {
             .least(WINDOW_LEAST.0, WINDOW_LEAST.1)
             .side(sight.side)
             .title("Schimmer Catalog");
+        let opening = if sight.docked {
+            opening.dock()
+        } else {
+            opening
+        };
         let desk = shot.is_some();
         // The second window alone, as the catalog's, to be looked at or drawn into a picture.
         let opened = if second {

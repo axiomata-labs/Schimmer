@@ -936,7 +936,12 @@ fn fitting(
 /// The stop an arrow, Home or End `event` goes to from stop `from` among stops that are `usable` or not, in a
 /// toolbar that goes `down` or across: the next usable one that way, none past the ends; none for another key, an
 /// arrow across the way, or a key held with a modifier, which is the app's.
-fn along(from: usize, usable: &[bool], down: bool, event: &KeyDownEvent) -> Option<usize> {
+pub(crate) fn along(
+    from: usize,
+    usable: &[bool],
+    down: bool,
+    event: &KeyDownEvent,
+) -> Option<usize> {
     if event.keystroke.modifiers.modified() {
         return None;
     }

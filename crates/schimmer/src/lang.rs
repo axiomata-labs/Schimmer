@@ -91,6 +91,8 @@ pub fn words() -> &'static Words {
 pub struct Words {
     /// The key that holds a toolbar's tools that do not fit.
     pub more: &'static str,
+    /// What a screen reader calls the dock, the navigation at the window's top.
+    pub navigation: &'static str,
     /// The window's own keys, where the shell draws them.
     pub close: &'static str,
     pub minimize: &'static str,
@@ -183,6 +185,7 @@ impl Words {
 /// The library's words in German.
 pub static DE: Words = Words {
     more: "Mehr",
+    navigation: "Navigation",
     close: "Schließen",
     minimize: "Minimieren",
     maximize: "Maximieren",
@@ -257,6 +260,7 @@ pub static DE: Words = Words {
 /// The library's words in English.
 pub static EN: Words = Words {
     more: "More",
+    navigation: "Navigation",
     close: "Close",
     minimize: "Minimize",
     maximize: "Maximize",
