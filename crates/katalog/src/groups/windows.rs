@@ -96,14 +96,18 @@ pub fn open_folding(cx: &mut App) {
     let opening = Opening::main(FOLDING_WINDOW.0, FOLDING_WINDOW.1)
         .side(Side::Bottom)
         .title("Boards");
-    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Folding::new(None, false))) {
+    if let Err(err) = window::open(&opening, cx, |_, cx| {
+        cx.new(|cx| Folding::new(None, false, None, cx))
+    }) {
         show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
     }
 }
 
-/// How large the window with a folding slab opens, and the least its list of boards takes, px.
-pub const FOLDING_WINDOW: (f32, f32) = (1240., 640.);
+/// How large the window with a folding slab opens — room for a task's details beside the board —, and the least its
+/// list of boards and the details take, px.
+pub const FOLDING_WINDOW: (f32, f32) = (1440., 640.);
 const BOARDS_LIST: f32 = 220.;
+const DETAIL: f32 = 320.;
 
 /// A window of two slabs: a list of boards that folds out of the row by hand, and a board.
 pub struct Folding {
@@ -111,22 +115,36 @@ pub struct Folding {
     desk: Option<bool>,
     folded: bool,
     tasks: Vec<(&'static str, Vec<&'static str>)>,
+    /// The task whose details stand in the slab at the right.
+    detail: Option<&'static str>,
+    focus: FocusHandle,
 }
 
 impl Folding {
-    /// The window, its list of boards `folded` or not.
-    pub fn new(desk: Option<bool>, folded: bool) -> Self {
+    /// The window, its list of boards `folded` or not, the details of the task named `detail` open.
+    pub fn new(desk: Option<bool>, folded: bool, detail: Option<&str>, cx: &mut App) -> Self {
+        let tasks = super::space::tasks();
+        let detail = detail.and_then(|wanted| {
+            tasks
+                .iter()
+                .flat_map(|(_, names)| names.iter().copied())
+                .find(|name| *name == wanted)
+        });
         Self {
             desk,
             folded,
-            tasks: super::space::tasks(),
+            tasks,
+            detail,
+            focus: cx.focus_handle(),
         }
     }
 }
 
 impl Render for Folding {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (folds, moves, lanes) = (
+        let (folds, moves, lanes, opens, closes) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
             cx.entity().downgrade(),
             cx.entity().downgrade(),
             cx.entity().downgrade(),
@@ -162,10 +180,54 @@ impl Render for Folding {
                         })
                         .ok();
                 },
+                Some(Rc::new(move |name, cx: &mut App| {
+                    opens
+                        .update(cx, |folding, cx| {
+                            folding.detail = Some(name);
+                            cx.notify();
+                        })
+                        .ok();
+                })),
                 cx,
             )));
+        // The details close, and the focus goes back to the window: its Esc is heard again.
+        let close = Rc::new(move |window: &mut Window, cx: &mut App| {
+            closes
+                .update(cx, |folding, cx| {
+                    if folding.detail.take().is_some() {
+                        window.focus(&folding.focus, cx);
+                        cx.notify();
+                    }
+                })
+                .ok();
+        });
+        // The details of the task opened: a slab at the right that glides in, the board beside it.
+        let detail = self.detail.map(|name| {
+            let close = Rc::clone(&close);
+            let head = Head::new("detail-head").end(
+                Toolbar::new("detail-tools", "Details")
+                    .tool(
+                        Tool::new("detail-close", "Close")
+                            .icon(IconName::Close)
+                            .keys("Esc")
+                            .on_run(move |window, cx| close(window, cx)),
+                    )
+                    .at_end(),
+            );
+            Slab::new("detail", super::space::task_detail(name))
+                .head(head)
+                .min(DETAIL)
+                .grow(0.)
+        });
         div()
             .size_full()
+            .track_focus(&self.focus)
+            // Esc closes the details, where nothing in the window took it first.
+            .on_key_down(move |event, window, cx| {
+                if event.keystroke.key == "escape" {
+                    close(window, cx);
+                }
+            })
             .when_some(self.desk, |root, dark| {
                 root.child(schimmer::look::desk(dark))
             })
@@ -186,7 +248,8 @@ impl Render for Folding {
                                     .ok();
                             }),
                     )
-                    .slab(Slab::new("board", board)),
+                    .slab(Slab::new("board", board))
+                    .when_some(detail, |shell, detail| shell.slab(detail)),
             )
     }
 }

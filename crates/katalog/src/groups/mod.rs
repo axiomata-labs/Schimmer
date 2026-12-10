@@ -101,6 +101,8 @@ pub struct Store {
     /// The palette's chosen tool.
     pub pen: usize,
     pub day: Option<NaiveDate>,
+    /// When the task of the date field that may be emptied is due.
+    pub due: Option<NaiveDate>,
     pub span: (Option<NaiveDate>, Option<NaiveDate>),
     pub page: usize,
     pub step: usize,
@@ -318,6 +320,7 @@ impl Store {
             styles: vec![true, false, false],
             pen: 1,
             day: NaiveDate::from_ymd_opt(2026, 11, 24),
+            due: NaiveDate::from_ymd_opt(2026, 11, 26),
             span: (
                 NaiveDate::from_ymd_opt(2026, 12, 3),
                 NaiveDate::from_ymd_opt(2026, 12, 9),

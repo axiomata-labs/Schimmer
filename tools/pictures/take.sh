@@ -38,7 +38,7 @@ shot rail-top-light --light --rail top --entry Calendar $WIDE
 shot dock-dark --glass --rail dock --page 0 $WIDE
 shot words-twice --text-scale 2 --fold --page 0 $WIDE
 shot head-light --light --second --window 1100x300
-shot slab-fold-light --light --folding --window 1240x640
+shot slab-fold-light --light --folding --detail "Card details in a sidebar" --window 1440x640
 
 # The gallery: a part's card with its code.
 shot editor --entry Editor $WIDE

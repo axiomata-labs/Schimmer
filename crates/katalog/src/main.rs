@@ -617,6 +617,11 @@ fn main() {
     let folded = flag("--fold");
     let second = flag("--second");
     let folding = flag("--folding");
+    let detail = value("--detail");
+    if flag("--detail") && (detail.is_none() || !folding) {
+        eprintln!("--detail wants the name of a task, and --folding the window it opens in");
+        std::process::exit(2);
+    }
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -685,6 +690,7 @@ fn main() {
         folded,
         second,
         folding,
+        detail,
         only,
         only_state,
         desk: shot.is_some(),
@@ -737,6 +743,8 @@ struct Start {
     second: bool,
     /// The window whose list of boards folds, alone.
     folding: bool,
+    /// The task whose details stand open in that window.
+    detail: Option<String>,
     only: Option<String>,
     only_state: Option<String>,
     /// A picture is taken: the painted desktop lies behind the glass.
@@ -755,6 +763,7 @@ impl Start {
             folded,
             second,
             folding,
+            detail,
             only,
             only_state,
             desk,
@@ -807,7 +816,7 @@ impl Start {
                 .title("Boards");
             let dark = desk.then_some(!sight.light);
             return window::open(&opening, cx, |_, cx| {
-                cx.new(|_| groups::windows::Folding::new(dark, folded))
+                cx.new(|cx| groups::windows::Folding::new(dark, folded, detail.as_deref(), cx))
             })
             .map(|(window, _)| window);
         }

@@ -27,7 +27,8 @@ a key to an editor's surface.
 - **The parts a full GUI framework needs**
   - Keys, switches, choices, tabs, sliders and fields.
   - Forms, menus, a command palette, popovers, dialogs and toasts.
-  - Dates and times, trees, breadcrumbs, long lists, a table and a data grid for many rows.
+  - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
+    for many rows.
   - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
     the board sideways; a card follows the pointer whole, a lane may refuse it, lanes move by their heads.
@@ -119,10 +120,11 @@ moves the window:
      src="docs/images/head-light.png">
 
 A slab can fold out of the row by hand (`Slab::folds`): a small tab on its neighbour's edge folds it and opens it
-again, gliding — a stop for the Tab key, named for a screen reader:
+again, gliding — a stop for the Tab key, named for a screen reader. A slab that joins the row glides in: here a card
+of the board opened (`SortLane::on_open`) beside it:
 
-<img alt="A window in the light theme: a slab with a list of boards, and beside it a board whose edge holds the tab
-     that folds the list" src="docs/images/slab-fold-light.png">
+<img alt="A window in the light theme: a slab with a list of boards, beside it a board whose edge holds the tab that
+     folds the list, and at the right a slab with the details of a card" src="docs/images/slab-fold-light.png">
 
 ## The catalog
 

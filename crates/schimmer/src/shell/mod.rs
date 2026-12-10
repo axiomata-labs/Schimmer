@@ -656,6 +656,9 @@ struct State {
     dock: dock::Held,
     /// Each slab's fold by hand on its way, by its id (open = folded).
     slab_folds: HashMap<SharedString, Turning>,
+    /// The slabs of the row last frame, by their ids, and those that came into it since and glide in.
+    known: Vec<SharedString>,
+    slab_comes: HashMap<SharedString, Turning>,
 }
 
 /// Turns the standing rail's fold to `folded`: gliding where the row is shared in the room it had last frame — the
@@ -949,10 +952,33 @@ impl RenderOnce for Shell {
             .iter()
             .any(|slab| slab.fold.is_none() && slab.yields.is_none());
         let still = cx.reduce_motion();
+        // A slab that comes into the row — the row holds one more than last frame, not one in another's place, as a
+        // page changed — glides in, as one opened by its tab.
+        let ids: Vec<SharedString> = self.slabs.iter().map(|slab| slab.id.clone()).collect();
         let glides: Vec<(f32, bool)> = state.update(cx, |state, _| {
+            let added = !state.known.is_empty() && ids.len() > state.known.len();
+            for slab in &self.slabs {
+                let id = &slab.id;
+                // One that comes folded stays out of the row: it does not glide in to vanish then.
+                let folded = slab.fold.as_ref().is_some_and(|fold| fold.folded);
+                // A drawer is not in the row: nothing of it would glide.
+                if added && !state.known.contains(id) && !folded && slab.yields.is_none() {
+                    let mut coming = Turning::default();
+                    coming.turn_in(true, FOLDS, FOLDS);
+                    state.slab_comes.insert(id.clone(), coming);
+                }
+            }
+            state.known = ids.clone();
+            state
+                .slab_comes
+                .retain(|id, coming| ids.contains(id) && coming.shown(still).1);
             self.slabs
                 .iter()
                 .map(|slab| {
+                    if let Some(coming) = state.slab_comes.get(&slab.id) {
+                        let (come, moving) = coming.shown(still);
+                        return (1. - come, moving);
+                    }
                     let Some(fold) = slab.fold.as_ref().filter(|_| foldable) else {
                         return (0., false);
                     };
@@ -1106,6 +1132,8 @@ impl RenderOnce for Shell {
                 window.request_animation_frame();
             } else {
                 state.update(cx, |state, _| {
+                    // A slab coming in is there at once too.
+                    state.slab_comes.clear();
                     for slab in &self.slabs {
                         if let (Some(fold), Some(turning)) =
                             (&slab.fold, state.slab_folds.get_mut(&slab.id))

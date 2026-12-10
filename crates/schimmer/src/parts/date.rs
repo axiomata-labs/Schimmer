@@ -3,7 +3,8 @@
 //! ends, which wear the ink; today has a ring of the faint ink. It is one stop for the Tab key: the arrows go from day
 //! to day (↑ ↓ by a week), Page Up and Page Down by a month, Home and End to the week's ends, Enter or Space choose the
 //! day under the ring; a click chooses too. The date field: a well that shows the day chosen — or the span — and opens
-//! the calendar under it. The time field: hours and minutes in a well, each typed or turned with ↑ ↓.
+//! the calendar under it; one that may be emptied carries a × while a day is chosen, and Backspace or Delete empty it
+//! too ([`DateField::on_clear`]). The time field: hours and minutes in a well, each typed or turned with ↑ ↓.
 //!
 //! The names of the months and the weekdays are the app's ([`CalendarNames`]), and so is how a day is written in a
 //! date field ([`DateField::format`]). Days are chrono's [`NaiveDate`]: an app says what today is
@@ -13,13 +14,14 @@ use std::rc::Rc;
 
 use chrono::{Datelike as _, Days, Months, NaiveDate};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{HourCycle, TimeField as BaseTimeField, TimeFieldState};
+use gpui_kit::base::{Button as BaseButton, HourCycle, TimeField as BaseTimeField, TimeFieldState};
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{
-    CONTROL_HEIGHT, DISABLED, Inert as _, Key, Popover, bounds, bounds_hovered, focus_of, grown,
+    CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, Key, Popover, bounds, bounds_hovered,
+    focus_of, grown,
 };
 use crate::formats::{DateOrder, Hours};
 use crate::lang::Lang;
@@ -41,6 +43,9 @@ const WEEK: usize = 7;
 const DATE_WIDTH: f32 = 220.;
 const DATE_LEAD: f32 = 14.;
 const DATE_GAP: f32 = 8.;
+/// The side of a date field's ×, and how far it stands in from the field's end, px.
+const CLEAR: f32 = 22.;
+const CLEAR_INSET: f32 = 4.;
 /// The room beside a time's digits, and a digit pair's corner, px.
 const TIME_PAD: f32 = 12.;
 const SEGMENT_PAD: f32 = 4.;
@@ -48,6 +53,7 @@ const SEGMENT_CORNER: f32 = 6.;
 
 type Picked = Rc<dyn Fn(NaiveDate, &mut Window, &mut App)>;
 type Spanned = Rc<dyn Fn(NaiveDate, Option<NaiveDate>, &mut Window, &mut App)>;
+type Cleared = Rc<dyn Fn(&mut Window, &mut App)>;
 type Unavailable = Rc<dyn Fn(NaiveDate) -> bool>;
 type Format = Rc<dyn Fn(NaiveDate) -> SharedString>;
 
@@ -584,6 +590,7 @@ pub struct DateField {
     disabled: bool,
     pick: Option<Picked>,
     span: Option<Spanned>,
+    clear: Option<(SharedString, Cleared)>,
 }
 
 impl DateField {
@@ -607,6 +614,7 @@ impl DateField {
             disabled: false,
             pick: None,
             span: None,
+            clear: None,
         }
     }
 
@@ -676,6 +684,18 @@ impl DateField {
         self.spans = true;
         self
     }
+
+    /// It may be emptied: while a day or a span is chosen, a × at its end — named `name` for a screen reader and in
+    /// its tooltip ("Fälligkeit entfernen") — calls `clear`, as Backspace or Delete do on the field; the focus stays
+    /// on the field.
+    pub fn on_clear(
+        mut self,
+        name: impl Into<SharedString>,
+        clear: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.clear = Some((name.into(), Rc::new(clear)));
+        self
+    }
 }
 
 impl RenderOnce for DateField {
@@ -708,6 +728,45 @@ impl RenderOnce for DateField {
             None => self.name.clone(),
         };
         let toggling = state.clone();
+        // The ×, while something is chosen that may be emptied.
+        let clear = self
+            .clear
+            .filter(|_| usable && !matches!(self.chosen, Chosen::Nothing));
+        let cleared = clear.as_ref().map(|(_, clear)| Rc::clone(clear));
+        let clear_key = clear.map(|(name, clear)| {
+            let id = ElementId::from((self.id.clone(), "clear"));
+            let key_focus = focus_of(&id, window, cx);
+            let key_focused = key_focus.is_focused(window);
+            let back = focus.clone();
+            let closing = state.clone();
+            let ink = palette.ink;
+            BaseButton::new(id)
+                .track_focus(&key_focus)
+                .accessibility_label(name.clone())
+                .tooltip(move |window, cx| super::Tip::new(name.clone()).build(window, cx))
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    // The × is gone once emptied: the focus goes back to the field, and an open calendar closes.
+                    window.focus(&back, cx);
+                    closing.update(cx, |state, cx| {
+                        state.open = false;
+                        cx.notify();
+                    });
+                    clear(window, cx);
+                })
+                .cursor_pointer()
+                .hover(move |style| style.bg(ink.opacity(HOVER_VEIL)))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(grown(CLEAR))
+                .rounded_full()
+                .text_color(palette.quiet)
+                .keyed_ring(key_focused, window, cx)
+                .child(Icon::new(IconName::Close).xsmall())
+        });
+        let has_clear = clear_key.is_some();
         let pill = div()
             .id(self.id.clone())
             .role(Role::Button)
@@ -720,7 +779,8 @@ impl RenderOnce for DateField {
             .gap(grown(DATE_GAP))
             .w(grown(self.width))
             .h(grown(CONTROL_HEIGHT))
-            .px(grown(DATE_LEAD))
+            .pl(grown(DATE_LEAD))
+            .pr(grown(if has_clear { CLEAR_INSET } else { DATE_LEAD }))
             .rounded_full()
             .bg(palette.well)
             .border_1()
@@ -729,6 +789,7 @@ impl RenderOnce for DateField {
             .text_color(palette.ink)
             .when(usable, |pill| {
                 let keyed = toggling.clone();
+                let own = focus.clone();
                 pill.cursor_pointer()
                     .hover(move |style| style.border_color(bounds_hovered(&palette)))
                     .on_click(move |_, _, cx| {
@@ -738,11 +799,20 @@ impl RenderOnce for DateField {
                             cx.notify();
                         });
                     })
-                    .on_key_down(move |event, _, cx| {
+                    .on_key_down(move |event, window, cx| {
                         let key = event.keystroke.key.as_str();
-                        if matches!(key, "enter" | "space" | "down")
-                            && !event.keystroke.modifiers.modified()
+                        // The keys of the × within are its own: Space and Enter press it, and open nothing.
+                        if event.keystroke.modifiers.modified() || !own.is_focused(window) {
+                            return;
+                        }
+                        if matches!(key, "backspace" | "delete")
+                            && let Some(cleared) = &cleared
                         {
+                            cx.stop_propagation();
+                            cleared(window, cx);
+                            return;
+                        }
+                        if matches!(key, "enter" | "space" | "down") {
                             cx.stop_propagation();
                             keyed.update(cx, |state, cx| {
                                 state.open = true;
@@ -767,7 +837,8 @@ impl RenderOnce for DateField {
                     .truncate()
                     .text_color(palette.quiet)
                     .child(self.placeholder),
-            });
+            })
+            .children(clear_key);
         let closing = state.clone();
         let close = move |cx: &mut App| {
             closing.update(cx, |state, cx| {
@@ -906,9 +977,78 @@ impl RenderOnce for TimeField {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
-    use super::{moved, spanned, weeks};
+    use chrono::NaiveDate;
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke,
+        ParentElement as _, Render, TestAppContext, VisualTestContext, Window, WindowBounds,
+        WindowOptions, div, point, px, size,
+    };
+
+    use super::{CalendarNames, DateField, moved, spanned, weeks};
+
+    /// A date field with a day chosen that may be emptied, counting how often it is.
+    struct Due {
+        cleared: Rc<Cell<usize>>,
+    }
+
+    impl Render for Due {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let names = CalendarNames::new(
+                ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
+                ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+                "Back",
+                "On",
+            );
+            let cleared = Rc::clone(&self.cleared);
+            div().child(
+                DateField::new("due", "Due", &names)
+                    .chosen(Some(day(2026, 11, 26)))
+                    .on_pick(|_, _, _| {})
+                    .on_clear("Remove the date", move |_, _| {
+                        cleared.set(cleared.get() + 1)
+                    }),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_date_is_emptied_by_backspace_and_by_its_cross(cx: &mut TestAppContext) {
+        let cleared = Rc::new(Cell::new(0));
+        let given = Rc::clone(&cleared);
+        let window = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: point(px(0.), px(0.)),
+                    size: size(px(400.), px(300.)),
+                })),
+                ..WindowOptions::default()
+            };
+            gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Due { cleared: given }))
+                .expect("a test window opens")
+                .0
+        });
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        visual.simulate_keystrokes("tab backspace");
+        assert_eq!(cleared.get(), 1, "Backspace on the field empties it");
+        visual.simulate_keystrokes("tab");
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let space = visual.update(|_, cx| {
+            Keystroke::parse_with_os("space", cx.platform_info().os).expect("a key")
+        });
+        visual.simulate_event(KeyDownEvent {
+            keystroke: space.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        visual.simulate_event(KeyUpEvent { keystroke: space });
+        assert_eq!(cleared.get(), 2, "the × empties it");
+    }
 
     fn day(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).expect("a day")

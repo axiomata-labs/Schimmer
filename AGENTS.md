@@ -23,9 +23,9 @@ shows every part in its states with its code — each sample's body is the code 
   the desktop — a rail at the left, top or bottom that folds, or a dock at the top (`DockBar`, `shell/dock.rs`, since
   2026-12-10: one pill in the window's middle whose pages' names go where the room grows short) — or none, and a
   slab's head (`Slab::head`, `parts::Head`) holds the tools and the window's buttons —, slabs that yield as drawers
-  or fold by hand behind a tab on their neighbour's edge (`Slab::folds`), floats, the system's blur masked to the
-  slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the room,
-  `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
+  or fold by hand behind a tab on their neighbour's edge (`Slab::folds`) and glide in as they join the row, floats, the
+  system's blur masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the
+  room, `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
   draws, `shell/native.rs` holds what only macOS does, `shell/frame.rs` the frame the shell draws on Linux — the
   window's keys and the margin told to the compositor, `shell/needs.rs` the system's settings for access: less motion,
   more contrast, solid slabs, the words' size), `grid` (twelve columns measured by a slab's own width, and

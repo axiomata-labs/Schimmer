@@ -21,8 +21,13 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Date field",
-                about: "Shows the day or the span and opens the calendar below.",
-                states: vec![state!("Day", date_field), state!("Span", date_span)],
+                about: "Shows the day or the span and opens the calendar below. One that may be emptied carries \
+                        a × while a day is chosen; Backspace empties it too.",
+                states: vec![
+                    state!("Day", date_field),
+                    state!("Span", date_span),
+                    state!("May be emptied", date_cleared),
+                ],
             },
             Entry {
                 title: "Time field",
@@ -70,6 +75,20 @@ fn date_field(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .format(|day| day.format("%d/%m/%Y").to_string().into())
         .placeholder("Choose a date")
         .on_pick(move |day, _, cx| set(day, cx))
+        .into_any_element()
+}
+
+fn date_cleared(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (set, clear) = (
+        ctx.set(|store, day| store.due = Some(day)),
+        ctx.set(|store, ()| store.due = None),
+    );
+    DateField::new("due", "Due", &names())
+        .chosen(ctx.store.due)
+        .today(today())
+        .placeholder("No date")
+        .on_pick(move |day, _, cx| set(day, cx))
+        .on_clear("Remove the date", move |_, cx| clear((), cx))
         .into_any_element()
 }
 

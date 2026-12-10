@@ -328,6 +328,7 @@ fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             Palette::of(cx).well,
             move |to, cx| moved(to, cx),
             lane_moved,
+            None,
             cx,
         ))
         .into_any_element()
@@ -335,6 +336,8 @@ fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 
 /// What a sample is told when a task moved.
 type Moved = dyn Fn(SortMove, &mut App);
+/// What a sample is told with a task's name when it is opened.
+pub type Opened = dyn Fn(&'static str, &mut App);
 
 /// `lanes` with a lane put at another place.
 pub fn lane_moved(lanes: &mut Vec<(&'static str, Vec<&'static str>)>, to: &LaneMove) {
@@ -366,6 +369,7 @@ pub fn task_board(
     ground: Hsla,
     moved: impl Fn(SortMove, &mut App) + 'static,
     lane_moved: impl Fn(LaneMove, &mut App) + 'static,
+    opened: Option<Rc<Opened>>,
     cx: &App,
 ) -> SortBoard {
     let palette = Palette::of(cx).on_card();
@@ -379,7 +383,7 @@ pub fn task_board(
             .text_color(palette.quiet)
             .child(*key)
             .child(Badge::new(names.len().to_string()));
-        SortLane::new(
+        let lane = SortLane::new(
             group,
             *key,
             *key,
@@ -388,7 +392,17 @@ pub fn task_board(
         .head(head)
         .taken_name("picked up")
         .accepts(task_may)
-        .on_move(move |to, _, cx| moved(to.clone(), cx))
+        .on_move(move |to, _, cx| moved(to.clone(), cx));
+        let Some(opened) = opened.clone() else {
+            return lane;
+        };
+        // The keys are the tasks' names, which live as long as the app.
+        let names = names.clone();
+        lane.on_open(move |key, _, cx| {
+            if let Some(name) = names.iter().find(|name| **name == key.as_ref()) {
+                opened(name, cx);
+            }
+        })
     });
     SortBoard::new(lanes)
         .lane_width(TASK_LANE)
@@ -464,7 +478,26 @@ pub fn hue_of(name: &str) -> f32 {
     (hash % 360) as f32 / 360.
 }
 
-/// A task on a card: its name, its labels and when it is due.
+/// A task's details: its labels, when it is due, and what is to be done.
+pub fn task_detail(name: &'static str) -> AnyElement {
+    let (labels, due) = task_labels(name);
+    v_flex()
+        .gap(grown(12.))
+        .child(div().text_lg().child(name))
+        .child(
+            h_flex()
+                .flex_wrap()
+                .gap(grown(4.))
+                .children(labels.iter().map(|label| Badge::new(*label).hue(hue_of(label))))
+                .children(due.map(|(due, tone)| Badge::new(due).tone(tone))),
+        )
+        .child(
+            "A card opens here, beside the board: a click on another card shows that one instead, Esc or the \
+             key above closes it.",
+        )
+        .into_any_element()
+}
+
 /// A task drawn whole: it follows the pointer as it stands in its lane.
 fn task(name: &'static str, ground: Hsla) -> SortItem {
     SortItem::drawn(name, name, move |_, _| {
@@ -472,6 +505,7 @@ fn task(name: &'static str, ground: Hsla) -> SortItem {
     })
 }
 
+/// A task on a card: its name, its labels and when it is due.
 fn task_card(name: &'static str, ground: Hsla) -> Div {
     let (labels, due) = task_labels(name);
     div()

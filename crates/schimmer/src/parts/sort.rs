@@ -17,6 +17,8 @@
 //! ([`SortItem::drawn`]) follows the pointer whole, not only its name. A board's lanes are put in another order by
 //! dragging their heads, or with ⌥← ⌥→ ([`SortBoard::on_lane_move`]).
 //!
+//! A lane whose items open ([`SortLane::on_open`]) opens one on a click or Enter; Space alone takes it up then.
+//!
 //! Controlled: the lane shows the items it is given; [`SortLane::on_move`] tells the app what went where, and the app
 //! moves it and draws again.
 
@@ -124,6 +126,8 @@ pub struct SortMove {
 type Moved = Rc<dyn Fn(&SortMove, &mut Window, &mut App)>;
 /// Whether an item may be put where a move would take it.
 type Accepts = Rc<dyn Fn(&SortMove) -> bool>;
+/// Told the key of an item opened.
+type Opened = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A board's lane put at another place.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,6 +159,7 @@ pub struct SortLane {
     /// Whether it scrolls its own items: on a board that fills its height.
     scrolls: bool,
     accepts: Option<Accepts>,
+    on_open: Option<Opened>,
     /// On a board whose lanes move: who is told, the lane's place and how many lanes there are.
     lane_move: Option<(LaneMoved, usize, usize)>,
 }
@@ -180,8 +185,19 @@ impl SortLane {
             head: None,
             scrolls: false,
             accepts: None,
+            on_open: None,
             lane_move: None,
         }
+    }
+
+    /// Called with an item's key when a click or Enter opens it — its details, a page of its own —; Space alone takes
+    /// it up then. A press that becomes a drag opens nothing.
+    pub fn on_open(
+        mut self,
+        open: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open = Some(Rc::new(open));
+        self
     }
 
     /// Asked whether an item may be put where a move would take it, in this lane: `false` refuses it there. While an
@@ -1062,6 +1078,17 @@ impl RenderOnce for SortLane {
                     });
                     window.refresh();
                 })
+                // A click opens it, where the lane's items open; a press that became a drag is no click.
+                .when_some(
+                    self.on_open.clone().filter(|_| !self.disabled),
+                    |item, open| {
+                        let key = key.clone();
+                        item.cursor_pointer().on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            open(&key, window, cx);
+                        })
+                    },
+                )
                 // Not while the keys hold an item: a drag then would start from a place that is not the item's own.
                 .when(usable && taken.is_none(), |item| {
                     item.cursor_grab()
@@ -1126,6 +1153,7 @@ impl RenderOnce for SortLane {
         let accepts = self.group.clone();
         let (drop_check, drop_check_lane) = (group.clone(), lane.clone());
         let lane_move = self.lane_move.clone();
+        let key_open = self.on_open.clone().filter(|_| !self.disabled);
         let tall = scroll.is_some();
         div()
             .id(id)
@@ -1279,6 +1307,20 @@ impl RenderOnce for SortLane {
                             group.rings.insert(lane.clone(), to);
                         });
                         window.refresh();
+                    }
+                    // Enter opens the item under the ring, where the lane's items open.
+                    (None, "enter") if key_open.is_some() && !keys_now.is_empty() => {
+                        cx.stop_propagation();
+                        let at = keyed
+                            .read(cx)
+                            .rings
+                            .get(lane)
+                            .copied()
+                            .unwrap_or(0)
+                            .min(keys_now.len() - 1);
+                        if let Some(open) = &key_open {
+                            open(&keys_now[at], window, cx);
+                        }
                     }
                     (None, "space" | "enter") if key_moved.is_some() && !keys_now.is_empty() => {
                         cx.stop_propagation();
@@ -1492,6 +1534,7 @@ mod tests {
     struct Sorting {
         moves: Rc<RefCell<Vec<SortMove>>>,
         lane_moves: Rc<RefCell<Vec<LaneMove>>>,
+        opened: Rc<RefCell<Vec<SharedString>>>,
     }
 
     impl Render for Sorting {
@@ -1503,6 +1546,7 @@ mod tests {
             ]
             .map(|(key, items)| {
                 let moves = Rc::clone(&self.moves);
+                let opened = Rc::clone(&self.opened);
                 SortLane::new(
                     "test",
                     key,
@@ -1514,6 +1558,10 @@ mod tests {
                 .head(div().h(px(20.)).child(key))
                 .accepts(|to| to.to != "done")
                 .on_move(move |to, _, _| moves.borrow_mut().push(to.clone()))
+                .on_open({
+                    let opened = Rc::clone(&opened);
+                    move |key, _, _| opened.borrow_mut().push(key.clone())
+                })
             });
             let lane_moves = Rc::clone(&self.lane_moves);
             div().size_full().child(
@@ -1523,12 +1571,20 @@ mod tests {
         }
     }
 
-    type Moves = (Rc<RefCell<Vec<SortMove>>>, Rc<RefCell<Vec<LaneMove>>>);
+    type Moves = (
+        Rc<RefCell<Vec<SortMove>>>,
+        Rc<RefCell<Vec<LaneMove>>>,
+        Rc<RefCell<Vec<SharedString>>>,
+    );
 
     /// Opens the board in a window and draws it.
     fn sorting(cx: &mut TestAppContext) -> (VisualTestContext, Moves) {
-        let moves: Moves = (Rc::default(), Rc::default());
-        let given = (Rc::clone(&moves.0), Rc::clone(&moves.1));
+        let moves: Moves = (Rc::default(), Rc::default(), Rc::default());
+        let given = (
+            Rc::clone(&moves.0),
+            Rc::clone(&moves.1),
+            Rc::clone(&moves.2),
+        );
         let window = cx.update(|cx| {
             gpui_kit::init(cx);
             crate::theme::install(cx);
@@ -1543,6 +1599,7 @@ mod tests {
                 cx.new(|_| Sorting {
                     moves: given.0,
                     lane_moves: given.1,
+                    opened: given.2,
                 })
             })
             .expect("a test window opens")
@@ -1580,7 +1637,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_lane_that_refuses_an_item_takes_no_drop_and_another_does(cx: &mut TestAppContext) {
-        let (mut visual, (moves, _)) = sorting(cx);
+        let (mut visual, (moves, _, _)) = sorting(cx);
         drag(&mut visual, "sort-item:a", "sort-lane:done", false);
         assert!(
             moves.borrow().is_empty(),
@@ -1602,7 +1659,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_lane_dragged_by_its_head_lands_where_it_is_let_go(cx: &mut TestAppContext) {
-        let (mut visual, (_, lane_moves)) = sorting(cx);
+        let (mut visual, (_, lane_moves, _)) = sorting(cx);
         drag(&mut visual, "sort-head:done", "sort-head:todo", true);
         assert_eq!(
             lane_moves.borrow().as_slice(),
@@ -1615,7 +1672,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn the_keys_move_a_lane_with_option_and_the_arrows(cx: &mut TestAppContext) {
-        let (mut visual, (_, lane_moves)) = sorting(cx);
+        let (mut visual, (_, lane_moves, _)) = sorting(cx);
         // Tab reaches the first lane that holds something.
         visual.simulate_keystrokes("tab alt-right");
         assert_eq!(
@@ -1628,8 +1685,30 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn a_click_or_enter_opens_an_item_and_a_drag_does_not(cx: &mut TestAppContext) {
+        let (mut visual, (moves, _, opened)) = sorting(cx);
+        let at = visual
+            .debug_bounds("sort-item:b")
+            .expect("the item is drawn")
+            .center();
+        visual.simulate_click(at, Modifiers::none());
+        visual.run_until_parked();
+        assert_eq!(opened.borrow().as_slice(), &[SharedString::from("b")]);
+        drag(&mut visual, "sort-item:a", "sort-lane:doing", false);
+        assert_eq!(moves.borrow().len(), 1, "the drag moved it");
+        assert_eq!(opened.borrow().len(), 1, "and opened nothing");
+        // The ring stands on the item pressed last in the first lane: a, which the view did not move.
+        visual.simulate_keystrokes("enter");
+        assert_eq!(
+            opened.borrow().as_slice(),
+            &[SharedString::from("b"), SharedString::from("a")],
+            "Enter opens the item under the ring"
+        );
+    }
+
+    #[gpui_kit::test]
     fn an_empty_lane_moves_with_the_keys_too(cx: &mut TestAppContext) {
-        let (mut visual, (_, lane_moves)) = sorting(cx);
+        let (mut visual, (_, lane_moves, _)) = sorting(cx);
         visual.simulate_keystrokes("tab tab tab alt-left");
         assert_eq!(
             lane_moves.borrow().as_slice(),
