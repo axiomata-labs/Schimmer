@@ -116,6 +116,14 @@ const LIGHTS_HEAD: f32 = 28.;
 /// A slab's head ([`Slab::head`]): its height — the three buttons stand in its middle where it holds them —, the room
 /// it leaves after them, and the room between it and the content under it, px.
 const SLAB_HEAD: f32 = 54.;
+/// The tab that folds a slab by hand ([`Slab::folds`]), on its neighbour's edge: its width and height, px.
+const FOLD_TAB_WIDTH: f32 = 16.;
+const FOLD_TAB_HEIGHT: f32 = 48.;
+/// How far below its neighbour's top the tab hangs, and the room between two tabs on one edge, px.
+const FOLD_TAB_TOP: f32 = 56.;
+const FOLD_TAB_GAP: f32 = 8.;
+/// The radius of the tab's free corners, px: the others lie against the slab's edge.
+const FOLD_TAB_RADIUS: f32 = 8.;
 const AFTER_LIGHTS: f32 = 12.;
 const UNDER_HEAD: f32 = 8.;
 /// How far a float at the top or bottom stands from the window's edge — higher than the slabs' top — and how far
@@ -450,6 +458,15 @@ pub struct Slab {
     resized: Option<Resized>,
     /// What stands over its content, not scrolled with it.
     head: Option<AnyElement>,
+    /// Where it folds by hand: the name of its tab, whether it is folded, and who is told.
+    fold: Option<SlabFold>,
+}
+
+/// A slab folded by hand: its tab's name for a screen reader, whether it is folded, and who is told.
+struct SlabFold {
+    name: SharedString,
+    folded: bool,
+    on_fold: Option<Folded>,
 }
 
 impl Slab {
@@ -466,7 +483,40 @@ impl Slab {
             width: None,
             resized: None,
             head: None,
+            fold: None,
         }
+    }
+
+    /// It folds by hand: a small tab on the edge of the slab beside it — the one after it, or before it where it is
+    /// the last — folds it out of the row and opens it again, gliding (at once under less motion). The tab is a stop
+    /// for the Tab key, answers Enter and Space, and is named `name` for a screen reader and in its tooltip
+    /// ("Boards"), with whether it is open. Controlled: [`Slab::folded`] says whether it is folded, [`Slab::on_fold`]
+    /// is told what the tab asks. Slabs fold only in a window that holds a slab which neither folds nor yields
+    /// ([`Slab::yields`]): one that always stands in the row, so a tab always has an edge to hang on.
+    pub fn folds(mut self, name: impl Into<SharedString>) -> Self {
+        self.fold_mut().name = name.into();
+        self
+    }
+
+    /// Whether it is folded out of the row ([`Slab::folds`]).
+    pub fn folded(mut self, folded: bool) -> Self {
+        self.fold_mut().folded = folded;
+        self
+    }
+
+    /// Called with the fold its tab asks for: `true` folded ([`Slab::folds`]).
+    pub fn on_fold(mut self, on_fold: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.fold_mut().on_fold = Some(Rc::new(on_fold));
+        self
+    }
+
+    /// Its fold by hand, made the first time it is asked for.
+    fn fold_mut(&mut self) -> &mut SlabFold {
+        self.fold.get_or_insert_with(|| SlabFold {
+            name: SharedString::default(),
+            folded: false,
+            on_fold: None,
+        })
     }
 
     /// A head over its content — tools, a title, a search; mostly a [`crate::parts::Head`] —: it stays while the
@@ -604,6 +654,8 @@ struct State {
     fold_room: Option<f32>,
     /// What the dock measured and the stop its arrows reached.
     dock: dock::Held,
+    /// Each slab's fold by hand on its way, by its id (open = folded).
+    slab_folds: HashMap<SharedString, Turning>,
 }
 
 /// Turns the standing rail's fold to `folded`: gliding where the row is shared in the room it had last frame — the
@@ -889,16 +941,46 @@ impl RenderOnce for Shell {
         });
         hold_row(&state, f32::from(viewport.width), window, cx);
         let seams = self.seams;
-        let wants: Vec<Want> = {
-            let kept = &state.read(cx).widths;
+        // A slab folded by hand leaves the row, gliding: how far each has come, and whether it is on its way. Only
+        // beside a slab that always stands in the row — it neither folds nor yields —, so its tab has an edge to hang
+        // on whatever else is folded or a drawer.
+        let foldable = self
+            .slabs
+            .iter()
+            .any(|slab| slab.fold.is_none() && slab.yields.is_none());
+        let still = cx.reduce_motion();
+        let glides: Vec<(f32, bool)> = state.update(cx, |state, _| {
             self.slabs
                 .iter()
-                .map(|slab| Want {
-                    min: slab.min,
-                    grow: slab.grow,
-                    yields: slab.yields.is_some(),
-                    width: kept.get(&slab.id).copied().filter(|_| seams),
+                .map(|slab| {
+                    let Some(fold) = slab.fold.as_ref().filter(|_| foldable) else {
+                        return (0., false);
+                    };
+                    let turning = state.slab_folds.entry(slab.id.clone()).or_insert_with(|| {
+                        let mut turning = Turning::default();
+                        turning.set(fold.folded);
+                        turning
+                    });
+                    turning.turn_in(fold.folded, FOLDS, FOLDS);
+                    turning.shown(still)
                 })
+                .collect()
+        });
+        // The slabs laid out: all but those folded all the way.
+        let shown: Vec<usize> = (0..self.slabs.len())
+            .filter(|index| glides[*index] != (1., false))
+            .collect();
+        let want_of = |slab: &Slab, kept: &HashMap<SharedString, f32>| Want {
+            min: slab.min,
+            grow: slab.grow,
+            yields: slab.yields.is_some(),
+            width: kept.get(&slab.id).copied().filter(|_| seams),
+        };
+        let wants: Vec<Want> = {
+            let kept = &state.read(cx).widths;
+            shown
+                .iter()
+                .map(|index| want_of(&self.slabs[*index], kept))
                 .collect()
         };
         // The rail grows with the words it holds.
@@ -907,18 +989,32 @@ impl RenderOnce for Shell {
         let fold_below = self.rail.as_ref().and_then(|rail| rail.fold_below);
         let wanted = fold_wanted(folded_by_hand, room, fold_below);
         let edge = state.read(cx).edge;
-        let mut laid = arrange(room, GAP, rail_room, wanted, &wants, edge);
         // Drawers need their keys at the window's right: the row gives up that room and is shared again.
-        if laid.widths.iter().any(Option::is_none) {
-            laid = arrange(
-                room - DRAWER_KEYS_ROOM,
-                GAP,
-                rail_room,
-                wanted,
-                &wants,
-                edge,
-            );
-        }
+        let arranged = |wants: &[Want]| {
+            let laid = arrange(room, GAP, rail_room, wanted, wants, edge);
+            if laid.widths.iter().any(Option::is_none) {
+                arrange(room - DRAWER_KEYS_ROOM, GAP, rail_room, wanted, wants, edge)
+            } else {
+                laid
+            }
+        };
+        let mut laid = arranged(&wants);
+        // The row as it will stand once the slabs on their way are folded or open: what stands between.
+        let gliding: Vec<bool> = shown.iter().map(|index| glides[*index].1).collect();
+        let after_glide = gliding.contains(&true).then(|| {
+            let kept = &state.read(cx).widths;
+            let staying: Vec<Want> = shown
+                .iter()
+                .zip(&gliding)
+                .filter(|(_, gliding)| !**gliding)
+                .map(|(index, _)| want_of(&self.slabs[*index], kept))
+                .collect();
+            let mut widths = arranged(&staying).widths.into_iter();
+            gliding
+                .iter()
+                .map(|gliding| if *gliding { None } else { widths.next() })
+                .collect::<Vec<Option<Option<f32>>>>()
+        });
         // A rail lying at the top or bottom folds to its icons when its names do not fit, or when the owner asks.
         let folded = if standing {
             laid.folded
@@ -979,6 +1075,65 @@ impl RenderOnce for Shell {
             if folded { 1. } else { 0. }
         };
 
+        // A slab on its way out of the row or back narrows or widens, and the others share what it leaves, by how far it
+        // has come — only where the same slabs stand in the row either way; otherwise it is there at once.
+        let mut glides = glides;
+        if let Some(after) = after_glide {
+            // One slab glides at a time: two on their way at once — one folded as another opens — are there at once.
+            let one = gliding.iter().filter(|gliding| **gliding).count() == 1;
+            let same = one
+                && after
+                    .iter()
+                    .zip(&laid.widths)
+                    .all(|(after, now)| after.is_none_or(|after| after.is_some() == now.is_some()));
+            if same {
+                let folding: f32 = shown
+                    .iter()
+                    .zip(&gliding)
+                    .filter(|(_, gliding)| **gliding)
+                    .map(|(index, _)| glides[*index].0)
+                    .fold(0., f32::max);
+                for ((index, after), width) in shown.iter().zip(&after).zip(&mut laid.widths) {
+                    let Some(now) = width.as_mut() else {
+                        continue;
+                    };
+                    *now = match after {
+                        None => *now * (1. - glides[*index].0),
+                        Some(Some(after)) => *now + (after - *now) * folding,
+                        Some(None) => *now,
+                    };
+                }
+                window.request_animation_frame();
+            } else {
+                state.update(cx, |state, _| {
+                    for slab in &self.slabs {
+                        if let (Some(fold), Some(turning)) =
+                            (&slab.fold, state.slab_folds.get_mut(&slab.id))
+                        {
+                            turning.set(fold.folded);
+                        }
+                    }
+                });
+                for (index, glide) in glides.iter_mut().enumerate() {
+                    if glide.1 {
+                        *glide = (
+                            if self.slabs[index]
+                                .fold
+                                .as_ref()
+                                .is_some_and(|fold| fold.folded)
+                            {
+                                1.
+                            } else {
+                                0.
+                            },
+                            false,
+                        );
+                    }
+                }
+                window.request_animation_frame();
+            }
+        }
+
         // In a folded standing rail the three buttons stand in its middle; with the rail at the foot or without a
         // rail — a settings window, a second window —, in the first slab; elsewhere in the rail. Set each time the
         // side changes, also while the window is open. Beside a dock, in the window's corner at its height.
@@ -1018,9 +1173,28 @@ impl RenderOnce for Shell {
         let mut drawers: Vec<(SharedString, SharedString, IconName)> = Vec::new();
         let mut open_drawer: Option<(f32, AnyElement)> = None;
         let mut drawer_in_row = false;
-        for (slab, width) in self.slabs.into_iter().zip(laid.widths) {
+        // Which slabs stand in the row, by their place among all: the tabs of those folded by hand hang on them.
+        let mut in_row_at = vec![false; self.slabs.len()];
+        for (index, width) in shown.iter().zip(&laid.widths) {
+            in_row_at[*index] = width.is_some();
+        }
+        let mut tabs = fold_tabs(&self.slabs, &in_row_at, foldable, &palette, window, cx);
+        let mut widths = laid.widths.into_iter();
+        for (index, slab) in self.slabs.into_iter().enumerate() {
+            if !shown.contains(&index) {
+                continue;
+            }
+            let width = widths.next().flatten();
+            // Folded at once this frame, where it could not glide: it leaves the row now.
+            if glides[index] == (1., false) {
+                continue;
+            }
             let first = row_slabs.is_empty();
             let lights = (first && lights_in_slab).then_some(lights_room);
+            let (glide, moving) = glides[index];
+            // Where it glides, the gap beside it goes with it: after it, or before it where it is the last.
+            let gap_after = in_row_at[index + 1..].contains(&true);
+            let held = tabs.remove(&index).unwrap_or_default();
             match width {
                 Some(width) => {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
@@ -1031,8 +1205,17 @@ impl RenderOnce for Shell {
                         least: slab.min,
                         resized: slab.resized.clone(),
                     });
+                    let gap_gone = px(-GAP * glide);
                     row_slabs.push(
-                        slab_view(slab, Some(width), lights, &palette, &spots, &state)
+                        slab_view(slab, Some(width), lights, held, &palette, &spots, &state)
+                            .when(moving, |slab| {
+                                let slab = slab.opacity(1. - glide);
+                                if gap_after {
+                                    slab.mr(gap_gone)
+                                } else {
+                                    slab.ml(gap_gone)
+                                }
+                            })
                             .into_any_element(),
                     );
                 }
@@ -1044,7 +1227,7 @@ impl RenderOnce for Shell {
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
                         let min = slab.min;
-                        let view = slab_view(slab, None, None, &palette, &spots, &state)
+                        let view = slab_view(slab, None, None, held, &palette, &spots, &state)
                             .shadow(palette.float_shadow())
                             .into_any_element();
                         open_drawer = Some((min, view));
@@ -1502,6 +1685,7 @@ fn slab_view(
     slab: Slab,
     width: Option<f32>,
     lights: Option<f32>,
+    tabs: Vec<AnyElement>,
     palette: &Palette,
     spots: &Spots,
     state: &Entity<State>,
@@ -1568,13 +1752,108 @@ fn slab_view(
                 })
                 .when(has_head, |content| content.pt(px(UNDER_HEAD)))
                 .child(content),
-        );
+        )
+        .children(tabs);
     let surface = if moves {
         moves_window(surface, state)
     } else {
         surface
     };
     noted(wrapper, spots, SLAB_RADIUS).child(surface)
+}
+
+/// The tabs of the slabs folded by hand, by the place of the slab they hang on: the one after the folded slab in the
+/// row, or the one before it where none follows — then on that one's far edge, mirrored. Several on one edge stand one
+/// below the other.
+fn fold_tabs(
+    slabs: &[Slab],
+    in_row_at: &[bool],
+    foldable: bool,
+    palette: &Palette,
+    window: &mut Window,
+    cx: &mut App,
+) -> HashMap<usize, Vec<AnyElement>> {
+    let mut tabs: HashMap<usize, Vec<AnyElement>> = HashMap::new();
+    if !foldable {
+        return tabs;
+    }
+    for (index, slab) in slabs.iter().enumerate() {
+        let Some(fold) = &slab.fold else {
+            continue;
+        };
+        let after = (index + 1..slabs.len()).find(|at| in_row_at[*at]);
+        let before = (0..index).rev().find(|at| in_row_at[*at]);
+        let Some((holder, mirrored)) = after.map(|at| (at, false)).or(before.map(|at| (at, true)))
+        else {
+            continue;
+        };
+        let held = tabs.entry(holder).or_default();
+        let tab = fold_tab(&slab.id, fold, mirrored, held.len(), palette, window, cx);
+        held.push(tab);
+    }
+    tabs
+}
+
+/// The tab that folds the slab `id` out of the row, or opens it again: on its neighbour's near edge (`mirrored`: the
+/// neighbour stands before it), the `order`th on that edge. Its chevron points the way the slab goes.
+fn fold_tab(
+    id: &SharedString,
+    fold: &SlabFold,
+    mirrored: bool,
+    order: usize,
+    palette: &Palette,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let id = ElementId::Name(SharedString::from(format!("{id}-fold")));
+    let focus = focus_of(&id, window, cx);
+    let focused = focus.is_focused(window);
+    let folded = fold.folded;
+    let on_fold = fold.on_fold.clone();
+    // Toward the folded slab's side to fold it, away from it to open it again.
+    let points_back = folded == mirrored;
+    let top = FOLD_TAB_TOP + order as f32 * (FOLD_TAB_HEIGHT + FOLD_TAB_GAP);
+    let name = fold.name.clone();
+    let (well, quiet) = (palette.well, palette.quiet);
+    BaseButton::new(id)
+        .track_focus(&focus)
+        .accessibility_label(name.clone())
+        .aria_expanded(!folded)
+        .tooltip(move |window, cx| crate::parts::Tip::new(name.clone()).build(window, cx))
+        .absolute()
+        .top(grown(top))
+        .map(|tab| {
+            if mirrored {
+                tab.right_0().rounded_l(grown(FOLD_TAB_RADIUS))
+            } else {
+                tab.left_0().rounded_r(grown(FOLD_TAB_RADIUS))
+            }
+        })
+        .w(grown(FOLD_TAB_WIDTH))
+        .h(grown(FOLD_TAB_HEIGHT))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(well)
+        .hover(move |tab| tab.bg(veiled(well, HOVER_VEIL)))
+        .cursor_pointer()
+        .keyed_ring(focused, window, cx)
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            if let Some(on_fold) = &on_fold {
+                on_fold(!folded, window, cx);
+            }
+        })
+        .child(
+            Icon::new(if points_back {
+                IconName::ChevronLeft
+            } else {
+                IconName::ChevronRight
+            })
+            .size_3()
+            .text_color(quiet),
+        )
+        .into_any_element()
 }
 
 fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<State>) -> Div {

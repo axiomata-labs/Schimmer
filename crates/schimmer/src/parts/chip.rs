@@ -2,7 +2,8 @@
 //! chosen and wears the ink; one that was added by hand carries a × that takes it away again (whoever takes it away
 //! hands the focus on, to a neighbour: the chip and its × are gone). A badge is smaller
 //! still and cannot be pressed: a count or a state beside a name — quiet in a well, in the accent where something
-//! lives, in the colour of danger where something failed.
+//! lives, in the colour of care where something is due, in the colour of danger where something failed. Both may
+//! wear a hue the app gives instead — a label's colour —, muted so that their words read.
 
 use std::panic::Location;
 
@@ -39,6 +40,7 @@ pub struct Chip {
     label: SharedString,
     chosen: bool,
     disabled: bool,
+    hue: Option<f32>,
     on_click: Option<Asked>,
     remove: Option<(SharedString, Removed)>,
 }
@@ -51,6 +53,7 @@ impl Chip {
             label: label.into(),
             chosen: false,
             disabled: false,
+            hue: None,
             on_click: None,
             remove: None,
         }
@@ -65,6 +68,13 @@ impl Chip {
     /// Whether it cannot be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Tinted in `hue` (0–1 round the wheel) while it is not chosen: a label's colour. Muted, and its words read in
+    /// both appearances ([`Palette::hued`]); chosen, it wears the ink as every chip does.
+    pub fn hue(mut self, hue: f32) -> Self {
+        self.hue = Some(hue);
         self
     }
 
@@ -91,10 +101,10 @@ impl RenderOnce for Chip {
         let usable = !self.disabled;
         let focus = focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);
-        let (ground, ink) = if self.chosen {
-            (palette.chosen, palette.chosen_ink)
-        } else {
-            (palette.well, palette.ink)
+        let (ground, ink) = match (self.chosen, self.hue) {
+            (true, _) => (palette.chosen, palette.chosen_ink),
+            (false, Some(hue)) => palette.hued(hue),
+            (false, None) => (palette.well, palette.ink),
         };
         let chosen = self.chosen;
         let pressable = self.on_click.is_some();
@@ -199,6 +209,8 @@ pub enum BadgeTone {
     Quiet,
     /// In the accent: something lives or waits there.
     Live,
+    /// In the colour of care: something is due soon, or wants a look.
+    Warn,
     /// In the colour of danger: something failed there.
     Grave,
 }
@@ -208,6 +220,7 @@ pub enum BadgeTone {
 pub struct Badge {
     label: SharedString,
     tone: BadgeTone,
+    hue: Option<f32>,
     /// Where the app made it: the id of its words.
     at: &'static Location<'static>,
 }
@@ -219,6 +232,7 @@ impl Badge {
         Self {
             label: label.into(),
             tone: BadgeTone::default(),
+            hue: None,
             at: Location::caller(),
         }
     }
@@ -228,16 +242,25 @@ impl Badge {
         self.tone = tone;
         self
     }
+
+    /// Tinted in `hue` (0–1 round the wheel) instead of its tone: a label's colour. Muted, and its words read in
+    /// both appearances ([`Palette::hued`]).
+    pub fn hue(mut self, hue: f32) -> Self {
+        self.hue = Some(hue);
+        self
+    }
 }
 
 impl RenderOnce for Badge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let (ground, ink) = match self.tone {
+        let (ground, ink) = match (self.hue, self.tone) {
+            (Some(hue), _) => palette.hued(hue),
             // The full ink: small words on a well need it to be read.
-            BadgeTone::Quiet => (palette.well, palette.ink),
-            BadgeTone::Live => (palette.accent, palette.accent_ink),
-            BadgeTone::Grave => (palette.danger, ink_on(palette.danger)),
+            (None, BadgeTone::Quiet) => (palette.well, palette.ink),
+            (None, BadgeTone::Live) => (palette.accent, palette.accent_ink),
+            (None, BadgeTone::Warn) => (palette.warning, ink_on(palette.warning)),
+            (None, BadgeTone::Grave) => (palette.danger, ink_on(palette.danger)),
         };
         div()
             .flex()

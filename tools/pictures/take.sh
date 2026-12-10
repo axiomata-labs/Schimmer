@@ -38,6 +38,7 @@ shot rail-top-light --light --rail top --entry Calendar $WIDE
 shot dock-dark --glass --rail dock --page 0 $WIDE
 shot words-twice --text-scale 2 --fold --page 0 $WIDE
 shot head-light --light --second --window 1100x300
+shot slab-fold-light --light --folding --window 1240x640
 
 # The gallery: a part's card with its code.
 shot editor --entry Editor $WIDE
@@ -51,6 +52,7 @@ shot colour --entry "Colour picker" $WIDE
 shot chat --entry Chat $WIDE
 shot graph --entry Graph --state Plan $WIDE
 shot network --light --entry Network --state Known --window 1440x1000
+shot board --entry "Drag and drop" --state "Wide board" $WIDE
 
 # The everyday parts: a card without its code, the rows of the README's table alternating Graphit and Papier.
 shot part-key --entry Key $NARROW

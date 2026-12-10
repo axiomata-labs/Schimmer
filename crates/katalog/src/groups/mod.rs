@@ -159,6 +159,8 @@ pub struct Store {
     /// The lanes of the samples that are dragged into order: each its key and its items' names.
     pub lanes: Vec<(&'static str, Vec<&'static str>)>,
     pub board: Vec<(&'static str, Vec<&'static str>)>,
+    /// The tasks of the wide board, by lane.
+    pub tasks: Vec<(&'static str, Vec<&'static str>)>,
     /// The tree's files and folders.
     pub files: Vec<Node>,
     /// The figure the undo sample changes and takes back.
@@ -429,6 +431,7 @@ impl Store {
                 Node::folder("Archive", vec![Node::file("Old.md")]),
                 Node::file("Readme.md"),
             ],
+            tasks: space::tasks(),
             board: vec![
                 ("To do", vec!["Read script", "Choose voice"]),
                 ("Doing", vec!["Record"]),

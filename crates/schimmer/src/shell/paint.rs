@@ -37,6 +37,13 @@ const DEEP_FALL: f32 = 0.06;
 /// How strongly a tone tints a ground and its edge ([`Palette::tinted`]).
 const TONE_WASH: f32 = 0.12;
 const TONE_EDGE: f32 = 0.28;
+/// What wears a hue the app gives (a label's colour): its ground's strength and lightness, and its words', on a dark
+/// ground and on a light one, as HSL's saturation and lightness (0–1). The words are then moved further from the
+/// ground until they read.
+const HUED_DARK_GROUND: (f32, f32) = (0.30, 0.30);
+const HUED_LIGHT_GROUND: (f32, f32) = (0.50, 0.88);
+const HUED_DARK_INK: (f32, f32) = (0.55, 0.86);
+const HUED_LIGHT_INK: (f32, f32) = (0.60, 0.27);
 /// The two inks: on a light ground and on a dark one.
 const DARK_INK: f32 = 0.07;
 const LIGHT_INK: f32 = 0.96;
@@ -565,6 +572,22 @@ impl Palette {
         (tone.opacity(TONE_WASH), tone.opacity(TONE_EDGE))
     }
 
+    /// The ground and the ink of what wears a hue the app gives — a label's colour, which an app may derive from its
+    /// name —: the hue muted to a ground of the lightness of what it stands on, the words in a deep shade of the same
+    /// hue that reads there (4.5 : 1, WCAG). `hue` goes round the wheel from 0 to 1 (red, yellow, green, blue, …);
+    /// beyond, it goes round again.
+    pub fn hued(&self, hue: f32) -> (Hsla, Hsla) {
+        let hue = hue.rem_euclid(1.);
+        // Light words mean a dark ground under them: the part's own, on a card or on a slab.
+        let (ground, ink) = if light_ground(self.ink) {
+            (HUED_DARK_GROUND, HUED_DARK_INK)
+        } else {
+            (HUED_LIGHT_GROUND, HUED_LIGHT_INK)
+        };
+        let ground = hsla(hue, ground.0, ground.1, 1.);
+        (ground, readable(hsla(hue, ink.0, ink.1, 1.), ground))
+    }
+
     /// The ground of the grips in the window's margin: not seen, yet not fully clear. macOS hands a click on a fully
     /// clear part of a window to the window under it, so a margin no slab's shadow reaches could not be taken hold of
     /// to resize the window (`docs/pitfalls.md`).
@@ -626,6 +649,31 @@ mod tests {
 
     use super::*;
     use crate::theme::Appearance;
+
+    #[test]
+    fn the_words_on_every_hue_read_on_both_grounds() {
+        for dark in [false, true] {
+            let palette = library(dark);
+            for step in 0..40 {
+                let (ground, ink) = palette.hued(step as f32 / 40.);
+                assert!(
+                    contrast_ratio(ink, ground) >= READABLE,
+                    "hue {step}/40, dark {dark}: {}",
+                    contrast_ratio(ink, ground)
+                );
+                assert_eq!(
+                    light_ground(ground),
+                    !dark,
+                    "the ground keeps the side of the appearance"
+                );
+            }
+        }
+        assert_eq!(
+            library(true).hued(1.25),
+            library(true).hued(0.25),
+            "the hue goes round"
+        );
+    }
 
     fn library(dark: bool) -> Palette {
         let ink = if dark { grey(0.95, 1.) } else { grey(0.07, 1.) };

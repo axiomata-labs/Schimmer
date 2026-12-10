@@ -8,6 +8,10 @@
 //! screen reader hears a list with its name, each item with its place ("3 of 5"), and an item taken up with the word
 //! the app gives for it ([`SortLane::taken_name`]) — the item keeps the focus as it moves, so its place is read anew.
 //!
+//! A board may give each lane a width of its own ([`SortBoard::lane_width`]) and scroll sideways where they do not
+//! fit, and fill its room's height ([`SortBoard::fill_height`]): each lane then scrolls its own items. A drag near
+//! the edge of either scrolls it on; the keys bring the item and the lane they reach into view.
+//!
 //! Controlled: the lane shows the items it is given; [`SortLane::on_move`] tells the app what went where, and the app
 //! moves it and draws again.
 
@@ -36,6 +40,13 @@ const CARRIED_CORNER: f32 = 10.;
 const LANE_LEAST: f32 = 48.;
 /// The room between a lane's name on a board and its items, px.
 const NAME_GAP: f32 = 8.;
+/// How far round a scrolling lane, and a board that scrolls sideways, its items may spill — a ring, a card's shadow —
+/// before they are cut, px: the scroller reaches that far past them.
+const SPILL: f32 = 6.;
+/// How near a scroller's edge a drag scrolls it on, px.
+const DRIFT_EDGE: f32 = 40.;
+/// How fast a drag at the very edge scrolls, px a frame: a screen of more frames a second scrolls faster.
+const DRIFT_MOST: f32 = 14.;
 
 /// Something in a lane.
 pub struct SortItem {
@@ -88,6 +99,10 @@ pub struct SortLane {
     beside: (Option<SharedString>, Option<SharedString>),
     /// Whether it stretches across its room: on a board.
     fill: bool,
+    /// What stands over it on a board, in place of its name.
+    head: Option<AnyElement>,
+    /// Whether it scrolls its own items: on a board that fills its height.
+    scrolls: bool,
 }
 
 impl SortLane {
@@ -108,7 +123,16 @@ impl SortLane {
             on_move: None,
             beside: (None, None),
             fill: false,
+            head: None,
+            scrolls: false,
         }
+    }
+
+    /// What stands over it on a board in place of its name — the name, a count, a menu. The name stays what a screen
+    /// reader hears for the lane.
+    pub fn head(mut self, head: impl IntoElement) -> Self {
+        self.head = Some(head.into_any_element());
+        self
     }
 
     /// The word a screen reader says after an item taken up by the keys ("aufgenommen").
@@ -130,11 +154,13 @@ impl SortLane {
     }
 }
 
-/// Lanes side by side, each as wide as the others and with its name over it: a board. ← and → take an item from
-/// lane to lane.
+/// Lanes side by side, each with its name or its own head over it: a board. ← and → take an item from lane to
+/// lane. Its lanes share its width, unless each is given its own.
 #[derive(IntoElement)]
 pub struct SortBoard {
     lanes: Vec<SortLane>,
+    lane_width: Option<f32>,
+    fill_height: bool,
 }
 
 impl SortBoard {
@@ -142,42 +168,176 @@ impl SortBoard {
     pub fn new(lanes: impl IntoIterator<Item = SortLane>) -> Self {
         Self {
             lanes: lanes.into_iter().collect(),
+            lane_width: None,
+            fill_height: false,
         }
+    }
+
+    /// Each lane this wide, px at the words' own size, whatever the board's room: where they do not fit, the board
+    /// scrolls sideways — a drag near its edge too, and the keys to the lane they reach.
+    pub fn lane_width(mut self, width: f32) -> Self {
+        self.lane_width = Some(width);
+        self
+    }
+
+    /// The board as tall as its room, and each lane too: a lane scrolls its own items, its head stays — a drag near
+    /// its top or foot scrolls it on, and the keys to the item they reach. For a board that is its slab's content,
+    /// in a room of a set height.
+    pub fn fill_height(mut self) -> Self {
+        self.fill_height = true;
+        self
     }
 }
 
+/// What a board keeps from frame to frame: where it is scrolled to, and the lane the keys last brought into view.
+struct BoardKept {
+    scroll: ScrollHandle,
+    shown: Option<usize>,
+}
+
 impl RenderOnce for SortBoard {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let keys: Vec<SharedString> = self.lanes.iter().map(|lane| lane.key.clone()).collect();
+        let group_name = self
+            .lanes
+            .first()
+            .map(|lane| lane.group.clone())
+            .unwrap_or_default();
+        let group = group_of(&group_name, cx);
+        let id = ElementId::Name(SharedString::from(format!(
+            "sort-board{ID_SEPARATOR}{group_name}"
+        )));
+        let sideways = self.lane_width.is_some();
+        let tall = self.fill_height;
+        let kept = window.use_keyed_state((id.clone(), "kept"), cx, |_, _| BoardKept {
+            scroll: ScrollHandle::new(),
+            shown: None,
+        });
+        let scroll = kept.read(cx).scroll.clone();
+        if sideways {
+            let (drift, dragging, focused) = {
+                let group = group.read(cx);
+                let focused = keys.iter().position(|key| {
+                    group
+                        .focuses
+                        .get(key)
+                        .is_some_and(|focus| focus.is_focused(window))
+                });
+                (group.sideways, group.dragging.is_some(), focused)
+            };
+            if dragging && drift != 0. {
+                drift_by(&scroll, point(px(drift), px(0.)));
+                window.request_animation_frame();
+            }
+            // The keys bring the lane they reach into view, once: a scroll by the wheel afterwards is left as it is.
+            let reached = focused.filter(|_| window.last_input_was_keyboard());
+            if reached != kept.read(cx).shown {
+                if let Some(reached) = reached {
+                    scroll.scroll_to_item(reached);
+                }
+                kept.update(cx, |kept, _| kept.shown = reached);
+            }
+        }
+        let lane_width = self.lane_width;
         let lanes = self.lanes.into_iter().enumerate().map(|(index, mut lane)| {
             lane.beside = (
                 index.checked_sub(1).map(|before| keys[before].clone()),
                 keys.get(index + 1).cloned(),
             );
             lane.fill = true;
+            lane.scrolls = tall;
             // The name is the lane's, which a screen reader hears already: shown, not said twice.
-            let name = div()
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(palette.quiet)
-                .child(lane.name.clone());
+            let head = lane.head.take().unwrap_or_else(|| {
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(palette.quiet)
+                    .child(lane.name.clone())
+                    .into_any_element()
+            });
             div()
-                .flex_1()
-                .min_w_0()
+                .map(|column| match lane_width {
+                    Some(width) => column.flex_none().w(grown(width)),
+                    None => column.flex_1().min_w_0(),
+                })
                 .flex()
                 .flex_col()
                 .gap(grown(NAME_GAP))
-                .child(name)
+                .when(tall, |column| column.h_full().min_h_0())
+                .child(div().flex_none().child(head))
                 .child(lane)
         });
+        let drift_group = group.clone();
         div()
+            .id(id)
             .flex()
-            .items_start()
+            .map(|board| {
+                if tall {
+                    board.items_stretch().h_full().min_h_0()
+                } else {
+                    board.items_start()
+                }
+            })
             .gap(grown(LANE_GAP))
-            .w_full()
+            // A board that scrolls sideways reaches past its lanes, so their edges and shadows are not cut: no width
+            // of its own, so the margins less than nothing widen it rather than move it. As tall as its room, it
+            // reaches above it, and leaves the same below its lanes.
+            .when(!sideways, |board| board.w_full())
+            .when(sideways, |board| {
+                board
+                    .overflow_x_scroll()
+                    .track_scroll(&scroll)
+                    .px(px(SPILL))
+                    .mx(px(-SPILL))
+                    .when(tall, |board| board.py(px(SPILL)).mt(px(-SPILL)))
+                    .on_drag_move::<Carried>(move |event, window, cx| {
+                        let (at, bounds) = (event.event.position, event.bounds);
+                        let inside = at.y >= bounds.top() && at.y <= bounds.bottom();
+                        let drift = if inside {
+                            drift_at(
+                                f32::from(at.x),
+                                f32::from(bounds.left()),
+                                f32::from(bounds.right()),
+                            )
+                        } else {
+                            0.
+                        };
+                        if drift_group.read(cx).sideways != drift {
+                            drift_group.update(cx, |group, _| group.sideways = drift);
+                            window.refresh();
+                        }
+                    })
+            })
             .children(lanes)
     }
+}
+
+/// How fast a drag at `at` scrolls a scroller that reaches from `start` to `end`, px a frame: toward the edge it is
+/// near — back, less than nothing; on, more —, faster the nearer it is, and not at all away from both or outside.
+fn drift_at(at: f32, start: f32, end: f32) -> f32 {
+    if at < start || at > end {
+        return 0.;
+    }
+    let edge = DRIFT_EDGE.min((end - start) / 2.);
+    if at < start + edge {
+        -DRIFT_MOST * (1. - (at - start) / edge)
+    } else if at > end - edge {
+        DRIFT_MOST * (1. - (end - at) / edge)
+    } else {
+        0.
+    }
+}
+
+/// Scrolls `scroll` on by `by`, as far as it goes either way.
+fn drift_by(scroll: &ScrollHandle, by: Point<Pixels>) {
+    let (offset, most) = (scroll.offset(), scroll.max_offset());
+    // The offset grows less than nothing as a scroller goes on.
+    let along = |offset: Pixels, by: Pixels, most: Pixels| (offset - by).min(px(0.)).max(-most);
+    scroll.set_offset(point(
+        along(offset.x, by.x, most.x),
+        along(offset.y, by.y, most.y),
+    ));
 }
 
 /// An item taken up by the keys: where it came from, and where it stands now.
@@ -209,6 +369,12 @@ struct Group {
     rings: HashMap<SharedString, usize>,
     /// The item being dragged by the pointer: it stands faint where it was taken from.
     dragging: Option<SharedString>,
+    /// How fast a drag near a lane's top or foot scrolls it, by the lane's key, and near a board's sides the board, px
+    /// a frame.
+    drift: Option<(SharedString, f32)>,
+    sideways: f32,
+    /// The item the keys last brought into view in each lane that scrolls.
+    shown: HashMap<SharedString, usize>,
 }
 
 /// What a drag of an item carries, and what follows the pointer: its name on a small card.
@@ -327,10 +493,29 @@ impl RenderOnce for SortLane {
         )));
         let focus = focus_of(&id, window, cx);
         let focused = focus.is_focused(window);
+        let scroll = self.scrolls.then(|| {
+            window
+                .use_keyed_state((id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone()
+        });
         let usable = !self.disabled && self.on_move.is_some();
         let lane = self.key.clone();
         let keys: Vec<SharedString> = self.items.iter().map(|item| item.key.clone()).collect();
         let names: Vec<SharedString> = self.items.iter().map(|item| item.name.clone()).collect();
+        // A lane scrolled on under a pointer that stands still: where the item lands follows, by the items' places
+        // last frame.
+        if self.scrolls {
+            let mouse = window.mouse_position();
+            group.update(cx, |group, _| {
+                let drifting = group.drift.as_ref().is_some_and(|(at, _)| *at == lane);
+                let landing_here = group.landing.as_ref().is_some_and(|(at, _)| *at == lane);
+                if drifting && landing_here {
+                    let spots = group.spots.borrow().get(&lane).cloned().unwrap_or_default();
+                    group.landing = Some((lane.clone(), landing_at(&spots, mouse.y)));
+                }
+            });
+        }
         group.update(cx, |group, _| {
             group.focuses.insert(lane.clone(), focus.clone());
             group.open.insert(lane.clone(), usable);
@@ -386,6 +571,30 @@ impl RenderOnce for SortLane {
             .clone()
             .filter(|(at, _)| *at == lane)
             .map(|(_, index)| index);
+        if let Some(scroll) = &scroll {
+            let drift = group
+                .read(cx)
+                .drift
+                .as_ref()
+                .filter(|(at, _)| *at == lane)
+                .map(|(_, drift)| *drift);
+            if let Some(drift) = drift.filter(|drift| dragging.is_some() && *drift != 0.) {
+                drift_by(scroll, point(px(0.), px(drift)));
+                window.request_animation_frame();
+            }
+            // The keys bring the item they reach into view, once — the items are the scroller's children, in their
+            // places —: a scroll by the wheel afterwards is left as it is.
+            let reached = ring.filter(|_| focused && window.last_input_was_keyboard());
+            if reached != group.read(cx).shown.get(&lane).copied() {
+                if let Some(reached) = reached {
+                    scroll.scroll_to_item(reached);
+                }
+                group.update(cx, |group, _| match reached {
+                    Some(reached) => group.shown.insert(lane.clone(), reached),
+                    None => group.shown.remove(&lane),
+                });
+            }
+        }
 
         let mut items_by_key: HashMap<SharedString, SortItem> = self
             .items
@@ -508,6 +717,7 @@ impl RenderOnce for SortLane {
             self.group.clone(),
         );
         let accepts = self.group.clone();
+        let tall = scroll.is_some();
         div()
             .id(id)
             .role(Role::ListBox)
@@ -516,7 +726,17 @@ impl RenderOnce for SortLane {
             .flex_col()
             .gap(grown(ITEM_GAP))
             .min_h(grown(LANE_LEAST))
-            .when(self.fill, |lane| lane.w_full())
+            .when(self.fill && !tall, |lane| lane.w_full())
+            // A lane that scrolls its items reaches past them, so their rings and shadows are not cut: stretched in
+            // its column, without a width of its own, the margins less than nothing widen it.
+            .when_some(scroll, |lane, scroll| {
+                lane.flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .p(px(SPILL))
+                    .m(px(-SPILL))
+            })
             .track_focus(&focus.clone().tab_stop(count > 0 && !self.disabled))
             .keyed_ring(focused && ring.is_none(), window, cx)
             .when(self.disabled, |lane| lane.opacity(DISABLED))
@@ -647,6 +867,27 @@ impl RenderOnce for SortLane {
                     }
                     let position = event.event.position;
                     let inside = event.bounds.contains(&position);
+                    if tall {
+                        let drift = if inside {
+                            drift_at(
+                                f32::from(position.y),
+                                f32::from(event.bounds.top()),
+                                f32::from(event.bounds.bottom()),
+                            )
+                        } else {
+                            0.
+                        };
+                        let here = drag_group
+                            .read(cx)
+                            .drift
+                            .as_ref()
+                            .is_some_and(|(at, _)| *at == drag_lane);
+                        if inside || here {
+                            drag_group.update(cx, |group, _| {
+                                group.drift = (drift != 0.).then(|| (drag_lane.clone(), drift));
+                            });
+                        }
+                    }
                     let was = drag_group.read(cx).landing.clone();
                     let landing = if inside {
                         let spots = drag_spots
@@ -723,6 +964,8 @@ fn ended(group: &Entity<Group>) -> AnyElement {
                 let group = group.clone();
                 window.defer(cx, move |window, cx| {
                     let ended = group.update(cx, |group, _| {
+                        group.drift = None;
+                        group.sideways = 0.;
                         let landed = group.landing.take().is_some();
                         group.dragging.take().is_some() || landed
                     });
@@ -742,7 +985,9 @@ fn ended(group: &Entity<Group>) -> AnyElement {
 mod tests {
     use gpui_kit::{Bounds, SharedString, point, px, size};
 
-    use super::{Taken, among_others, landing_at, shown_with, taken_step};
+    use super::{
+        DRIFT_EDGE, DRIFT_MOST, Taken, among_others, drift_at, landing_at, shown_with, taken_step,
+    };
 
     fn spots() -> Vec<Bounds<gpui_kit::Pixels>> {
         (0..3)
@@ -765,6 +1010,33 @@ mod tests {
             "below the last item's middle: at the end"
         );
         assert_eq!(landing_at(&[], px(10.)), 0, "an empty lane: at its start");
+    }
+
+    #[test]
+    fn a_drag_near_an_edge_scrolls_toward_it_faster_the_nearer_it_is() {
+        assert_eq!(drift_at(300., 0., 600.), 0., "away from both edges");
+        assert_eq!(
+            drift_at(0., 0., 600.),
+            -DRIFT_MOST,
+            "at the start: back, at the most"
+        );
+        assert_eq!(
+            drift_at(600., 0., 600.),
+            DRIFT_MOST,
+            "at the end: on, at the most"
+        );
+        let halfway = drift_at(DRIFT_EDGE / 2., 0., 600.);
+        assert!(
+            halfway < 0. && halfway > -DRIFT_MOST,
+            "halfway into the edge: slower"
+        );
+        assert_eq!(drift_at(-5., 0., 600.), 0., "outside");
+        assert_eq!(drift_at(700., 0., 600.), 0., "outside");
+        assert_eq!(
+            drift_at(25., 0., 50.),
+            0.,
+            "a short scroller: its middle stays still"
+        );
     }
 
     #[test]

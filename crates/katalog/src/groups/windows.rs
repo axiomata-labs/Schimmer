@@ -14,7 +14,7 @@ use schimmer::parts::terminal::{TerminalView, program_takes};
 use schimmer::parts::{
     Head, Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, Tool, Toolbar, grown, show_toast,
 };
-use schimmer::shell::{Shell, Side, Slab};
+use schimmer::shell::{Palette, Shell, Side, Slab};
 use schimmer::window::{self, Opening};
 
 use super::tools::PROMPT_ROW;
@@ -49,6 +49,13 @@ pub fn group() -> Group {
                 ],
             },
             Entry {
+                title: "Folding slab",
+                about: "A slab folded out of the row by hand and opened again by a tab on its neighbour's edge — \
+                        gliding, a stop for the Tab key, named for a screen reader. Beside it a board whose lanes \
+                        have a set width and scroll their own cards.",
+                states: vec![state!("Board window", folding_window)],
+            },
+            Entry {
                 title: "Menus",
                 about: "Described once: the system's menu bar on the Mac, this bar on Linux and Windows, the \
                         shortcuts in tooltip and key.",
@@ -76,6 +83,100 @@ fn second_window(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Key::new("second-window", "New window")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(NewWindow), cx))
         .into_any_element()
+}
+
+fn folding_window(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    Key::new("folding-window", "Window with a folding slab")
+        .on_click(|_, _, cx| open_folding(cx))
+        .into_any_element()
+}
+
+/// Opens the window whose list of boards folds out of the row.
+pub fn open_folding(cx: &mut App) {
+    let opening = Opening::main(FOLDING_WINDOW.0, FOLDING_WINDOW.1)
+        .side(Side::Bottom)
+        .title("Boards");
+    if let Err(err) = window::open(&opening, cx, |_, cx| cx.new(|_| Folding::new(None, false))) {
+        show_toast(Toast::new(format!("No window: {err}"), "Close toast"), cx);
+    }
+}
+
+/// How large the window with a folding slab opens, and the least its list of boards takes, px.
+pub const FOLDING_WINDOW: (f32, f32) = (1240., 640.);
+const BOARDS_LIST: f32 = 220.;
+
+/// A window of two slabs: a list of boards that folds out of the row by hand, and a board.
+pub struct Folding {
+    /// The desktop painted behind it, dark or light, where it is drawn into a picture.
+    desk: Option<bool>,
+    folded: bool,
+    tasks: Vec<(&'static str, Vec<&'static str>)>,
+}
+
+impl Folding {
+    /// The window, its list of boards `folded` or not.
+    pub fn new(desk: Option<bool>, folded: bool) -> Self {
+        Self {
+            desk,
+            folded,
+            tasks: super::space::tasks(),
+        }
+    }
+}
+
+impl Render for Folding {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (folds, moves) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let boards = v_flex()
+            .gap(grown(4.))
+            .child(div().text_lg().pb(grown(8.)).child("Boards"))
+            .children(
+                ["Garden", "Radio play", "Studio", "Travel"]
+                    .map(|name| div().py(grown(6.)).child(name)),
+            );
+        let board = v_flex()
+            .size_full()
+            .gap(grown(16.))
+            .child(div().text_lg().pl(grown(12.)).child("Studio"))
+            .child(div().flex_1().min_h_0().child(super::space::task_board(
+                "folding-tasks",
+                &self.tasks,
+                Palette::of(cx).card,
+                move |to, cx| {
+                    moves
+                        .update(cx, |folding, cx| {
+                            super::sorted(&mut folding.tasks, &to);
+                            cx.notify();
+                        })
+                        .ok();
+                },
+                cx,
+            )));
+        div()
+            .size_full()
+            .when_some(self.desk, |root, dark| {
+                root.child(schimmer::look::desk(dark))
+            })
+            .child(
+                Shell::new("folding")
+                    .slab(
+                        Slab::new("boards", boards)
+                            .min(BOARDS_LIST)
+                            .grow(0.)
+                            .folds("Boards")
+                            .folded(self.folded)
+                            .on_fold(move |folded, _, cx| {
+                                folds
+                                    .update(cx, |folding, cx| {
+                                        folding.folded = folded;
+                                        cx.notify();
+                                    })
+                                    .ok();
+                            }),
+                    )
+                    .slab(Slab::new("board", board)),
+            )
+    }
 }
 
 fn settings(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

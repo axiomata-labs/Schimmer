@@ -29,6 +29,7 @@ pub fn group() -> Group {
                     state!("Filter", chips),
                     state!("With ×", chip_removable),
                     state!("Badges", badges),
+                    state!("Hues", hues),
                 ],
             },
             Entry {
@@ -125,6 +126,43 @@ fn badges(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .child(Badge::new("12"))
         .child(Badge::new("Live").tone(BadgeTone::Live))
         .child(Badge::new("Error").tone(BadgeTone::Grave))
+        .into_any_element()
+}
+
+fn hues(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // A label's hue from its name, the same each time: an app may take it from wherever it likes.
+    let hue = |name: &str| super::space::hue_of(name);
+    v_flex()
+        .gap(grown(12.))
+        .child(
+            h_flex()
+                .gap(grown(8.))
+                .children(
+                    ["kanban", "motion", "studio", "review", "git", "docs"]
+                        .map(|label| Badge::new(label).hue(hue(label))),
+                )
+                .child(Badge::new("due tomorrow").tone(BadgeTone::Warn)),
+        )
+        .child(
+            h_flex()
+                .gap(grown(8.))
+                .child(
+                    Chip::new("hue-kanban", "kanban")
+                        .hue(hue("kanban"))
+                        .on_click(|_, _, _| {}),
+                )
+                .child(
+                    Chip::new("hue-review", "review")
+                        .hue(hue("review"))
+                        .on_click(|_, _, _| {}),
+                )
+                .child(
+                    Chip::new("hue-chosen", "studio")
+                        .hue(hue("studio"))
+                        .chosen(true)
+                        .on_click(|_, _, _| {}),
+                ),
+        )
         .into_any_element()
 }
 

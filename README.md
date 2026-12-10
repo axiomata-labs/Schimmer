@@ -20,7 +20,8 @@ a key to an editor's surface.
 
 - **The shell**
   - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top.
-  - Slabs give way as drawers when the window narrows, and floats lie over the page.
+  - Slabs give way as drawers when the window narrows, or fold out of the row by hand behind a tab on their
+    neighbour's edge, and floats lie over the page.
   - The system's blur is masked to the slabs.
   - A margin around them resizes the window, with its own frame on Linux.
 - **The parts a full GUI framework needs**
@@ -28,7 +29,8 @@ a key to an editor's surface.
   - Forms, menus, a command palette, popovers, dialogs and toasts.
   - Dates and times, trees, breadcrumbs, long lists, a table and a data grid for many rows.
   - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
-  - Boards whose items are dragged into order.
+  - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
+    the board sideways.
 - **Every part is complete**
   - It takes focus and answers Enter and Space.
   - It has a name a screen reader can say; headings, lists and tables say what they are.
@@ -69,7 +71,7 @@ The parts most windows are made of, in Graphit and Papier.
 | ![Text fields: plain, with an error, a search and a password](docs/images/part-field.png) | ![Two selects, one chosen and one empty](docs/images/part-select.png) |
 | ![Tabs as a line with a count and as pills, in the light theme](docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](docs/images/part-slider.png) |
 | ![A form with labels beside the fields, a required mark and an error](docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](docs/images/part-setting.png) |
-| ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, and badges, in the light theme](docs/images/part-chips.png) |
+| ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, badges, and labels in hues with one due tomorrow, in the light theme](docs/images/part-chips.png) |
 | ![A table with a chosen row](docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](docs/images/part-progress.png) |
 | ![A toolbar: undo and redo, bold pressed, italic, underline and a menu to insert, in the light theme](docs/images/part-toolbar.png) | ![A toolbar in a narrow room: the last tools in the menu behind the key for more, in the light theme](docs/images/part-toolbar-narrow.png) |
 | ![Toolbars whose tools show their names beside their signs, under them, and alone](docs/images/part-toolbar-labels.png) | ![Palettes of drawing tools, one chosen: signs only, with names, and one too low for all](docs/images/part-palette.png) |
@@ -90,8 +92,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Calendar** — a day or a range, moved through with the arrow keys. | **Colour** — area, hue, opacity, hex and swatches. |
 | ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
-| ![A network of people and places round one dot in the middle, coloured by group](docs/images/network.png) | |
-| **Network** — what belongs together, dots round a middle, coloured by group. | |
+| ![A network of people and places round one dot in the middle, coloured by group](docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](docs/images/board.png) |
+| **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width, each scrolling its cards; labels in hues, what is due in the colour of care. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
@@ -115,6 +117,12 @@ moves the window:
 
 <img alt="A window without a rail in the light theme: a head with tools at both ends and a title in the middle"
      src="docs/images/head-light.png">
+
+A slab can fold out of the row by hand (`Slab::folds`): a small tab on its neighbour's edge folds it and opens it
+again, gliding — a stop for the Tab key, named for a screen reader:
+
+<img alt="A window in the light theme: a slab with a list of boards, and beside it a board whose edge holds the tab
+     that folds the list" src="docs/images/slab-fold-light.png">
 
 ## The catalog
 

@@ -1,12 +1,14 @@
 //! Room and colour: a scroll area, a dock, things dragged into another order, a frame of a fixed shape, a colour
 //! picker.
 
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    AspectRatio, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab, ImageCrop, Plane,
-    ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
+    AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab,
+    ImageCrop, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
 };
 
 use schimmer::grid::Columns;
@@ -50,7 +52,11 @@ pub fn group() -> Group {
                 title: "Drag and drop",
                 about: "Dragging reorders, a line shows where to; Space picks up, ↑ ↓ ← → carry, \
                         Space drops, Esc puts back.",
-                states: vec![state!("List", sort_list), state!("Board", sort_board)],
+                states: vec![
+                    state!("List", sort_list),
+                    state!("Board", sort_board),
+                    state!("Wide board", wide_board),
+                ],
             },
             Entry {
                 title: "Crop a picture",
@@ -305,6 +311,156 @@ fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .w(grown(620.))
         .child(SortBoard::new(lanes))
         .into_any_element()
+}
+
+fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let moved = Rc::new(ctx.set(|store, to: SortMove| super::sorted(&mut store.tasks, &to)));
+    div()
+        .w(grown(WIDE_BOARD.0))
+        .h(grown(WIDE_BOARD.1))
+        // On the catalog's card the cards stand in wells; on a slab they are cards.
+        .child(task_board(
+            "tasks",
+            &ctx.store.tasks,
+            Palette::of(cx).well,
+            move |to, cx| moved(to, cx),
+            cx,
+        ))
+        .into_any_element()
+}
+
+/// What a sample is told when a task moved.
+type Moved = dyn Fn(SortMove, &mut App);
+
+/// The room the wide board is shown in, and each of its lanes' width, px.
+const WIDE_BOARD: (f32, f32) = (900., 420.);
+const TASK_LANE: f32 = 250.;
+
+/// A board of tasks: lanes of a set width, as tall as the room, each scrolling its cards; a head with the lane's name
+/// and count; labels in hues taken from their names, and what is due in the colour of care. The cards are of
+/// `ground`.
+pub fn task_board(
+    group: &'static str,
+    lanes: &[(&'static str, Vec<&'static str>)],
+    ground: Hsla,
+    moved: impl Fn(SortMove, &mut App) + 'static,
+    cx: &App,
+) -> SortBoard {
+    let palette = Palette::of(cx).on_card();
+    let moved: Rc<Moved> = Rc::new(moved);
+    let lanes = lanes.iter().map(|(key, names)| {
+        let moved = moved.clone();
+        let head = h_flex()
+            .gap(grown(6.))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(palette.quiet)
+            .child(*key)
+            .child(Badge::new(names.len().to_string()));
+        SortLane::new(
+            group,
+            *key,
+            *key,
+            names.iter().map(|name| task(name, ground)),
+        )
+        .head(head)
+        .taken_name("picked up")
+        .on_move(move |to, _, cx| moved(to.clone(), cx))
+    });
+    SortBoard::new(lanes).lane_width(TASK_LANE).fill_height()
+}
+
+/// The tasks of the wide board, by lane.
+pub fn tasks() -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![
+        (
+            "Ideas",
+            vec!["Sparks when a card is done", "Notes beside the plan"],
+        ),
+        (
+            "Open",
+            vec![
+                "Tests after every round",
+                "Lanes of a set width",
+                "Card details in a sidebar",
+                "Export as CSV",
+                "A sheet of the keys",
+            ],
+        ),
+        (
+            "Doing",
+            vec![
+                "The board in the app",
+                "What runs now, in one line",
+                "Escalate step by step",
+                "A port per worktree",
+            ],
+        ),
+        ("Review", vec!["A review slider per plan"]),
+        (
+            "Done",
+            vec![
+                "The review sheet",
+                "Take over from the overview",
+                "Release notes",
+            ],
+        ),
+    ]
+}
+
+/// A task's labels and when it is due.
+fn task_labels(name: &str) -> (&'static [&'static str], Option<(&'static str, BadgeTone)>) {
+    match name {
+        "Sparks when a card is done" => (&["kanban", "motion"], None),
+        "Tests after every round" => (&["studio"], Some(("2 days late", BadgeTone::Grave))),
+        "Lanes of a set width" => (
+            &["schimmer", "ui"],
+            Some(("due in 3 days", BadgeTone::Quiet)),
+        ),
+        "Card details in a sidebar" => (&["kanban"], None),
+        "Export as CSV" => (&["data"], None),
+        "The board in the app" => (&["kanban"], Some(("due tomorrow", BadgeTone::Warn))),
+        "What runs now, in one line" => (&["overview"], None),
+        "Escalate step by step" | "A port per worktree" => (&["studio"], None),
+        "A review slider per plan" | "The review sheet" => (&["review"], None),
+        "Take over from the overview" => (&["overview"], None),
+        "Release notes" => (&["docs"], None),
+        _ => (&[], None),
+    }
+}
+
+/// A label's hue from its name, 0–1: the same name, the same hue.
+pub fn hue_of(name: &str) -> f32 {
+    // FNV-1a: small, and spreads short names round the wheel.
+    let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    });
+    (hash % 360) as f32 / 360.
+}
+
+/// A task on a card: its name, its labels and when it is due.
+fn task(name: &'static str, ground: Hsla) -> SortItem {
+    let (labels, due) = task_labels(name);
+    let card = div()
+        .flex()
+        .flex_col()
+        .gap(grown(8.))
+        .p(grown(12.))
+        .rounded(grown(12.))
+        .bg(ground)
+        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(name))
+        .child(
+            h_flex()
+                .flex_wrap()
+                .gap(grown(4.))
+                .children(
+                    labels
+                        .iter()
+                        .map(|label| Badge::new(*label).hue(hue_of(label))),
+                )
+                .children(due.map(|(due, tone)| Badge::new(due).tone(tone))),
+        );
+    SortItem::new(name, name, card)
 }
 
 /// An item of the samples: its name in a well.
