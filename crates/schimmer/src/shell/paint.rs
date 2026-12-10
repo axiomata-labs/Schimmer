@@ -28,6 +28,10 @@ const ALIVE_EDGE: f32 = 0.75;
 const ALIVE_GLOW: f32 = 0.45;
 /// How far the glow reaches, px: within the window's margin ([`super::MARGIN`]).
 const ALIVE_GLOW_BLUR: f32 = 6.;
+/// The rings of the glow round a part the size of a card, from the edge out: how far out, px, and how strongly the
+/// accent shows. Rings and not a shadow: a shadow is drawn under the part too, and shows through a ground that is
+/// not quite opaque.
+const ALIVE_HALO: [(f32, f32); 3] = [(1., 0.4), (2., 0.22), (3., 0.1)];
 
 /// How much darker a rail's foot is than its head, where the app gives the rail one colour: the dark rail's gradient.
 const RAIL_FALL: f32 = 0.05;
@@ -631,6 +635,15 @@ impl Palette {
                 .blur_radius(px(ALIVE_GLOW_BLUR)),
         );
         shadows
+    }
+
+    /// The glow round a part the size of a card where something lives: rings outside its edge, how far out each
+    /// stands (px) and its colour, from the edge out.
+    pub fn alive_halo(&self) -> impl Iterator<Item = (Pixels, Hsla)> + use<> {
+        let accent = self.accent;
+        ALIVE_HALO
+            .into_iter()
+            .map(move |(out, strength)| (px(out), accent.opacity(strength)))
     }
 
     /// The shadow under what floats over the slabs: a float, an open drawer. Tight, since a float may stand close to

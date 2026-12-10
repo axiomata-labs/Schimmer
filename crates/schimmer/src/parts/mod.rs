@@ -23,6 +23,7 @@
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
+mod alive;
 mod card;
 mod chart;
 mod chat;
@@ -91,6 +92,7 @@ mod toast;
 mod toolbar;
 
 pub use activity::{ActivityEntry, ActivityFeed};
+pub use alive::Alive;
 pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
 pub use chat::{ChatAttachment, ChatInput, ChatLog, ChatMessage, INPUT_ROWS};

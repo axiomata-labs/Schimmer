@@ -7,8 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab,
-    ImageCrop, LaneMove, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
+    Alive, AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea,
+    DockTab, ImageCrop, LaneMove, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove,
+    grown,
 };
 
 use schimmer::grid::Columns;
@@ -498,10 +499,18 @@ pub fn task_detail(name: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-/// A task drawn whole: it follows the pointer as it stands in its lane.
+/// The task at work now: its card glows.
+const AT_WORK: &str = "The board in the app";
+/// The corner of a task's card, px at the words' own size.
+const TASK_CORNER: f32 = 12.;
+
+/// A task drawn whole: it follows the pointer as it stands in its lane, and glows while it is at work.
 fn task(name: &'static str, ground: Hsla) -> SortItem {
     SortItem::drawn(name, name, move |_, _| {
-        task_card(name, ground).into_any_element()
+        Alive::new(SharedString::from(name), task_card(name, ground))
+            .on(name == AT_WORK)
+            .rounded(TASK_CORNER)
+            .into_any_element()
     })
 }
 
@@ -513,7 +522,7 @@ fn task_card(name: &'static str, ground: Hsla) -> Div {
         .flex_col()
         .gap(grown(8.))
         .p(grown(12.))
-        .rounded(grown(12.))
+        .rounded(grown(TASK_CORNER))
         .bg(ground)
         .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(name))
         .child(

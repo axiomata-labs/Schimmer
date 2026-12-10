@@ -15,44 +15,43 @@ shows every part in its states with its code — each sample's body is the code 
 
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
   app's two catalogs of texts to show, set once with `lang::set`, and the library's own words in German and English —
-  `lang::words()`, which a part takes wherever the app gives none: "Mehr", a calendar's months, "Strg"), `formats`
-  (how numbers, days and times are written: by the system's region apart from its language, with the owner's own
-  settings on macOS — `shell/native.rs` — and Linux's `LC_TIME`/`LC_NUMERIC`; `formats::set` for an app's own),
-  `audio` (a waveform, a level meter), `look` (a painted desktop behind the glass
-  and the window drawn into a picture, feature `shots`), `shell` (since 2026-11-19: the window as slabs floating over
-  the desktop — a rail at the left, top or bottom that folds, or a dock at the top (`DockBar`, `shell/dock.rs`, since
-  2026-12-10: one pill in the window's middle whose pages' names go where the room grows short) — or none, and a
-  slab's head (`Slab::head`, `parts::Head`) holds the tools and the window's buttons —, slabs that yield as drawers
-  or fold by hand behind a tab on their neighbour's edge (`Slab::folds`) and glide in as they join the row, floats, the
-  system's blur masked to the slabs, a 16 px margin round them that resizes the window; `shell/layout.rs` shares the
-  room, `shell/paint.rs` holds the palette and the surfaces, `shell/dress.rs` dresses gpui-kit's theme for what it still
-  draws, `shell/native.rs` holds what only macOS does, `shell/frame.rs` the frame the shell draws on Linux — the
-  window's keys and the margin told to the compositor, `shell/needs.rs` the system's settings for access: less motion,
-  more contrast, solid slabs, the words' size), `grid` (twelve columns measured by a slab's own width, and
-  `Columns` whose cards fill each column from the top), `parts` (the parts of the floating look, drawn by Schimmer
-  itself — every part of Q13's version 1: keys, choices, tabs, fields, sliders, chips, figures, the table, overlays, the
-  picture; since 2026-11-21 the parts of a full GUI framework: hints, forms, more input, commands and tools, days and
-  times, structure, room, colour, Markdown and code, a data grid for many rows, lanes and boards whose items are dragged
-  into order, a sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's
-  messages and the field they are written in (`ChatMessage`, `ChatInput`), a media player's controls and a video's
-  surface (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a picture to crop (`ImageCrop`),
-  scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor
-  will share), a graph of what comes after what (`GraphView`, laid out in columns on a `Plane`), a terminal's screen
-  (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no
-  process in Schimmer), an editor's surface (`parts::editor`, feature `editor`: the rows an app's core laid out,
-  drawn, and its keys, text, mouse and size told — the core, not Schimmer, changes the text; for a language server
-  `SuggestionList` and `CodeCard`, laid over it, which leave it the keys and the focus) — and `parts::page`),
-  `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app
-  ships `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for
-  another), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the
-  shell's context so a focused field's own history comes first; an app calls `undo::init` once), `window` (an app's
-  windows in the floating look — `window::open`, and `open_once` for its settings, which comes to the front when asked
-  again), `files` (the system's dialogs to open files, choose a folder and save as; the answer comes back later, on the
-  main thread), `menus` (the app's menus described once: the keys bound in the shell's context, the system's menu bar on
-  macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`), `motion`
-  (one measure of motion for every part and an app's own: how long a thing comes and goes, how far it rises, the
-  springs it turns by, `Turning` for what stays drawn while it goes, `comes` to fade a thing in — at once under less
-  motion).
+  `lang::words()`, which a part takes wherever the app gives none: "Mehr", a calendar's months, "Strg"), `formats` (how
+  numbers, days and times are written: by the system's region apart from its language, with the owner's own settings on
+  macOS — `shell/native.rs` — and Linux's `LC_TIME`/`LC_NUMERIC`; `formats::set` for an app's own), `audio` (a waveform,
+  a level meter), `look` (a painted desktop behind the glass and the window drawn into a picture, feature `shots`),
+  `shell` (since 2026-11-19: the window as slabs floating over the desktop — a rail at the left, top or bottom that
+  folds, or a dock at the top (`DockBar`, `shell/dock.rs`, since 2026-12-10: one pill in the window's middle whose
+  pages' names go where the room grows short) — or none, and a slab's head (`Slab::head`, `parts::Head`) holds the tools
+  and the window's buttons —, slabs that yield as drawers or fold by hand behind a tab on their neighbour's edge
+  (`Slab::folds`) and glide in as they join the row, floats, the system's blur masked to the slabs, a 16 px margin round
+  them that resizes the window; `shell/layout.rs` shares the room, `shell/paint.rs` holds the palette and the surfaces,
+  `shell/dress.rs` dresses gpui-kit's theme for what it still draws, `shell/native.rs` holds what only macOS does,
+  `shell/frame.rs` the frame the shell draws on Linux — the window's keys and the margin told to the compositor,
+  `shell/needs.rs` the system's settings for access: less motion, more contrast, solid slabs, the words' size), `grid`
+  (twelve columns measured by a slab's own width, and `Columns` whose cards fill each column from the top), `parts` (the
+  parts of the floating look, drawn by Schimmer itself — every part of Q13's version 1: keys, choices, tabs, fields,
+  sliders, chips, figures, the table, overlays, the picture; since 2026-11-21 the parts of a full GUI framework: hints,
+  forms, more input, commands and tools, days and times, structure, room, colour, Markdown and code, a data grid for
+  many rows, lanes and boards whose items are dragged into order, a sheet from the window's top, a plane to draw on that
+  zooms and moves (`Plane`), a conversation's messages and the field they are written in (`ChatMessage`, `ChatInput`), a
+  media player's controls and a video's surface (`MediaPlayer`), a rating of stars, an activity feed, a stack of
+  avatars, a card at work that glows (`Alive`), a picture to crop (`ImageCrop`), scatter charts and heatmaps, a file's
+  changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor will share), a graph of what comes after
+  what (`GraphView`, laid out in columns on a `Plane`), a terminal's screen (`parts::terminal`, feature `terminal`: the
+  cells an app's parser made, drawn and listened to — no parser, no process in Schimmer), an editor's surface
+  (`parts::editor`, feature `editor`: the rows an app's core laid out, drawn, and its keys, text, mouse and size told —
+  the core, not Schimmer, changes the text; for a language server `SuggestionList` and `CodeCard`, laid over it, which
+  leave it the keys and the focus) — and `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an
+  app may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`; code is set in JetBrains Mono,
+  `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another), `undo` (the app's one history of steps back and forward:
+  ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's own history comes first; an app calls `undo::init`
+  once), `window` (an app's windows in the floating look — `window::open`, and `open_once` for its settings, which comes
+  to the front when asked again), `files` (the system's dialogs to open files, choose a folder and save as; the answer
+  comes back later, on the main thread), `menus` (the app's menus described once: the keys bound in the shell's context,
+  the system's menu bar on macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with
+  `menus::keys_of`), `motion` (one measure of motion for every part and an app's own: how long a thing comes and goes,
+  how far it rises, the springs it turns by, `Turning` for what stays drawn while it goes, `comes` to fade a thing in —
+  at once under less motion).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).

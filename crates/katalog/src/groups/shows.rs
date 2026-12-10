@@ -7,9 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    ActivityEntry, ActivityFeed, Avatar, AvatarStack, Badge, BadgeTone, Chip, Column, DataGrid,
-    Divider, EmptyState, Facts, Figure, GridColumn, Kbd, Key, Notice, NoticeTone, Order, Progress,
-    Row, SectionHeading, Skeleton, Spinner, Table, Trend, grown, words,
+    ActivityEntry, ActivityFeed, Alive, Avatar, AvatarStack, Badge, BadgeTone, Card, Chip, Column,
+    DataGrid, Divider, EmptyState, Facts, Figure, GridColumn, Kbd, Key, Notice, NoticeTone, Order,
+    Progress, Row, SectionHeading, Skeleton, Spinner, Table, Trend, grown, words,
 };
 
 use super::{Ctx, Entry, Group};
@@ -50,6 +50,12 @@ pub fn group() -> Group {
                     state!("Unmeasured", progress_running),
                     state!("Spinner", spinner),
                 ],
+            },
+            Entry {
+                title: "Alive",
+                about: "A card where something lives — a task that runs — glows in the accent and breathes slowly; \
+                        still, under less motion.",
+                states: vec![state!("At work", alive), state!("At rest", alive_resting)],
             },
             Entry {
                 title: "Notice",
@@ -207,6 +213,22 @@ fn progress_running(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(grown(260.))
         .child(Progress::new("progress-running", "Searching"))
+        .into_any_element()
+}
+
+fn alive(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let job = Card::new().title("Export").child("Writing 1,204 rows …");
+    div()
+        .w(grown(260.))
+        .child(Alive::new("export", job).on(true))
+        .into_any_element()
+}
+
+fn alive_resting(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let job = Card::new().title("Export").child("Done at 14:02.");
+    div()
+        .w(grown(260.))
+        .child(Alive::new("export", job).on(false))
         .into_any_element()
 }
 

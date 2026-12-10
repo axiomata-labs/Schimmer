@@ -1067,7 +1067,6 @@ impl RenderOnce for SortLane {
                 .when(here, |item| item.aria_active_descendant())
                 .relative()
                 .w_full()
-                .keyed_ring(focused && here, window, cx)
                 .when(left_behind, |item| item.opacity(LEFT_BEHIND))
                 // A press is the item's: it moves no window and presses nothing under it, and the ring goes there.
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -1127,7 +1126,9 @@ impl RenderOnce for SortLane {
                     )
                     .absolute()
                     .inset_0(),
-                );
+                )
+                // The ring last: it is drawn as a child, over what the item holds — a glow round a card too.
+                .keyed_ring(focused && here, window, cx);
             children.push(item.into_any_element());
         }
         if landing_here == Some(count) {
