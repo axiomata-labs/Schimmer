@@ -30,7 +30,7 @@ a key to an editor's surface.
   - Dates and times, trees, breadcrumbs, long lists, a table and a data grid for many rows.
   - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
-    the board sideways.
+    the board sideways; a card follows the pointer whole, a lane may refuse it, lanes move by their heads.
 - **Every part is complete**
   - It takes focus and answers Enter and Space.
   - It has a name a screen reader can say; headings, lists and tables say what they are.
@@ -93,7 +93,7 @@ The larger parts from the catalog, each in one of its states and with its code.
 | ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
 | ![A network of people and places round one dot in the middle, coloured by group](docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](docs/images/board.png) |
-| **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width, each scrolling its cards; labels in hues, what is due in the colour of care. |
+| **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width that refuse what may not go there and move by their heads; labels in hues. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 

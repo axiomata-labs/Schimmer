@@ -8,7 +8,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea, DockTab,
-    ImageCrop, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
+    ImageCrop, LaneMove, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove, grown,
 };
 
 use schimmer::grid::Columns;
@@ -51,7 +51,9 @@ pub fn group() -> Group {
             Entry {
                 title: "Drag and drop",
                 about: "Dragging reorders, a line shows where to; Space picks up, ↑ ↓ ← → carry, \
-                        Space drops, Esc puts back.",
+                        Space drops, Esc puts back. On the wide board a card follows the pointer whole; Done takes \
+                        only what was in review, an idea goes only to Open — the lanes that refuse it fade; a \
+                        lane moves by its head, or with ⌥← ⌥→.",
                 states: vec![
                     state!("List", sort_list),
                     state!("Board", sort_board),
@@ -315,6 +317,7 @@ fn sort_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 
 fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     let moved = Rc::new(ctx.set(|store, to: SortMove| super::sorted(&mut store.tasks, &to)));
+    let lane_moved = ctx.set(|store, to: LaneMove| lane_moved(&mut store.tasks, &to));
     div()
         .w(grown(WIDE_BOARD.0))
         .h(grown(WIDE_BOARD.1))
@@ -324,6 +327,7 @@ fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             &ctx.store.tasks,
             Palette::of(cx).well,
             move |to, cx| moved(to, cx),
+            lane_moved,
             cx,
         ))
         .into_any_element()
@@ -331,6 +335,23 @@ fn wide_board(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 
 /// What a sample is told when a task moved.
 type Moved = dyn Fn(SortMove, &mut App);
+
+/// `lanes` with a lane put at another place.
+pub fn lane_moved(lanes: &mut Vec<(&'static str, Vec<&'static str>)>, to: &LaneMove) {
+    if let Some(from) = lanes.iter().position(|(key, _)| *key == to.key.as_ref()) {
+        let lane = lanes.remove(from);
+        lanes.insert(to.index.min(lanes.len()), lane);
+    }
+}
+
+/// Where a task may go: Done takes only what was in review, an idea goes only to Open.
+fn task_may(to: &SortMove) -> bool {
+    match (to.from.as_ref(), to.to.as_ref()) {
+        (from, "Done") => from == "Review" || from == "Done",
+        ("Ideas", lane) => lane == "Ideas" || lane == "Open",
+        _ => true,
+    }
+}
 
 /// The room the wide board is shown in, and each of its lanes' width, px.
 const WIDE_BOARD: (f32, f32) = (900., 420.);
@@ -344,6 +365,7 @@ pub fn task_board(
     lanes: &[(&'static str, Vec<&'static str>)],
     ground: Hsla,
     moved: impl Fn(SortMove, &mut App) + 'static,
+    lane_moved: impl Fn(LaneMove, &mut App) + 'static,
     cx: &App,
 ) -> SortBoard {
     let palette = Palette::of(cx).on_card();
@@ -365,9 +387,13 @@ pub fn task_board(
         )
         .head(head)
         .taken_name("picked up")
+        .accepts(task_may)
         .on_move(move |to, _, cx| moved(to.clone(), cx))
     });
-    SortBoard::new(lanes).lane_width(TASK_LANE).fill_height()
+    SortBoard::new(lanes)
+        .lane_width(TASK_LANE)
+        .fill_height()
+        .on_lane_move(move |to, _, cx| lane_moved(to.clone(), cx))
 }
 
 /// The tasks of the wide board, by lane.
@@ -439,9 +465,16 @@ pub fn hue_of(name: &str) -> f32 {
 }
 
 /// A task on a card: its name, its labels and when it is due.
+/// A task drawn whole: it follows the pointer as it stands in its lane.
 fn task(name: &'static str, ground: Hsla) -> SortItem {
+    SortItem::drawn(name, name, move |_, _| {
+        task_card(name, ground).into_any_element()
+    })
+}
+
+fn task_card(name: &'static str, ground: Hsla) -> Div {
     let (labels, due) = task_labels(name);
-    let card = div()
+    div()
         .flex()
         .flex_col()
         .gap(grown(8.))
@@ -459,8 +492,7 @@ fn task(name: &'static str, ground: Hsla) -> SortItem {
                         .map(|label| Badge::new(*label).hue(hue_of(label))),
                 )
                 .children(due.map(|(due, tone)| Badge::new(due).tone(tone))),
-        );
-    SortItem::new(name, name, card)
+        )
 }
 
 /// An item of the samples: its name in a well.

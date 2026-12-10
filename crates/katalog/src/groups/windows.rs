@@ -126,7 +126,11 @@ impl Folding {
 
 impl Render for Folding {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (folds, moves) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let (folds, moves, lanes) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+        );
         let boards = v_flex()
             .gap(grown(4.))
             .child(div().text_lg().pb(grown(8.)).child("Boards"))
@@ -146,6 +150,14 @@ impl Render for Folding {
                     moves
                         .update(cx, |folding, cx| {
                             super::sorted(&mut folding.tasks, &to);
+                            cx.notify();
+                        })
+                        .ok();
+                },
+                move |to, cx| {
+                    lanes
+                        .update(cx, |folding, cx| {
+                            super::space::lane_moved(&mut folding.tasks, &to);
                             cx.notify();
                         })
                         .ok();
