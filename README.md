@@ -32,7 +32,7 @@ a key to an editor's surface.
   - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
     the board sideways; a card follows the pointer whole, a lane may refuse it, lanes move by their heads; a card at
-    work glows (`Alive`).
+    work glows (`Alive`); a key of the app's own acts on the lane that holds the focus (`SortLane::on_key`).
 - **Every part is complete**
   - It takes focus and answers Enter and Space.
   - It has a name a screen reader can say; headings, lists and tables say what they are.

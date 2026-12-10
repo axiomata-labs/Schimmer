@@ -41,7 +41,11 @@ pub fn group() -> Group {
             Entry {
                 title: "Dropdown and split key",
                 about: "A key with a menu; the most common action and the others beside it.",
-                states: vec![state!("Dropdown", dropdown), state!("Split", split_key)],
+                states: vec![
+                    state!("Dropdown", dropdown),
+                    state!("Only its sign", dropdown_sign),
+                    state!("Split", split_key),
+                ],
             },
             Entry {
                 title: "Toolbar",
@@ -115,6 +119,20 @@ fn dropdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         "Insert",
         [MenuItem::new("Table"), MenuItem::new("Divider")],
     )
+    .on_take(|_, _, _| {})
+    .into_any_element()
+}
+
+fn dropdown_sign(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    DropdownKey::new(
+        "column",
+        "",
+        [MenuItem::new("Rename"), MenuItem::new("Delete").grave()],
+    )
+    .icon(IconName::Ellipsis)
+    .wordless("Column")
+    .bare()
+    .quiet()
     .on_take(|_, _, _| {})
     .into_any_element()
 }

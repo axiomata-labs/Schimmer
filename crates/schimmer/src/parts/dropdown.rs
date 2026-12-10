@@ -176,15 +176,16 @@ impl DropdownKey {
         self
     }
 
-    /// Only its sign and its chevron; `name` in its tooltip and for a screen reader.
-    pub(crate) fn wordless(mut self, name: impl Into<SharedString>) -> Self {
+    /// Only its sign ([`Self::icon`]) and its chevron; `name` in its tooltip and for a screen reader — the word given
+    /// to [`Self::new`] is not shown. With [`Self::bare`] only its sign: a lane's or a row's menu behind "⋯".
+    pub fn wordless(mut self, name: impl Into<SharedString>) -> Self {
         self.tooltip = Some(name.into());
         self.label = SharedString::default();
         self
     }
 
-    /// Without the chevron after its word.
-    pub(crate) fn bare(mut self) -> Self {
+    /// Without the chevron after its word or its sign: where the sign already says that a menu opens.
+    pub fn bare(mut self) -> Self {
         self.bare = true;
         self
     }
