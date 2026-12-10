@@ -6,7 +6,10 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
 ## Decided
 
 - **Q1 For whom:** the family's apps first (Hauch, Lirvel, the Studio, Glut's window), built from the start so it can
-  be published once Hauch, Lirvel and the Studio run on it; until then its API may change freely.
+  be published. **Changed 2026-12-10 (owner):** Schimmer goes to crates.io as `schimmer` 0.1, because Glut's window
+  (`glut-gui`) needs it — at the latest with its first release, earlier once the API is calm (after Lohe's boards,
+  L4c3). Before then: gpui-kit's newest version, the crate's metadata and licence files, a README for crates.io
+  (pictures by absolute URL), `cargo publish --dry-run`. Published only on the owner's word.
 - **Q2 Own parts:** Schimmer draws every visible part itself on GPUI's elements; gpui-kit stays only for what is not
   seen — text input, focus, the window, the icon set. No more dressing gpui-kit's parts.
 - **Q3 One look:** slabs floating over the desktop. Glass is an option of the slabs — macOS's blur masked to them, the
