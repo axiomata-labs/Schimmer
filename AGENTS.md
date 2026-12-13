@@ -68,8 +68,8 @@ time to find out. Measurements and pitfalls go to `docs/`.
   part takes plain values and closures; an app keeps its own texts.
 - **Public** (since 2026-12-02; the gate runs on macOS, Linux and Windows in `.github/workflows/ci.yml`): licences
   MIT OR Apache-2.0 (the crate says `AND OFL-1.1` for the typefaces it carries), no dependency on a private
-  repository; `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`). Ready for crates.io
-  (`docs/plans/library.md` Q1): published only on the owner's word.
+  repository; `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`). On crates.io as `schimmer`
+  since 0.1.0 (2026-12-13, `docs/plans/library.md` Q1): a new version is published only on the owner's word.
 - **gpui-kit is pinned here, exactly** (`=x.y.z`): the apps pin the same version. One version step every week or two;
   after one, build and test every app that wears Schimmer before it is merged.
 - **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the

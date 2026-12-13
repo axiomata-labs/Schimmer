@@ -146,12 +146,12 @@ again and fails where one differs (`take.sh --check`).
 
 ## Getting started
 
-Schimmer is not on crates.io yet; depend on it through git. It pins gpui-kit exactly, so an app pins the same
+Schimmer is on [crates.io](https://crates.io/crates/schimmer). It pins gpui-kit exactly, so an app pins the same
 version:
 
 ```toml
 [dependencies]
-schimmer = { git = "https://github.com/axiomata-labs/Schimmer", features = ["editor", "terminal"] }
+schimmer = { version = "0.1", features = ["editor", "terminal"] }
 gpui-kit = "=0.13.0"
 ```
 
