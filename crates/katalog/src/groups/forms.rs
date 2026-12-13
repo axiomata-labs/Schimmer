@@ -4,8 +4,8 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::{
-    Combobox, DropTakes, DropZone, Form, FormField, Link, OtpField, PasswordField, SearchField,
-    SettingRow, ShortcutField, Switch, Tags, TextField, grown,
+    Combobox, DropTakes, DropZone, DropdownKey, Form, FormField, Link, MenuItem, OtpField,
+    PasswordField, SearchField, SettingRow, ShortcutField, Switch, Tags, TextField, grown,
 };
 
 use super::{Ctx, Entry, Group};
@@ -122,6 +122,15 @@ fn form(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 )
                 .fault("The address is missing its ending, such as “.com”.")
                 .help("We only write when a voice is ready."),
+                FormField::new(
+                    "Voice",
+                    DropdownKey::new(
+                        "voice",
+                        "Calm",
+                        [MenuItem::new("Calm"), MenuItem::new("Bright")],
+                    )
+                    .on_take(|_, _, _| {}),
+                ),
             ]),
         )
         .into_any_element()

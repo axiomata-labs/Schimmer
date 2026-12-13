@@ -9,7 +9,10 @@ Monitor's draft. Schimmer becomes a real library: one look the family's apps sha
   be published. **Changed 2026-12-10 (owner):** Schimmer goes to crates.io as `schimmer` 0.1, because Glut's window
   (`glut-gui`) needs it — at the latest with its first release, earlier once the API is calm (after Lohe's boards,
   L4c3). Before then: gpui-kit's newest version, the crate's metadata and licence files, a README for crates.io
-  (pictures by absolute URL), `cargo publish --dry-run`. Published only on the owner's word.
+  (pictures by absolute URL), `cargo publish --dry-run`. Published only on the owner's word. **Ready 2026-12-13**
+  (owner): gpui-kit 0.13, `license = "(MIT OR Apache-2.0) AND OFL-1.1"` for the typefaces it carries, a description
+  for strangers, the README's links absolute, the dry run green; `Switch`, `Check` and `Chip` keep `on_click(&bool)`
+  as gpui-kit does. At the publish: the README's getting started says `schimmer = "0.1"` instead of the git source.
 - **Q2 Own parts:** Schimmer draws every visible part itself on GPUI's elements; gpui-kit stays only for what is not
   seen — text input, focus, the window, the icon set. No more dressing gpui-kit's parts.
 - **Q3 One look:** slabs floating over the desktop. Glass is an option of the slabs — macOS's blur masked to them, the

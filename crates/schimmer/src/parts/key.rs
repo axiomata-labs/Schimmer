@@ -328,7 +328,8 @@ impl RenderOnce for Key {
         };
         // Only a sign is a round key; a sign with a chevron after it is as wide as both.
         let round = wordless && self.trail.is_none();
-        BaseButton::new(self.id)
+        let fills = self.fills;
+        let key = BaseButton::new(self.id)
             .track_focus(&focus)
             .tab_stop(tab_stop)
             .when(self.leaves_focus, |key| {
@@ -437,6 +438,12 @@ impl RenderOnce for Key {
                     key.when(!wordless, |key| key.child(self.label))
                         .children(self.trail.map(|icon| Icon::new(icon).small()))
                 }
-            })
+            });
+        // A form's column stretches what it holds: a key keeps the width of its words there.
+        if fills {
+            key.into_any_element()
+        } else {
+            super::own_width(key).into_any_element()
+        }
     }
 }

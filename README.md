@@ -11,9 +11,9 @@ dark, and Papier, light) and glass the desktop can shine through. Schimmer draws
 a key to an editor's surface.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/hero-light.png">
   <img alt="The Schimmer catalog: a rail of pages on the left and a slab with keys and switches, over glass"
-       src="docs/images/hero-dark.png">
+       src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/hero-dark.png">
 </picture>
 
 ## What is in it
@@ -68,15 +68,15 @@ The parts most windows are made of, in Graphit and Papier.
 
 | | |
 |---|---|
-| ![Keys: plain, primary in orange, quiet, destructive, icon only and disabled](docs/images/part-key.png) | ![A choice of day, week and month, enabled and disabled](docs/images/part-choice.png) |
-| ![A checkbox and a group of radios, in the light theme](docs/images/part-check.png) | ![Two switches, on and disabled, in the light theme](docs/images/part-switch.png) |
-| ![Text fields: plain, with an error, a search and a password](docs/images/part-field.png) | ![Two selects, one chosen and one empty](docs/images/part-select.png) |
-| ![Tabs as a line with a count and as pills, in the light theme](docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](docs/images/part-slider.png) |
-| ![A form with labels beside the fields, a required mark and an error](docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](docs/images/part-setting.png) |
-| ![Notices in four tones, in the light theme](docs/images/part-notice.png) | ![Chips to filter, one with a cross, badges, and labels in hues with one due tomorrow, in the light theme](docs/images/part-chips.png) |
-| ![A table with a chosen row](docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](docs/images/part-progress.png) |
-| ![A toolbar: undo and redo, bold pressed, italic, underline and a menu to insert, in the light theme](docs/images/part-toolbar.png) | ![A toolbar in a narrow room: the last tools in the menu behind the key for more, in the light theme](docs/images/part-toolbar-narrow.png) |
-| ![Toolbars whose tools show their names beside their signs, under them, and alone](docs/images/part-toolbar-labels.png) | ![Palettes of drawing tools, one chosen: signs only, with names, and one too low for all](docs/images/part-palette.png) |
+| ![Keys: plain, primary in orange, quiet, destructive, icon only and disabled](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-key.png) | ![A choice of day, week and month, enabled and disabled](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-choice.png) |
+| ![A checkbox and a group of radios, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-check.png) | ![Two switches, on and disabled, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-switch.png) |
+| ![Text fields: plain, with an error, a search and a password](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-field.png) | ![Two selects, one chosen and one empty](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-select.png) |
+| ![Tabs as a line with a count and as pills, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-slider.png) |
+| ![A form with labels beside the fields, a required mark, an error and a menu key](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-setting.png) |
+| ![Notices in four tones, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-notice.png) | ![Chips to filter, one with a cross, badges, and labels in hues with one due tomorrow, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-chips.png) |
+| ![A table with a chosen row](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-progress.png) |
+| ![A toolbar: undo and redo, bold pressed, italic, underline and a menu to insert, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-toolbar.png) | ![A toolbar in a narrow room: the last tools in the menu behind the key for more, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-toolbar-narrow.png) |
+| ![Toolbars whose tools show their names beside their signs, under them, and alone](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-toolbar-labels.png) | ![Palettes of drawing tools, one chosen: signs only, with names, and one too low for all](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-palette.png) |
 
 ## Gallery
 
@@ -84,27 +84,27 @@ The larger parts from the catalog, each in one of its states and with its code.
 
 | | |
 |---|---|
-| ![An editor: syntax colours, the cursor's line, a selection, matched brackets and a squiggle](docs/images/editor.png) | ![A language server's hover card: problems with their signs, the path, the signature and the docs](docs/images/language-server.png) |
+| ![An editor: syntax colours, the cursor's line, a selection, matched brackets and a squiggle](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/editor.png) | ![A language server's hover card: problems with their signs, the path, the signature and the docs](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/language-server.png) |
 | **Editor** — the surface of a code editor; the app's core lays out the rows. | **Language server** — problems, the hover card, suggestions and a fix at its foot. |
-| ![A terminal: a prompt, colours, the 256-colour palette and true colour](docs/images/terminal.png) | ![A diff, unified and side by side, with changed words marked](docs/images/diff.png) |
+| ![A terminal: a prompt, colours, the 256-colour palette and true colour](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/terminal.png) | ![A diff, unified and side by side, with changed words marked](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/diff.png) |
 | **Terminal** — the cells an app's parser made, drawn and listened to. | **Diff** — unified or side by side, changed words marked, gaps folded. |
-| ![Line, bar, donut and scatter charts](docs/images/charts.png) | ![A data grid in the light theme: sortable heads and a hundred thousand rows](docs/images/data-grid.png) |
+| ![Line, bar, donut and scatter charts](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/charts.png) | ![A data grid in the light theme: sortable heads and a hundred thousand rows](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/data-grid.png) |
 | **Charts** — lines and areas, bars, shares, points, a heatmap. | **Data grid** — 100,000 rows, only the visible ones built; sort, resize, reorder. |
-| ![Two calendars: a single day and a range](docs/images/calendar.png) | ![A colour picker with a field, hue and alpha sliders and swatches](docs/images/colour.png) |
+| ![Two calendars: a single day and a range](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/calendar.png) | ![A colour picker with a field, hue and alpha sliders and swatches](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/colour.png) |
 | **Calendar** — a day or a range, moved through with the arrow keys. | **Colour** — area, hue, opacity, hex and swatches. |
-| ![A conversation: messages in Markdown with an attachment, and the field to write in](docs/images/chat.png) | ![A graph of steps laid out in columns](docs/images/graph.png) |
+| ![A conversation: messages in Markdown with an attachment, and the field to write in](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/chat.png) | ![A graph of steps laid out in columns](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/graph.png) |
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
-| ![A network of people and places round one dot in the middle, coloured by group](docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](docs/images/board.png) |
+| ![A network of people and places round one dot in the middle, coloured by group](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/board.png) |
 | **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width that refuse what may not go there and move by their heads; labels in hues. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
 <img alt="The catalog in the light theme over glass, the rail folded to its icons with their names beneath"
-     src="docs/images/rail-folded-light.png">
+     src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/rail-folded-light.png">
 
 It can stand at the top as well, here in Papier:
 
-<img alt="The catalog in the light theme with the rail along the top" src="docs/images/rail-top-light.png">
+<img alt="The catalog in the light theme with the rail along the top" src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/rail-top-light.png">
 
 Or the navigation is a dock: one pill at the window's top, in its middle, only as wide as what it holds — the app's
 sign and name, its pages, a slot for its own parts, its keys at the end. Where the room grows short the pages' names
@@ -112,20 +112,20 @@ go first, then the last pages go into a menu behind a key for more. A dot of the
 lives, a count what waits there:
 
 <img alt="The catalog in the dark theme over glass with a dock at the top: the app's sign, the pages as signs, two
-     keys at the end" src="docs/images/dock-dark.png">
+     keys at the end" src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/dock-dark.png">
 
 An app needs no rail: then a slab's head holds its tools, its title and the window's three buttons, and a drag on it
 moves the window:
 
 <img alt="A window without a rail in the light theme: a head with tools at both ends and a title in the middle"
-     src="docs/images/head-light.png">
+     src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/head-light.png">
 
 A slab can fold out of the row by hand (`Slab::folds`): a small tab on its neighbour's edge folds it and opens it
 again, gliding — a stop for the Tab key, named for a screen reader. A slab that joins the row glides in: here a card
 of the board opened (`SortLane::on_open`) beside it:
 
 <img alt="A window in the light theme: a slab with a list of boards, beside it a board whose edge holds the tab that
-     folds the list, and at the right a slab with the details of a card" src="docs/images/slab-fold-light.png">
+     folds the list, and at the right a slab with the details of a card" src="https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/slab-fold-light.png">
 
 ## The catalog
 
@@ -156,7 +156,7 @@ gpui-kit = "=0.13.0"
 ```
 
 The smallest app is a window with a rail and one slab. Shortened here; the whole file is
-[`examples/hello.rs`](crates/schimmer/examples/hello.rs):
+[`examples/hello.rs`](https://github.com/axiomata-labs/Schimmer/blob/main/crates/schimmer/examples/hello.rs):
 
 ```rust
 fn main() {
@@ -201,17 +201,17 @@ cargo run -p schimmer --example hello
 
 macOS, Linux and Windows; the gate runs on all three in CI. Rust 1.89 or newer, edition 2024. On
 Linux, GPUI needs the usual development packages (`libxkbcommon-dev`, `libwayland-dev`, `libvulkan-dev`,
-`libfontconfig-dev`, …). [`tools/linux/Dockerfile`](tools/linux/Dockerfile) lists them all, and
-[`tools/linux/README.md`](tools/linux/README.md) shows how to run the gate in Docker.
+`libfontconfig-dev`, …). [`tools/linux/Dockerfile`](https://github.com/axiomata-labs/Schimmer/blob/main/tools/linux/Dockerfile) lists them all, and
+[`tools/linux/README.md`](https://github.com/axiomata-labs/Schimmer/blob/main/tools/linux/README.md) shows how to run the gate in Docker.
 
 ## Further reading
 
-- [`docs/plans/library.md`](docs/plans/library.md) — what Schimmer is becoming, and in which order.
-- [`docs/accessibility.md`](docs/accessibility.md) — what a screen reader is told, the pass over the whole catalog,
+- [`docs/plans/library.md`](https://github.com/axiomata-labs/Schimmer/blob/main/docs/plans/library.md) — what Schimmer is becoming, and in which order.
+- [`docs/accessibility.md`](https://github.com/axiomata-labs/Schimmer/blob/main/docs/accessibility.md) — what a screen reader is told, the pass over the whole catalog,
   and what an app must still do.
-- [`docs/pitfalls.md`](docs/pitfalls.md) — what GPUI gives, how a page is looked at without a screen, and what cost
+- [`docs/pitfalls.md`](https://github.com/axiomata-labs/Schimmer/blob/main/docs/pitfalls.md) — what GPUI gives, how a page is looked at without a screen, and what cost
   time to find out.
-- [`AGENTS.md`](AGENTS.md) — the rules of this repository: no app's texts in the library, one recipe per surface,
+- [`AGENTS.md`](https://github.com/axiomata-labs/Schimmer/blob/main/AGENTS.md) — the rules of this repository: no app's texts in the library, one recipe per surface,
   orange only for what lives or the one primary action, no magic values.
 
 ```sh
@@ -220,6 +220,6 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && ca
 
 ## License
 
-The code is licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT),
+The code is licensed under either of [Apache License, Version 2.0](https://github.com/axiomata-labs/Schimmer/blob/main/LICENSE-APACHE) or [MIT license](https://github.com/axiomata-labs/Schimmer/blob/main/LICENSE-MIT),
 at your option. The bundled fonts, Inter and JetBrains Mono, are under the SIL Open Font License 1.1. An app that ships
 Schimmer ships their `OFL.txt` too (`crates/schimmer/fonts/*/OFL.txt`).

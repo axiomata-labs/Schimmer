@@ -60,7 +60,9 @@ impl Switch {
         self
     }
 
-    /// Called with the value a click, Enter or Space asks for.
+    /// Called with the value a click, Enter or Space asks for: the part's change, named `on_click` as gpui-kit's own
+    /// and in every part that is turned on and off (`Switch`, `Check`, `Chip`). It keeps no value of its own: the app
+    /// sets the one it was told.
     pub fn on_click(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
         self

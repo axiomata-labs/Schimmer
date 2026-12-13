@@ -251,14 +251,19 @@ impl RenderOnce for DropdownKey {
             .when(self.quiet, Key::quiet)
             .when_some(self.spoken, Key::spoken)
             .on_click(move |_, window, cx| toggle(&state, &items, window, cx));
-        div()
+        let held = div()
             .flex_none()
             .relative()
-            // A key that fills its width needs its holder to be that wide.
-            .when(self.fills, |held| held.w_full())
             .child(measured(hung.at))
             .child(key)
-            .children(hung.sheet)
+            .children(hung.sheet);
+        // A key that fills its width needs its holder to be that wide; any other keeps its own, so its menu hangs
+        // under it and not under the column a form stretched it to.
+        if self.fills {
+            held.w_full().into_any_element()
+        } else {
+            super::own_width(held).into_any_element()
+        }
     }
 }
 
@@ -346,7 +351,7 @@ impl RenderOnce for SplitKey {
         .disabled(self.disabled)
         .when(self.primary, Key::primary)
         .on_click(move |_, window, cx| toggle(&state, &items, window, cx));
-        div()
+        let pair = div()
             .id(self.id)
             .role(Role::Group)
             // The pair is named by what its key does; the half beside it says it opens more.
@@ -359,7 +364,8 @@ impl RenderOnce for SplitKey {
             .child(measured(hung.at))
             .child(action)
             .child(more)
-            .children(hung.sheet)
+            .children(hung.sheet);
+        super::own_width(pair)
     }
 }
 
