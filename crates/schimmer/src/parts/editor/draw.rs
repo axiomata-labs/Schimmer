@@ -222,7 +222,12 @@ pub(crate) fn layer_of(kind: MarkKind) -> u8 {
 /// How a mark of `kind` looks on `palette`.
 pub(crate) fn look_of(kind: MarkKind, palette: &Palette) -> Look {
     match kind {
-        MarkKind::Selection => Look::Ground(palette.chosen.opacity(SELECTION)),
+        MarkKind::Selection => Look::Ground(
+            palette
+                .code
+                .selection
+                .unwrap_or(palette.chosen.opacity(SELECTION)),
+        ),
         MarkKind::Match => Look::Ground(palette.warning.opacity(MATCH)),
         MarkKind::MatchCurrent => Look::FramedGround(
             palette.warning.opacity(MATCH_CURRENT),

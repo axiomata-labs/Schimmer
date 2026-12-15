@@ -382,7 +382,7 @@ impl RenderOnce for EditorView {
             cx,
             move |keystroke, window, cx| input::give_key(&keyed, keystroke, window, cx),
         );
-        let palette = Palette::of(cx);
+        let palette = Palette::of(cx).for_code(cx);
         let mut font = font(
             self.font_family
                 .clone()
@@ -549,7 +549,7 @@ impl RenderOnce for EditorView {
             .min_h_0()
             .overflow_hidden()
             .rounded(px(CORNER))
-            .bg(palette.well)
+            .bg(palette.code_ground())
             .p(px(PAD))
             .cursor(if pointer_link {
                 CursorStyle::PointingHand

@@ -18,6 +18,7 @@
 //! Every gap between two slabs is a seam the owner draws to give one slab what the other gives up (`seam`); an app
 //! that keeps its own sharing turns them off ([`Shell::seams`]). Where a gap is a seam, it no longer moves the window.
 
+mod code;
 mod dock;
 mod dress;
 mod frame;
@@ -37,9 +38,11 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+pub use code::{CodeScheme, CodeTheme, TokenLook};
 pub use dock::{DOCK_HEIGHT, DockBar};
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
+pub(crate) use paint::OnCode;
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::motion::{FOLDS, Turning};
@@ -764,6 +767,15 @@ pub fn dress(appearance: Appearance, glass: Glass, window: Option<&mut Window>, 
 /// lightness. Set once at the start or whenever the app's colours change; every window is drawn anew.
 pub fn colours(own: OwnColours, cx: &mut App) {
     cx.set_global(own);
+    cx.refresh_windows();
+}
+
+/// Gives the app's own schemes of code to every part that shows code — the editor, a block of code, a diff, the
+/// lines of a hover card — for Graphit and Papier each: how each kind of word looks, the ground, the text, the
+/// editor's cursor, selection, current line and numbers. What a scheme leaves unset stays the library's. Set at the
+/// start or whenever the owner picks another scheme; every window is drawn anew.
+pub fn code_theme(theme: CodeTheme, cx: &mut App) {
+    cx.set_global(theme);
     cx.refresh_windows();
 }
 

@@ -136,8 +136,18 @@ pub(crate) fn code_colours(dark: bool) -> &'static CodeColours {
 }
 
 impl Token {
-    /// How a word of this kind looks on `palette`: one table for every part that shows code.
+    /// How a word of this kind looks on `palette`: one table for every part that shows code, and the app's scheme of
+    /// code over it ([`crate::shell::code_theme`]).
     pub(crate) fn look(self, palette: &Palette) -> HighlightStyle {
+        let library = self.library_look(palette);
+        match palette.code.look(self) {
+            Some(look) => look.over(library),
+            None => library,
+        }
+    }
+
+    /// How a word of this kind looks on `palette` by the library's own table.
+    fn library_look(self, palette: &Palette) -> HighlightStyle {
         let colour = |color: Hsla| HighlightStyle {
             color: Some(color),
             ..Default::default()

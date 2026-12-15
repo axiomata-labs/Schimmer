@@ -55,7 +55,7 @@ mod hover;
 mod intercept;
 mod kbd;
 mod key;
-mod lines;
+pub(crate) mod lines;
 mod link;
 mod markdown;
 mod marker;

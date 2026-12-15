@@ -476,7 +476,10 @@ impl Drawing {
                         point(inner.left(), top),
                         size(geometry.text_right - inner.left(), self.cell.height),
                     ),
-                    palette.ink.opacity(CURRENT_LINE),
+                    palette
+                        .code
+                        .current_line
+                        .unwrap_or(palette.ink.opacity(CURRENT_LINE)),
                 ));
             }
         }
@@ -615,11 +618,7 @@ impl Drawing {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let colour = if current {
-            self.palette.ink
-        } else {
-            self.palette.quiet
-        };
+        let colour = self.palette.number(current);
         let run = TextRun {
             len: label.len(),
             font: self.font.clone(),
@@ -996,7 +995,7 @@ impl Drawing {
             bounds,
             Corners::all(px(CURSOR_LINE)),
             &[BoxShadow {
-                color: self.palette.accent.opacity(GLOW),
+                color: self.palette.cursor().opacity(GLOW),
                 offset: point(Pixels::ZERO, Pixels::ZERO),
                 blur_radius: px(GLOW_BLUR),
                 spread_radius: Pixels::ZERO,
@@ -1016,10 +1015,10 @@ impl Drawing {
     ) {
         let frame = &screen.frame;
         let focused = screen.focus.is_focused(window) && window.is_window_active();
-        let colour = self.palette.accent;
+        let colour = self.palette.cursor();
         let ground = Hsla {
             a: 1.,
-            ..self.palette.well
+            ..self.palette.code_ground()
         };
         let origin = point(geometry.text_left, geometry.inner.top());
         for (index, cursor) in frame.cursors.iter().enumerate() {
@@ -1114,8 +1113,8 @@ impl Drawing {
         let angle = dx.atan2(-dy).to_degrees();
         let streak = linear_gradient(
             angle,
-            linear_color_stop(self.palette.accent.opacity(0.), 0.),
-            linear_color_stop(self.palette.accent.opacity(STREAK), 1.),
+            linear_color_stop(self.palette.cursor().opacity(0.), 0.),
+            linear_color_stop(self.palette.cursor().opacity(STREAK), 1.),
         );
         fill_polygon(&swept(tail, by), streak, window);
     }
@@ -1179,7 +1178,9 @@ impl Drawing {
         for (row, (top, room)) in frame.sticky.iter().zip(geometry.sticky_rooms(frame)) {
             window.with_content_mask(Some(ContentMask { bounds: room }), |window| {
                 if self.current_line && row.current {
-                    window.paint_quad(fill(room, self.palette.ink.opacity(CURRENT_LINE)));
+                    let line = self.palette.code.current_line;
+                    let line = line.unwrap_or(self.palette.ink.opacity(CURRENT_LINE));
+                    window.paint_quad(fill(room, line));
                 }
                 self.paint_row(row, top, geometry, screen.gutter_hovered, window, cx);
             });

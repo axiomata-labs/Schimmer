@@ -11,6 +11,7 @@ use gpui_kit::{
     InspectorElementId, IntoElement, LayoutId, Pixels, Rgba, Window, hsla, px,
 };
 
+use super::code::{CodeScheme, CodeTheme};
 use crate::parts::{EDGE, MARK_EDGE};
 use crate::theme::Glass;
 
@@ -191,6 +192,88 @@ struct OnCards(usize);
 
 impl Global for OnCards {}
 
+/// How many grounds of code are being laid out or drawn around the parts drawn now ([`OnCode`]): more than none, and
+/// [`Palette::of`] is the palette [`Palette::for_code`].
+#[derive(Default)]
+struct OnCodes(usize);
+
+impl Global for OnCodes {}
+
+/// What it holds lies on the ground of a part that shows code: its parts — a key in a diff's head, the copy key of a
+/// block of code — draw in that ground's palette ([`Palette::for_code`]). Counted while what it holds is laid out,
+/// prepainted and painted: the rows of a `list`, made while it is prepainted, see it too.
+pub(crate) struct OnCode {
+    child: AnyElement,
+}
+
+impl OnCode {
+    /// `child`, on a ground of code.
+    pub(crate) fn new(child: impl IntoElement) -> Self {
+        Self {
+            child: child.into_any_element(),
+        }
+    }
+}
+
+/// `inside` with one more ground of code counted round it.
+fn on_code<T>(cx: &mut App, inside: impl FnOnce(&mut App) -> T) -> T {
+    cx.default_global::<OnCodes>().0 += 1;
+    let made = inside(cx);
+    cx.default_global::<OnCodes>().0 -= 1;
+    made
+}
+
+impl Element for OnCode {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let child = &mut self.child;
+        (on_code(cx, |cx| child.request_layout(window, cx)), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        on_code(cx, |cx| child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        on_code(cx, |cx| child.paint(window, cx));
+    }
+}
+
 /// What it holds is on a card (or a float, which wears a card's colour): its parts draw in the card's roles
 /// ([`Palette::on_card`]). Parts take their colours when they are laid out, so this counts the cards around them
 /// while it lays out what it holds. What is drawn later than that — a cached view (`Entity::cached`), the rows of a
@@ -306,6 +389,8 @@ pub struct Palette {
     pub mark_edge: f32,
     /// Whether the system asks for more contrast ([`super::Needs`]): edges, quiet words and wells are stronger.
     pub contrast: bool,
+    /// The app's scheme of code for this appearance ([`super::code_theme`]).
+    pub(crate) code: CodeScheme,
 }
 
 impl Palette {
@@ -367,6 +452,7 @@ impl Palette {
                 edge: EDGE,
                 mark_edge: MARK_EDGE,
                 contrast: false,
+                code: CodeScheme::new(),
             }
         } else {
             Self {
@@ -400,6 +486,7 @@ impl Palette {
                 edge: EDGE,
                 mark_edge: MARK_EDGE,
                 contrast: false,
+                code: CodeScheme::new(),
             }
         };
         let palette = match own {
@@ -411,8 +498,13 @@ impl Palette {
         } else {
             palette
         };
-        if cx.try_global::<OnCards>().is_some_and(|cards| cards.0 > 0) {
+        let palette = if cx.try_global::<OnCards>().is_some_and(|cards| cards.0 > 0) {
             palette.on_card()
+        } else {
+            palette
+        };
+        if cx.try_global::<OnCodes>().is_some_and(|codes| codes.0 > 0) {
+            palette.for_code(cx)
         } else {
             palette
         }
@@ -450,6 +542,83 @@ impl Palette {
             mark_edge: CONTRAST_MARK_EDGE,
             contrast: true,
             ..self
+        }
+    }
+
+    /// What a part that shows code sees on its own ground (an editor, a block of code, a diff): the app's scheme of
+    /// code for the appearance ([`super::code_theme`]), and where it gives a ground, the palette of that ground — its
+    /// lightness, the ink that reads on it (the scheme's text, else the ink of its lightness), what is quiet and chosen
+    /// after it, a well sunk below it, and the colours of meaning made to read on it.
+    pub(crate) fn for_code(self, cx: &App) -> Self {
+        let scheme = cx
+            .try_global::<CodeTheme>()
+            .map(|theme| {
+                if cx.theme().is_dark() {
+                    theme.dark
+                } else {
+                    theme.light
+                }
+            })
+            .unwrap_or_default();
+        let palette = Self {
+            code: scheme,
+            ..self
+        };
+        let quiet = if self.contrast { CONTRAST_QUIET } else { QUIET };
+        match (scheme.ground, scheme.text) {
+            (Some(ground), text) => {
+                let light = light_ground(ground);
+                let ink = text.unwrap_or_else(|| ink_on(ground));
+                let well = grey(0., if light { LIGHT_WELL } else { DARK_WELL });
+                let well = if self.contrast {
+                    Hsla {
+                        a: (well.a * CONTRAST_WELL).min(1.),
+                        ..well
+                    }
+                } else {
+                    well
+                };
+                Self {
+                    dark: !light,
+                    ink,
+                    quiet: ink.opacity(quiet),
+                    chosen: ink,
+                    chosen_ink: ink_on(ink),
+                    well,
+                    success: readable(self.success, ground),
+                    warning: readable(self.warning, ground),
+                    danger: readable(self.danger, ground),
+                    accent: readable(self.accent, ground),
+                    ..palette
+                }
+            }
+            (None, Some(text)) => Self {
+                ink: text,
+                quiet: text.opacity(quiet),
+                chosen: text,
+                chosen_ink: ink_on(text),
+                ..palette
+            },
+            (None, None) => palette,
+        }
+    }
+
+    /// The ground a part that shows code lies on: the app's scheme's, or the library's well.
+    pub(crate) fn code_ground(&self) -> Hsla {
+        self.code.ground.unwrap_or(self.well)
+    }
+
+    /// The editor's cursor, and the glow and the streak it leaves: the app's scheme's, or the accent.
+    pub(crate) fn cursor(&self) -> Hsla {
+        self.code.cursor.unwrap_or(self.accent)
+    }
+
+    /// The colour of a line's number — of the cursor's line, firmer: the app's scheme of code's, or the ink's.
+    pub(crate) fn number(&self, current: bool) -> Hsla {
+        if current {
+            self.code.current_number.unwrap_or(self.ink)
+        } else {
+            self.code.numbers.unwrap_or(self.quiet)
         }
     }
 
@@ -721,6 +890,7 @@ mod tests {
             edge: EDGE,
             mark_edge: MARK_EDGE,
             contrast: false,
+            code: CodeScheme::new(),
         }
     }
 
@@ -754,6 +924,71 @@ mod tests {
 
     /// WCAG's least contrast for what marks a control's state (1.4.11).
     const MARKS: f32 = 3.;
+
+    #[gpui_kit::test]
+    fn an_apps_scheme_of_code_colours_its_kinds_and_its_ground_turns_every_colour_on_it_readable(
+        cx: &mut TestAppContext,
+    ) {
+        use gpui_kit::FontWeight;
+
+        use crate::parts::Token;
+        use crate::shell::{CodeScheme, CodeTheme, Needs, TokenLook};
+
+        let mocha = hsla(0.67, 0.2, 0.15, 1.);
+        let mauve = hsla(0.75, 0.75, 0.8, 1.);
+        let line = hsla(0.67, 0.2, 0.5, 1.);
+        let scheme = CodeScheme::new()
+            .ground(mocha)
+            .numbers(line, mauve)
+            .token(Token::Keyword, TokenLook::new().colour(mauve));
+        let library = dressed(Appearance::Light, Needs::default(), cx);
+        let (outside, inside) = cx.update(|cx| {
+            assert_eq!(
+                library.for_code(cx).code_ground(),
+                library.well,
+                "without a scheme, the library's"
+            );
+            crate::shell::code_theme(
+                CodeTheme {
+                    dark: CodeScheme::new(),
+                    light: scheme,
+                },
+                cx,
+            );
+            (Palette::of(cx), on_code(cx, |cx| Palette::of(cx)))
+        });
+        assert_eq!(
+            outside.code,
+            CodeScheme::new(),
+            "away from code's ground, the library's looks"
+        );
+        assert_eq!(Token::Keyword.look(&outside).color, None);
+        assert_eq!(inside.code_ground(), mocha);
+        assert!(
+            inside.dark,
+            "a dark ground of the app's on Papier draws as a dark one"
+        );
+        for (colour, what) in [
+            (inside.ink, "text"),
+            (inside.success, "a string"),
+            (inside.warning, "a number"),
+            (inside.danger, "a removed line's sign"),
+        ] {
+            assert!(
+                contrast_ratio(colour, mocha) >= READABLE,
+                "{what} reads on the app's ground"
+            );
+        }
+        assert_eq!(inside.number(false), line);
+        assert_eq!(inside.number(true), mauve);
+        let keyword = Token::Keyword.look(&inside);
+        assert_eq!(keyword.color, Some(mauve));
+        assert_eq!(
+            keyword.font_weight,
+            Some(FontWeight::SEMIBOLD),
+            "the library's weight stays"
+        );
+    }
 
     #[gpui_kit::test]
     fn words_marks_and_fields_read_on_every_ground_and_more_so_under_more_contrast(

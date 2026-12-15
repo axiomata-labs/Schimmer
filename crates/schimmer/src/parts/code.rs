@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use super::lines::Token;
 use super::{Key, grown};
-use crate::shell::Palette;
+use crate::shell::{OnCode, Palette};
 
 /// How long a copy key shows its tick.
 const COPIED_SHOWS: Duration = Duration::from_millis(1500);
@@ -339,7 +339,12 @@ impl CodeView {
 
 impl RenderOnce for CodeView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = Palette::of(cx);
+        // On a sheet that is the ground already the sheet's ink reads; on its own ground, the app's scheme of code.
+        let palette = if self.flat {
+            Palette::of(cx)
+        } else {
+            Palette::of(cx).for_code(cx)
+        };
         let mono = cx.theme().mono_font_family.clone();
         let code = self.code.trim_end_matches('\n');
         let found = tokens(code, &self.language);
@@ -379,12 +384,12 @@ impl RenderOnce for CodeView {
         let copy = self.copy.map(|(name, done)| {
             CopyKey::new((self.id.clone(), "copy"), self.code.clone(), name, done)
         });
-        div()
+        let view = div()
             .id(self.id.clone())
             .relative()
             .w_full()
             .when(!self.flat, |view| {
-                view.rounded(grown(CODE_CORNER)).bg(palette.well)
+                view.rounded(grown(CODE_CORNER)).bg(palette.code_ground())
             })
             .text_color(palette.ink)
             .child(
@@ -407,7 +412,13 @@ impl RenderOnce for CodeView {
                         .right(grown(COPY_INSET))
                         .child(copy),
                 )
-            })
+            });
+        // On its own ground, the copy key draws in the ground's palette too.
+        if self.flat {
+            view.into_any_element()
+        } else {
+            OnCode::new(view).into_any_element()
+        }
     }
 }
 

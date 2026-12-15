@@ -29,7 +29,7 @@ use super::lines::{Shown, Span, highlights};
 use super::space::dressed;
 use super::{Key, focus_of, grown, grown_px, line, words_scale};
 use crate::ring::KeyedRing as _;
-use crate::shell::{Palette, hold_still};
+use crate::shell::{OnCode, Palette, hold_still};
 
 /// The height of a line, of the head of a change and of a folded gap, px.
 const ROW: f32 = 20.;
@@ -1104,7 +1104,7 @@ impl Drawn {
             .items_center()
             .justify_end()
             .when_some(ground, |number, ground| number.bg(ground))
-            .text_color(if current { palette.ink } else { palette.quiet })
+            .text_color(palette.number(current))
             .when_some(number, |cell, number| {
                 cell.child(SharedString::from(number.to_string()))
                     .when(told.is_some(), |cell| cell.cursor_pointer())
@@ -1318,7 +1318,7 @@ impl Drawn {
 
 impl RenderOnce for DiffView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = Palette::of(cx);
+        let palette = Palette::of(cx).for_code(cx);
         let mono = cx.theme().mono_font_family.clone();
         let focus = focus_of(&self.id, window, cx).tab_stop(true);
         let focused = focus.is_focused(window);
@@ -1665,7 +1665,8 @@ impl RenderOnce for DiffView {
             dressed(Scrollbar::vertical(&held.list), &palette).id((self.id.clone(), "down"));
         let horizontal = dressed(Scrollbar::horizontal(&Across(held.clone())), &palette)
             .id((self.id.clone(), "across"));
-        div()
+        // What is drawn in it — the keys of a change's head — draws in the palette of its ground.
+        let view = div()
             .id(self.id.clone())
             .relative()
             .size_full()
@@ -1675,6 +1676,8 @@ impl RenderOnce for DiffView {
             .aria_label(self.name)
             .track_focus(&focus)
             .on_key_down(keys)
+            // The ground of the app's scheme of code, which its ink was chosen for.
+            .when_some(palette.code.ground, |diff, ground| diff.bg(ground))
             .text_color(palette.ink)
             .on_scroll(move |event, window, _| {
                 let delta = event.delta.pixel_delta(grown_px(ROW, window));
@@ -1717,7 +1720,8 @@ impl RenderOnce for DiffView {
             .child(list)
             .child(div().absolute().inset_0().child(vertical))
             .child(div().absolute().inset_0().child(horizontal))
-            .keyed_ring(focused, window, cx)
+            .keyed_ring(focused, window, cx);
+        OnCode::new(view)
     }
 }
 

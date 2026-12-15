@@ -53,6 +53,9 @@ a key to an editor's surface.
   - A terminal's screen (feature `terminal`) and an editor's surface (feature `editor`), with a language server's
     suggestions and hover card. The app keeps its own parser and editor core; Schimmer draws them and passes on the
     keys, text and pointer.
+  - An app's own schemes of code (`shell::code_theme`): each kind of word's colour, weight and slant, the ground,
+    the cursor, the selection, the current line and the line numbers — in the editor, a block of code and a diff,
+    where every colour of the library's on that ground is made to read.
 - **Everything else an app needs**
   - Inter and JetBrains Mono built in.
   - One undo history (⌘Z / ⇧⌘Z).
