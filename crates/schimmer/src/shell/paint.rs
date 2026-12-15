@@ -65,6 +65,12 @@ const LIGHTNESS_STEPS: usize = 60;
 /// How deep a well sinks below a dark ground and a light one: black, this strong.
 const DARK_WELL: f32 = 0.28;
 const LIGHT_WELL: f32 = 0.06;
+/// Papier's slab: near white, so the page reads as paper and the white of a card, a float, a field sits on it lightly
+/// (the owner's choice, 2026-12-15, after Glut's window). Lightness, 0 to 1.
+const PAPER_SLAB: f32 = 0.98;
+/// Below this contrast between a card and its slab (WCAG ratio) the card is told apart by a hairline: a white card on
+/// Papier's near-white slab. Graphit's cards stand a step lighter than its slabs and need none.
+const CARDS_APART: f32 = 1.1;
 /// How strongly the page behind a dialog is dimmed on Graphit and on Papier: more on Papier, whose page is bright.
 const DARK_SCRIM: f32 = 0.45;
 /// How strongly a control's edge and a line in content show, and the edge of an empty mark (a check, a radio, a
@@ -467,7 +473,7 @@ impl Palette {
                 rail_chosen: grey(1., 1.),
                 rail_chosen_ink: grey(0.08, 1.),
                 rail_ring: grey(1., 0.10),
-                slab: grey(0.945, see),
+                slab: grey(PAPER_SLAB, see),
                 slab_edge: grey(1., 0.9),
                 card: grey(1., card_see),
                 card_ink: grey(0.07, 1.),
@@ -780,6 +786,13 @@ impl Palette {
         hsla(hue, SERIES_SATURATION, lightness, 1.)
     }
 
+    /// The edge of a card whose ground is too close to its slab's to tell it apart — a white card on Papier's
+    /// near-white slab —: a hairline of the card's ink. None where the card stands apart by its ground.
+    pub fn card_edge(&self) -> Option<Hsla> {
+        (contrast_ratio(self.card, self.slab) < CARDS_APART)
+            .then(|| self.card_ink.opacity(self.edge))
+    }
+
     /// The shadow under a slab: its depth over the desktop. It fades out inside the window's margin — the blur is a
     /// Gaussian that reaches about one and a half times its radius, plus the offset — since cut off at the window's
     /// edge, even faintly, it would draw the window's frame onto the desktop.
@@ -872,7 +885,7 @@ mod tests {
             rail_chosen: grey(1., 1.),
             rail_chosen_ink: grey(0.08, 1.),
             rail_ring: grey(1., 0.09),
-            slab: grey(0.945, 1.),
+            slab: grey(PAPER_SLAB, 1.),
             slab_edge: grey(1., 0.9),
             card: grey(1., 1.),
             card_ink: ink,
@@ -1043,6 +1056,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[gpui_kit::test]
+    fn papiers_white_cards_on_its_near_white_slabs_wear_a_hairline_and_graphits_need_none(
+        cx: &mut TestAppContext,
+    ) {
+        let asked = super::super::Needs {
+            solid: true,
+            ..Default::default()
+        };
+        let papier = dressed(Appearance::Light, asked, cx);
+        assert_eq!(papier.slab, grey(PAPER_SLAB, 1.));
+        let edge = papier
+            .card_edge()
+            .expect("a white card on Papier's slab is told apart by its edge");
+        let seen = contrast_ratio(edge, papier.card);
+        assert!(seen > 1.2, "the hairline shows on the card: {seen:.2} : 1");
+        let graphit = dressed(Appearance::Dark, asked, cx);
+        assert_eq!(
+            graphit.card_edge(),
+            None,
+            "Graphit's cards stand a step lighter than its slabs"
+        );
     }
 
     #[test]

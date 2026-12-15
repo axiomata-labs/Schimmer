@@ -804,6 +804,9 @@ impl Drawn {
             palette.ink
         } else if node.tone == GraphTone::Live {
             palette.alive_edge()
+        } else if node.kind == GraphNodeKind::Card {
+            // A card at rest wears the card's hairline where its ground does not part it from the plane's.
+            palette.card_edge().unwrap_or(palette.slab_edge)
         } else {
             palette.slab_edge
         };

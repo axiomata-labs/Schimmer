@@ -108,7 +108,10 @@ impl RenderOnce for Card {
             .p(grown(PAD))
             .rounded(grown(CARD_CORNER))
             .bg(palette.card)
-            .text_color(palette.card_ink);
+            .text_color(palette.card_ink)
+            .when_some(palette.card_edge(), |card, edge| {
+                card.border_1().border_color(edge)
+            });
         // What the app asks of the card's frame — its width, its room — goes over the card's own.
         card.style().refine(&self.style);
         card.child(OnCard::new(
