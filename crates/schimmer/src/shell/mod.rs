@@ -130,9 +130,11 @@ const UNDER_HEAD: f32 = 8.;
 /// in from the side at a corner, px.
 const FLOAT_EDGE: f32 = 8.;
 const FLOAT_INSET: f32 = MARGIN + 24.;
-/// How far a float over a slab stands from the slab's bottom or top, and from its side at a corner, px.
-const SLAB_FLOAT_EDGE: f32 = 12.;
-const SLAB_FLOAT_INSET: f32 = SLAB_PADDING;
+/// How far a float over a slab stands from the slab's bottom or top, px: as deep as a float over the window, on the
+/// slab's foot — past its edge, into the window's margin. And how far in from the slab's side at a corner, px: as far
+/// as a float over the window from the window's.
+const SLAB_FLOAT_EDGE: f32 = FLOAT_EDGE - MARGIN;
+const SLAB_FLOAT_INSET: f32 = FLOAT_INSET - MARGIN;
 /// What a slab keeps free round its content, px.
 pub const SLAB_PADDING: f32 = 24.;
 /// The least a slab asks for where the app says nothing, px.
@@ -613,7 +615,8 @@ impl Float {
     }
 
     /// Anchored to the slab `slab` instead of the window: its anchor is that slab's corner or edge — `Anchor::Bottom`
-    /// is the middle of the slab's foot —, and it goes where the slab goes, as its neighbours fold, glide or are
+    /// is the middle of the slab's foot, as deep as a float over the window, so the two stand in one line —, and it
+    /// goes where the slab goes, as its neighbours fold, glide or are
     /// dragged wider. It floats over the slab's content, which scrolls under it: a slab whose last row must stay in
     /// view leaves room for it at its foot. At the top it lies over the slab's head, if it has one — the foot is
     /// where it belongs. It stays within the slab: wider than the slab at its narrowest, it would reach under the
@@ -2599,7 +2602,7 @@ mod tests {
         Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
     };
 
-    use super::{Anchor, Float, Page, Rail, SLAB_PADDING, Shell, Slab, fold_to};
+    use super::{Anchor, Float, Page, Rail, Shell, Slab, fold_to};
     use crate::motion::Turning;
     use crate::testing::Opened as _;
 
@@ -2644,7 +2647,8 @@ mod tests {
         );
     }
 
-    /// A window with a list and a page beside it, and a status pill over the page's foot.
+    /// A window with a list and a page beside it, a status pill over the page's foot and a player at the window's
+    /// corner.
     struct WithStatus;
 
     impl Render for WithStatus {
@@ -2652,6 +2656,10 @@ mod tests {
             let marked = |name: &'static str| div().debug_selector(move || name.into()).size_full();
             let status = div()
                 .debug_selector(|| "status".into())
+                .w(px(60.))
+                .h(px(20.));
+            let player = div()
+                .debug_selector(|| "player".into())
                 .w(px(60.))
                 .h(px(20.));
             Shell::new("status")
@@ -2662,6 +2670,7 @@ mod tests {
                         .anchor(Anchor::Bottom)
                         .over_slab("page"),
                 )
+                .float(Float::new("player", player).anchor(Anchor::BottomRight))
         }
     }
 
@@ -2688,10 +2697,11 @@ mod tests {
             "the status ({status:?}) stands in the middle of the page ({page:?}), not of the window"
         );
         assert!(status.origin.x > list.origin.x + list.size.width);
-        assert!(
-            status.origin.y + status.size.height
-                > page.origin.y + page.size.height - px(SLAB_PADDING),
-            "the status ({status:?}) stands at the page's foot ({page:?})"
+        let player = visual.debug_bounds("player").expect("the player is drawn");
+        assert_eq!(
+            status.bottom(),
+            player.bottom(),
+            "the status stands in one line with a float over the window"
         );
     }
 
