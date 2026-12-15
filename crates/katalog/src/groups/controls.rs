@@ -159,6 +159,8 @@ fn choice(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let set = ctx.set(|store, chosen| store.choice = chosen);
     Choice::new("period", ["Day", "Week", "Month"])
         .name("Period")
+        .tooltip("The period shown")
+        .tooltip_keys("⌘P")
         .chosen(ctx.store.choice)
         .on_pick(move |chosen, _, cx| set(chosen, cx))
         .into_any_element()

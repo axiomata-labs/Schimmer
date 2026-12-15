@@ -31,6 +31,8 @@ pub struct Choice {
     disabled: bool,
     pick: Option<Picked>,
     name: Option<SharedString>,
+    tooltip: Option<SharedString>,
+    tooltip_keys: Option<SharedString>,
 }
 
 impl Choice {
@@ -46,6 +48,8 @@ impl Choice {
             disabled: false,
             pick: None,
             name: None,
+            tooltip: None,
+            tooltip_keys: None,
         }
     }
 
@@ -64,6 +68,20 @@ impl Choice {
     /// What it chooses, as a screen reader names the group — "Period", "View"; each option is named by its word.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// What it does, shown while the pointer rests on it — on any of its options.
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// The keys that do the same — that turn to the next option, say —, shown in its tooltip beside what it does: as
+    /// a binding is written, best read back from the app's menus ([`crate::menus::keys_of`]). They stand beside
+    /// [`Self::tooltip`]'s words; without those there is no tooltip to show them in.
+    pub fn tooltip_keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.tooltip_keys = Some(keys.into());
         self
     }
 
@@ -165,6 +183,17 @@ impl RenderOnce for Choice {
                 .id(self.id.clone())
                 .role(Role::RadioGroup)
                 .when_some(self.name, |choice, name| choice.aria_label(name))
+                .when_some(self.tooltip, |choice, tooltip| {
+                    let keys = self.tooltip_keys;
+                    choice.tooltip(move |window, cx| {
+                        let tip = super::Tip::new(tooltip.clone());
+                        match keys.clone() {
+                            Some(keys) => tip.keys(keys),
+                            None => tip,
+                        }
+                        .build(window, cx)
+                    })
+                })
                 .relative()
                 .flex()
                 .flex_none()
