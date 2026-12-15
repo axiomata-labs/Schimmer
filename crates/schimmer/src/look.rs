@@ -57,9 +57,17 @@ pub fn desk(dark: bool) -> Div {
 }
 
 /// Draws `window` into the picture `path` (PNG) and ends the app. The frames are drawn by hand: without a screen
-/// to show them on (it is locked, or the window is out of sight) the system asks for none.
+/// to show them on (it is locked, or the window is out of sight) the system asks for none. What moves is there at
+/// once from here on (less motion): the few frames drawn would catch it on its way.
 #[cfg(feature = "shots")]
 pub fn shoot(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
+    crate::shell::set_needs(
+        Some(crate::shell::Needs {
+            less_motion: true,
+            ..crate::shell::needs(cx)
+        }),
+        cx,
+    );
     cx.spawn(async move |cx| {
         for _ in 0..SHOT_FRAMES {
             cx.background_executor().timer(SHOT_FRAME).await;

@@ -72,6 +72,10 @@ impl Glide {
             self.moving = !first && !still;
             self.stepped = Some(now);
         }
+        // Less motion asked for on the way: it is there at once, too.
+        if still {
+            self.moving = false;
+        }
         if !self.moving {
             self.edges = Edges2 {
                 near: at(near),
@@ -292,6 +296,18 @@ mod tests {
         let start = Instant::now();
         glide.step(0, 0., 40., start, true);
         assert_eq!(glide.step(1, 100., 140., start, true), (100., 140.));
+        assert!(!glide.moving);
+    }
+
+    #[test]
+    fn with_reduced_motion_asked_for_on_its_way_it_arrives_at_once() {
+        let mut glide = Glide::default();
+        let start = Instant::now();
+        glide.step(0, 0., 40., start, false);
+        frames(&mut glide, 1, 100., 140., start, 2);
+        assert!(glide.moving);
+        let later = start + Duration::from_millis(40);
+        assert_eq!(glide.step(1, 100., 140., later, true), (100., 140.));
         assert!(!glide.moving);
     }
 
