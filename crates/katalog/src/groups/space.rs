@@ -8,14 +8,16 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     Alive, AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea,
-    DockTab, ImageCrop, LaneMove, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove,
-    grown,
+    DockTab, ImageCrop, LaneMove, MenuItem, PaneDrop, PaneGroup, PaneNode, PaneSide, PaneSplit,
+    PaneTab, PaneTarget, Panes, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove,
+    SplitWay, grown,
 };
 
 use schimmer::grid::Columns;
 use schimmer::parts::Card;
 use schimmer::shell::Palette;
 
+use super::tree::Pane;
 use super::{Ctx, Entry, Group};
 use crate::state;
 
@@ -48,6 +50,21 @@ pub fn group() -> Group {
                 title: "Dock",
                 about: "Areas with tabs side by side; a tab moves by dragging or with ⌥← ⌥→.",
                 states: vec![state!("Dock", dock)],
+            },
+            Entry {
+                title: "Panes",
+                about: "A studio's views as a tree: splits across and down with seams that move, groups of \
+                        tabs in them. Drag a tab onto a group's edge to split it, into its middle or its row to \
+                        join it; a double click on a row's free end opens a new tab, a right click the tab's \
+                        menu. ← → choose a tab, a seam moves with the arrows.",
+                states: vec![
+                    state!("Studio", panes),
+                    state!("One group", panes_one),
+                    state!("Side by side", panes_two),
+                    state!("Dragged to an edge", panes_dragged),
+                    state!("A full row", panes_full),
+                    state!("At work", panes_alive),
+                ],
             },
             Entry {
                 title: "Drag and drop",
@@ -125,6 +142,240 @@ fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .w(grown(560.))
         .h(grown(180.))
         .child(dock)
+        .into_any_element()
+}
+
+/// How large the panes sample stands, px.
+const PANES: (f32, f32) = (560., 300.);
+/// How wide the sample of a full row stands, px: too narrow for its tabs.
+const FULL_ROW: f32 = 360.;
+
+/// The studio the panes sample opens with: code at the left, a terminal above a diff and a flow at the right.
+pub fn studio() -> Pane {
+    Pane::split(
+        "studio",
+        SplitWay::Across,
+        vec![
+            Pane::group("code", &["main.rs", "lib.rs"]),
+            Pane::split(
+                "side",
+                SplitWay::Down,
+                vec![
+                    Pane::group("run", &["Terminal"]),
+                    Pane::group("review", &["Diff", "Flow"]),
+                ],
+            ),
+        ],
+    )
+}
+
+/// A tab of the sample: its sign by its kind; `lib.rs` is not saved, the terminal is at work.
+fn pane_tab(title: &SharedString) -> PaneTab {
+    let icon = match title.as_ref() {
+        "Terminal" => IconName::SquareTerminal,
+        "Diff" => IconName::FileText,
+        "Flow" => IconName::Network,
+        "Agent" => IconName::Bot,
+        _ => IconName::File,
+    };
+    PaneTab::new(title.clone(), title.clone())
+        .icon(icon)
+        .unsaved(title == "lib.rs")
+        .alive(title == "Terminal" || title == "Agent")
+}
+
+/// The part's tree from the sample's: each pane shows its chosen tab's name, an empty one what to do.
+fn pane_node(pane: &Pane, palette: &Palette) -> PaneNode {
+    match pane {
+        Pane::Split {
+            id,
+            way,
+            children,
+            shares,
+        } => PaneSplit::new(
+            id.clone(),
+            *way,
+            children.iter().map(|child| pane_node(child, palette)),
+        )
+        .fractions(shares.iter().copied())
+        .into(),
+        Pane::Group { id, tabs, active } => {
+            let shown = tabs
+                .get(*active)
+                .cloned()
+                .unwrap_or_else(|| "Nothing open — double-click the row of tabs".into());
+            PaneGroup::new(id.clone(), tabs.iter().map(pane_tab))
+                .active(shown.clone())
+                .body(
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .text_color(palette.quiet)
+                        .child(shown),
+                )
+                .into()
+        }
+    }
+}
+
+fn panes(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let pick = ctx.set(|store, (group, tab): (SharedString, SharedString)| {
+        store.panes.pick(&group, &tab);
+    });
+    let close = ctx.set(|store, (group, tab): (SharedString, SharedString)| {
+        store.panes.close(&group, &tab);
+    });
+    let moved = ctx.set(|store, change: schimmer::parts::PaneMove| {
+        if let Some(landed) = store.panes.moved(&change, &mut store.panes_made) {
+            store.panes_focus = landed;
+        }
+    });
+    let resized = ctx.set(|store, (split, shares): (SharedString, Vec<f32>)| {
+        store.panes.resize(&split, &shares);
+    });
+    let focus = ctx.set(|store, group: SharedString| store.panes_focus = group.to_string());
+    let opened = ctx.set(|store, group: SharedString| {
+        store.panes_made += 1;
+        let to = PaneDrop {
+            target: PaneTarget::Group(group),
+            side: PaneSide::Center,
+            index: None,
+        };
+        store
+            .panes
+            .open(format!("Untitled {}", store.panes_made).into(), &to);
+    });
+    let menu = ctx.set(
+        |store, (group, tab, item): (SharedString, SharedString, usize)| {
+            let side = match item {
+                0 => return store.panes.close(&group, &tab),
+                1 => return store.panes.close_others(&group, &tab),
+                2 => PaneSide::Right,
+                _ => PaneSide::Bottom,
+            };
+            let change = schimmer::parts::PaneMove {
+                tab,
+                from: group.clone(),
+                to: PaneDrop {
+                    target: PaneTarget::Group(group),
+                    side,
+                    index: None,
+                },
+            };
+            if let Some(landed) = store.panes.moved(&change, &mut store.panes_made) {
+                store.panes_focus = landed;
+            }
+        },
+    );
+    let panes = Panes::new("panes", pane_node(&ctx.store.panes, &Palette::of(cx)))
+        .focused(ctx.store.panes_focus.clone())
+        .on_pick(move |group, tab, _, cx| pick((group.clone(), tab.clone()), cx))
+        .on_close(move |group, tab, _, cx| close((group.clone(), tab.clone()), cx))
+        .on_move(move |change, _, cx| moved(change.clone(), cx))
+        .on_resize(move |split, shares, _, cx| resized((split.clone(), shares.to_vec()), cx))
+        .on_focus(move |group, _, cx| focus(group.clone(), cx))
+        .on_new(move |group, _, cx| opened(group.clone(), cx))
+        .tab_menu(
+            |_, _| {
+                vec![
+                    MenuItem::new("Close"),
+                    MenuItem::new("Close others"),
+                    MenuItem::new("Split right"),
+                    MenuItem::new("Split down"),
+                ]
+            },
+            move |group, tab, item, _, cx| menu((group.clone(), tab.clone(), item), cx),
+        );
+    div()
+        .w(grown(PANES.0))
+        .h(grown(PANES.1))
+        .child(panes)
+        .into_any_element()
+}
+
+fn panes_one(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let one = Pane::group("code", &["main.rs", "lib.rs", "Diff"]);
+    div()
+        .w(grown(PANES.0))
+        .h(grown(PANES.1 / 2.))
+        .child(
+            Panes::new("panes-one", pane_node(&one, &Palette::of(cx)))
+                .focused("code")
+                .on_close(|_, _, _, _| {}),
+        )
+        .into_any_element()
+}
+
+fn panes_two(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let two = Pane::split(
+        "two",
+        SplitWay::Across,
+        vec![
+            Pane::group("code", &["main.rs", "lib.rs"]),
+            Pane::group("review", &["Diff", "Flow"]),
+        ],
+    );
+    div()
+        .w(grown(PANES.0))
+        .h(grown(PANES.1 / 2.))
+        .child(
+            Panes::new("panes-two", pane_node(&two, &Palette::of(cx)))
+                .focused("review")
+                .on_close(|_, _, _, _| {}),
+        )
+        .into_any_element()
+}
+
+fn panes_dragged(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    // Where a dragged tab lands is drawn as the pointer would leave it: the Flow tab over the code's right edge.
+    let edge = PaneDrop {
+        target: PaneTarget::Group("code".into()),
+        side: PaneSide::Right,
+        index: None,
+    };
+    div()
+        .w(grown(PANES.0))
+        .h(grown(PANES.1))
+        .child(
+            Panes::new("panes-dragged", pane_node(&studio(), &Palette::of(cx)))
+                .focused("code")
+                .on_close(|_, _, _, _| {})
+                .posed_drop("Flow", edge),
+        )
+        .into_any_element()
+}
+
+fn panes_full(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let full = Pane::group(
+        "code",
+        &[
+            "main.rs", "lib.rs", "panes.rs", "split.rs", "tabs.rs", "sort.rs", "menu.rs",
+        ],
+    );
+    div()
+        .w(grown(FULL_ROW))
+        .h(grown(PANES.1 / 2.))
+        .child(
+            Panes::new("panes-full", pane_node(&full, &Palette::of(cx)))
+                .focused("code")
+                .on_close(|_, _, _, _| {}),
+        )
+        .into_any_element()
+}
+
+fn panes_alive(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let at_work = Pane::group("run", &["Terminal", "Agent", "main.rs"]);
+    div()
+        .w(grown(PANES.0))
+        .h(grown(PANES.1 / 2.))
+        .child(
+            Panes::new("panes-alive", pane_node(&at_work, &Palette::of(cx)))
+                .focused("run")
+                .on_close(|_, _, _, _| {}),
+        )
         .into_any_element()
 }
 

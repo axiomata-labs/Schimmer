@@ -37,21 +37,22 @@ shows every part in its states with its code — each sample's body is the code 
   media player's controls and a video's surface (`MediaPlayer`), a rating of stars, an activity feed, a stack of
   avatars, a card at work that glows (`Alive`), a picture to crop (`ImageCrop`), scatter charts and heatmaps, a file's
   changes (`DiffView`, its lines of code in `parts/lines.rs`, which the editor will share), a graph of what comes after
-  what (`GraphView`, laid out in columns on a `Plane`), a terminal's screen (`parts::terminal`, feature `terminal`: the
-  cells an app's parser made, drawn and listened to — no parser, no process in Schimmer), an editor's surface
-  (`parts::editor`, feature `editor`: the rows an app's core laid out, drawn, and its keys, text, mouse and size told —
-  the core, not Schimmer, changes the text; for a language server `SuggestionList` and `CodeCard`, laid over it, which
-  leave it the keys and the focus) — and `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an
-  app may `choose` its own. Inter is SIL OFL 1.1: an app ships `fonts/inter/OFL.txt`; code is set in JetBrains Mono,
-  `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another), `undo` (the app's one history of steps back and forward:
-  ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's own history comes first; an app calls `undo::init`
-  once), `window` (an app's windows in the floating look — `window::open`, and `open_once` for its settings, which comes
-  to the front when asked again), `files` (the system's dialogs to open files, choose a folder and save as; the answer
-  comes back later, on the main thread), `menus` (the app's menus described once: the keys bound in the shell's context,
-  the system's menu bar on macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with
-  `menus::keys_of`), `motion` (one measure of motion for every part and an app's own: how long a thing comes and goes,
-  how far it rises, the springs it turns by, `Turning` for what stays drawn while it goes, `comes` to fade a thing in —
-  at once under less motion).
+  what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and down, groups of
+  tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`; the older `Dock` lays areas only side by
+  side), a terminal's screen (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened
+  to — no parser, no process in Schimmer), an editor's surface (`parts::editor`, feature `editor`: the rows an app's
+  core laid out, drawn, and its keys, text, mouse and size told — the core, not Schimmer, changes the text; for a
+  language server `SuggestionList` and `CodeCard`, laid over it, which leave it the keys and the focus) — and
+  `parts::page`), `font` (Inter in four fixed weights, the library's typeface; an app may `choose` its own. Inter is SIL
+  OFL 1.1: an app ships `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`,
+  `choose_mono` for another), `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the shell's
+  context so a focused field's own history comes first; an app calls `undo::init` once), `window` (an app's windows in
+  the floating look — `window::open`, and `open_once` for its settings, which comes to the front when asked again),
+  `files` (the system's dialogs to open files, choose a folder and save as; the answer comes back later, on the main
+  thread), `menus` (the app's menus described once: the keys bound in the shell's context, the system's menu bar on
+  macOS, a `MenuBar` drawn in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`), `motion`
+  (one measure of motion for every part and an app's own: how long a thing comes and goes, how far it rises, the springs
+  it turns by, `Turning` for what stays drawn while it goes, `comes` to fade a thing in — at once under less motion).
 
 **Becoming a library** ([`docs/plans/library.md`](docs/plans/library.md), owner 2026-11-19): one look of floating slabs
 for every app, every visible part drawn by Schimmer itself (`parts`); the old whole-window `glass` is gone (2026-11-21).
@@ -68,8 +69,8 @@ time to find out. Measurements and pitfalls go to `docs/`.
   part takes plain values and closures; an app keeps its own texts.
 - **Public** (since 2026-12-02; the gate runs on macOS, Linux and Windows in `.github/workflows/ci.yml`): licences
   MIT OR Apache-2.0 (the crate says `AND OFL-1.1` for the typefaces it carries), no dependency on a private
-  repository; `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`). On crates.io as `schimmer`
-  since 0.1.0 (2026-12-13, `docs/plans/library.md` Q1): a new version is published only on the owner's word.
+  repository; `deny.toml` keeps git sources and GPL out (`cargo deny check sources licenses`). On crates.io as
+  `schimmer` since 0.1.0 (2026-12-13, `docs/plans/library.md` Q1): a new version is published only on the owner's word.
 - **gpui-kit is pinned here, exactly** (`=x.y.z`): the apps pin the same version. One version step every week or two;
   after one, build and test every app that wears Schimmer before it is merged.
 - **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the

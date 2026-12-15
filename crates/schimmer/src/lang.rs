@@ -104,6 +104,10 @@ pub struct Words {
     pub seam: &'static str,
     /// What a screen reader hears of an item taken up to be moved.
     pub taken_up: &'static str,
+    /// Panes: a group's row of tabs, a tab whose changes are not saved, the seam between two panes.
+    pub tabs: &'static str,
+    pub unsaved: &'static str,
+    pub pane_seam: &'static str,
     /// The months from January, the weekdays from Monday, short, and the keys to the month before and after.
     pub months: [&'static str; 12],
     pub weekdays: [&'static str; 7],
@@ -193,6 +197,9 @@ pub static DE: Words = Words {
     unfold: "Navigation aufklappen",
     seam: "Breite der Platten",
     taken_up: "aufgenommen",
+    tabs: "Reiter",
+    unsaved: "ungespeichert",
+    pane_seam: "Größe der Bereiche",
     months: [
         "Januar",
         "Februar",
@@ -268,6 +275,9 @@ pub static EN: Words = Words {
     unfold: "Open the navigation",
     seam: "Width of the slabs",
     taken_up: "taken up",
+    tabs: "Tabs",
+    unsaved: "unsaved",
+    pane_seam: "Size of the panes",
     months: [
         "January",
         "February",

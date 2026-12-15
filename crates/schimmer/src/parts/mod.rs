@@ -66,6 +66,7 @@ mod notice;
 mod otp;
 mod overlay;
 pub mod page;
+mod panes;
 mod picture;
 mod plane;
 mod popover;
@@ -138,6 +139,10 @@ pub use network::{NetworkEdge, NetworkNode, NetworkView};
 pub use notice::{Notice, NoticeTone};
 pub use otp::OtpField;
 pub use overlay::{MenuItem, sheet};
+pub use panes::{
+    PaneBounds, PaneDrop, PaneGroup, PaneGroupBounds, PaneMove, PaneNode, PaneSide, PaneSplit,
+    PaneTab, PaneTarget, Panes,
+};
 pub use picture::{BoxNames, Fit, Picture, Pictures};
 pub use plane::{Plane, PlaneView};
 pub use popover::{Dialog, Popover};

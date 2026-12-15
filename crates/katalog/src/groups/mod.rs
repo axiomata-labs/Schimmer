@@ -12,6 +12,7 @@ pub mod shows;
 pub mod space;
 pub mod time;
 pub mod tools;
+pub mod tree;
 pub mod ways;
 pub mod windows;
 
@@ -151,6 +152,10 @@ pub struct Store {
     pub tags: Vec<SharedString>,
     pub shortcut: Option<SharedString>,
     pub dock: Vec<(Vec<&'static str>, usize)>,
+    /// The panes sample's tree, the group with the focus, and how many groups a split has made.
+    pub panes: tree::Pane,
+    pub panes_focus: String,
+    pub panes_made: usize,
     /// The data grid's rows: each a voice's number, in the order shown; how they are sorted, which are chosen, the
     /// names written in, and the columns as the owner left them.
     pub voices: Rc<Vec<u32>>,
@@ -393,6 +398,9 @@ impl Store {
                 (vec!["Inspector"], 0),
                 (vec!["History"], 0),
             ],
+            panes: space::studio(),
+            panes_focus: "code".into(),
+            panes_made: 0,
             voices: Rc::new((0..crate::groups::shows::VOICES).collect()),
             voices_sorted: None,
             voices_chosen: Rc::default(),

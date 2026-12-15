@@ -320,7 +320,7 @@ impl RenderOnce for Tabs {
 
 /// Scrolls `scroll` so its child `item` is seen whole, `room` from the row's sides, as the row was last laid out:
 /// false where it has not been yet.
-fn bring_into_view(scroll: &ScrollHandle, item: usize, room: Pixels) -> bool {
+pub(super) fn bring_into_view(scroll: &ScrollHandle, item: usize, room: Pixels) -> bool {
     let Some(tab) = scroll.bounds_for_item(item) else {
         return false;
     };
