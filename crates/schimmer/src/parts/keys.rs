@@ -1172,6 +1172,90 @@ fn option_and_the_arrows_move_a_row_of_a_tree(cx: &mut TestAppContext) {
     assert_eq!(log.borrow().len(), moves);
 }
 
+/// A window with a tree of folders read as they open: what opened and closed and what was chosen is kept, and a
+/// folder's entries come once it was opened.
+struct Folders {
+    log: Rc<RefCell<Vec<String>>>,
+    read: Rc<RefCell<bool>>,
+    chosen: Rc<RefCell<Option<Vec<usize>>>>,
+}
+
+impl Render for Folders {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (opened, picked) = (Rc::clone(&self.log), Rc::clone(&self.log));
+        let read = Rc::clone(&self.read);
+        let src = super::TreeItem::new("src").branch();
+        let src = if *self.read.borrow() {
+            src.children([super::TreeItem::new("main.rs").leaf()])
+        } else {
+            src
+        };
+        div().w(px(400.)).child(
+            super::Tree::new(
+                "folders",
+                "Ordner",
+                [
+                    src,
+                    super::TreeItem::new("docs").children([super::TreeItem::new("a.md")]),
+                    super::TreeItem::new("target").faint().branch(),
+                ],
+            )
+            .chosen(self.chosen.borrow().clone())
+            .on_open(move |path, open, _, _| {
+                opened.borrow_mut().push(format!("{path:?} {open}"));
+                *read.borrow_mut() = true;
+            })
+            .on_pick(move |path, _, _| picked.borrow_mut().push(format!("pick {path:?}"))),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_folder_without_entries_yet_opens_tells_the_app_and_keeps_its_place_when_they_come(
+    cx: &mut TestAppContext,
+) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let chosen = Rc::new(RefCell::new(None));
+    let (kept, chose) = (Rc::clone(&log), Rc::clone(&chosen));
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Folders {
+                    log: kept,
+                    read: Rc::new(RefCell::new(false)),
+                    chosen: chose,
+                })
+            })
+        })
+        .opened(cx)
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let last = |log: &Rc<RefCell<Vec<String>>>| log.borrow().last().cloned().unwrap_or_default();
+    // The ring is on src, which holds nothing yet: → opens it, and the app is told.
+    cx.simulate_keystrokes(window, "right");
+    assert_eq!(last(&log), "[0] true");
+    // Its entries came: it stays open, and the ring goes on into them.
+    cx.update_window(window, |_, window, _| window.refresh())
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "down enter");
+    assert_eq!(last(&log), "pick [0, 0]");
+    // ← goes up to src, ← again closes it.
+    cx.simulate_keystrokes(window, "left left");
+    assert_eq!(last(&log), "[0] false");
+    // The app chooses a row inside docs: docs opens, and the app hears it after the frame.
+    *chosen.borrow_mut() = Some(vec![1, 0]);
+    cx.update_window(window, |_, window, _| window.refresh())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(last(&log), "[1] true");
+}
+
 /// A window with a text field and a key, to see where ⌘Z goes.
 struct Typed {
     field: Entity<gpui_kit::component::input::InputState>,

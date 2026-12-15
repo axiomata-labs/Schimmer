@@ -59,6 +59,7 @@ const PAGE_ROWS: usize = 10;
 type Picked = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type PickedPath = Rc<dyn Fn(&[usize], &mut Window, &mut App)>;
 type MovedRow = Rc<dyn Fn(&TreeMove, &mut Window, &mut App)>;
+type OpenedRow = Rc<dyn Fn(&[usize], bool, &mut Window, &mut App)>;
 type RowView = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 type PageName = Rc<dyn Fn(usize) -> SharedString>;
 
@@ -465,6 +466,10 @@ pub struct TreeItem {
     icon: Option<IconName>,
     children: Vec<TreeItem>,
     leaf: bool,
+    branch: bool,
+    /// Whether its rows were given — none, it may be: a branch read and found empty.
+    given: bool,
+    faint: bool,
 }
 
 impl TreeItem {
@@ -475,7 +480,25 @@ impl TreeItem {
             icon: None,
             children: Vec::new(),
             leaf: false,
+            branch: false,
+            given: false,
+            faint: false,
         }
+    }
+
+    /// It holds rows even while none are given: it opens, and while open until its rows are given
+    /// ([`Self::children`], none if it was read and found empty) it shows that they are coming
+    /// ([`Tree::loading_label`]) — a folder whose entries the app reads once it is opened ([`Tree::on_open`]). A row
+    /// moved into it before they are given is told as its first; the app puts it among them once they are read.
+    pub fn branch(mut self) -> Self {
+        self.branch = true;
+        self
+    }
+
+    /// Drawn fainter: there, but set aside — a file a `.gitignore` leaves out.
+    pub fn faint(mut self) -> Self {
+        self.faint = true;
+        self
     }
 
     /// It holds no rows, ever — a file among folders: a row moved is never put into it.
@@ -490,9 +513,10 @@ impl TreeItem {
         self
     }
 
-    /// The rows it holds.
+    /// The rows it holds — for a branch, once they were read, none if it is empty.
     pub fn children(mut self, children: impl IntoIterator<Item = TreeItem>) -> Self {
         self.children = children.into_iter().collect();
+        self.given = true;
         self
     }
 }
@@ -516,7 +540,7 @@ pub(crate) fn shown_rows(items: &[TreeItem], open: &HashSet<Vec<usize>>) -> Vec<
     ) {
         for (index, item) in items.iter().enumerate() {
             path.push(index);
-            let holds = !item.children.is_empty();
+            let holds = !item.children.is_empty() || item.branch;
             let is_open = holds && open.contains(path);
             rows.push(Shown {
                 path: path.clone(),
@@ -566,7 +590,11 @@ pub(crate) fn tree_asked(rows: &[Shown], at: usize, key: &str) -> Option<TreeAsk
         "home" => Some(TreeAsked::Ring(0)),
         "end" => Some(TreeAsked::Ring(rows.len() - 1)),
         "right" if row.holds && !row.open => Some(TreeAsked::Open(row.path.clone(), true)),
-        "right" if row.open => Some(TreeAsked::Ring(at + 1)),
+        // Into its first row — none yet in a branch whose rows are still coming.
+        "right" if row.open => rows
+            .get(at + 1)
+            .filter(|next| next.path.starts_with(&row.path) && next.path.len() > row.path.len())
+            .map(|_| TreeAsked::Ring(at + 1)),
         "left" if row.open => Some(TreeAsked::Open(row.path.clone(), false)),
         "left" => {
             let parent = &row.path[..row.path.len() - 1];
@@ -690,25 +718,33 @@ pub(crate) fn remapped(path: &[usize], from: &[usize], to: &[usize]) -> Vec<usiz
 /// the row it went into opens.
 fn row_moved(
     state: &Entity<TreeState>,
-    moved: &MovedRow,
+    (moved, opened): (&MovedRow, Option<&OpenedRow>),
     from: Vec<usize>,
     to: Vec<usize>,
     window: &mut Window,
     cx: &mut App,
 ) {
-    state.update(cx, |state, cx| {
+    let newly = state.update(cx, |state, cx| {
         state.open = state
             .open
             .iter()
             .map(|path| remapped(path, &from, &to))
             .collect();
-        for depth in 1..to.len() {
-            state.open.insert(to[..depth].to_vec());
-        }
+        let newly: Vec<Vec<usize>> = (1..to.len())
+            .map(|depth| to[..depth].to_vec())
+            .filter(|path| state.open.insert(path.clone()))
+            .collect();
         state.ring = to.clone();
         cx.notify();
+        newly
     });
     moved(&TreeMove { from, to }, window, cx);
+    // The rows it went into opened: told after the move, at their places once it is made.
+    if let Some(opened) = opened {
+        for path in &newly {
+            opened(path, true, window, cx);
+        }
+    }
 }
 
 /// What a drag of a row carries: its tree, its way from the top and its words for the card that follows the pointer.
@@ -763,6 +799,9 @@ pub struct Tree {
     chosen: Option<Vec<usize>>,
     pick: Option<PickedPath>,
     moved: Option<MovedRow>,
+    opened: Option<OpenedRow>,
+    open_at_start: HashSet<Vec<usize>>,
+    loading: Option<SharedString>,
 }
 
 impl Tree {
@@ -779,7 +818,36 @@ impl Tree {
             chosen: None,
             pick: None,
             moved: None,
+            opened: None,
+            open_at_start: HashSet::new(),
+            loading: None,
         }
+    }
+
+    /// Called with the way to a row and whether it opened or closed — by its chevron, by → and ←, or because the app
+    /// chose a row inside it ([`Tree::chosen`]) or a row was moved into it. A row that holds rows not yet given
+    /// ([`TreeItem::branch`]) is filled from here: the app reads them and draws again; what is open and the ring stay
+    /// where they are.
+    pub fn on_open(
+        mut self,
+        opened: impl Fn(&[usize], bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.opened = Some(Rc::new(opened));
+        self
+    }
+
+    /// The rows open when the tree is first drawn, by their ways from the top: a tree drawn again as it was left. Its
+    /// own after that — a tree of another id starts anew. [`Tree::on_open`] is not told of them: the app that names
+    /// them reads what they hold itself.
+    pub fn open_at_start(mut self, rows: impl IntoIterator<Item = Vec<usize>>) -> Self {
+        self.open_at_start = rows.into_iter().collect();
+        self
+    }
+
+    /// What an open row shows while what it holds is still coming: the library's own words without it.
+    pub fn loading_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.loading = Some(label.into());
+        self
     }
 
     /// The row chosen, by its way from the top: `[1, 0]` is the first row in the second.
@@ -804,48 +872,99 @@ impl Tree {
 }
 
 impl RenderOnce for Tree {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let chosen = self.chosen.clone();
-        let state =
-            window.use_keyed_state((self.id.clone(), "tree"), cx, |_, _| TreeState::default());
+        let start = std::mem::take(&mut self.open_at_start);
+        let state = window.use_keyed_state((self.id.clone(), "tree"), cx, |_, _| TreeState {
+            open: start,
+            ..TreeState::default()
+        });
+        let opened = self.opened.clone();
         // The app chose another row: the rows above it open, so it is seen, and the ring goes there.
         if state.read(cx).seen != chosen {
-            state.update(cx, |state, _| {
+            let newly: Vec<Vec<usize>> = state.update(cx, |state, _| {
+                let mut newly = Vec::new();
                 if let Some(path) = &chosen {
                     for depth in 1..path.len() {
-                        state.open.insert(path[..depth].to_vec());
+                        if state.open.insert(path[..depth].to_vec()) {
+                            newly.push(path[..depth].to_vec());
+                        }
                     }
                     state.ring = path.clone();
                 }
                 state.seen = chosen.clone();
+                newly
             });
+            // Told after this frame: the app draws again from there, not while it is drawn.
+            if let Some(opened) = opened.clone().filter(|_| !newly.is_empty()) {
+                window.defer(cx, move |window, cx| {
+                    for path in &newly {
+                        opened(path, true, window, cx);
+                    }
+                });
+            }
         }
         let items = Rc::new(self.items);
         let rows = shown_rows(&items, &state.read(cx).open);
         let ring = ring_at(&rows, &state.read(cx).ring);
         let focus = focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);
-        let toggle = |state: &Entity<TreeState>, path: Vec<usize>, open: bool, cx: &mut App| {
+        let toggle = move |state: &Entity<TreeState>,
+                           path: Vec<usize>,
+                           open: bool,
+                           window: &mut Window,
+                           cx: &mut App| {
             state.update(cx, |state, cx| {
                 if open {
-                    state.open.insert(path);
+                    state.open.insert(path.clone());
                 } else {
                     state.open.remove(&path);
                 }
                 cx.notify();
             });
+            if let Some(opened) = &opened {
+                opened(&path, open, window, cx);
+            }
         };
+        let toggle = Rc::new(toggle);
+        let loading = self
+            .loading
+            .clone()
+            .unwrap_or_else(|| crate::lang::words().loading.into());
         let elements: Vec<AnyElement> = rows
             .iter()
             .enumerate()
-            .map(|(at, row)| {
+            .flat_map(|(at, row)| {
                 let Some(item) = item_at(&items, &row.path) else {
-                    return div().into_any_element();
+                    return vec![div().into_any_element()];
                 };
+                // An open row whose rows are still coming says so under it, a step in; the keys pass it by.
+                let coming = (row.open && item.branch && !item.given).then(|| {
+                    div()
+                        .id(("loading", at))
+                        // A screen reader hears that the row's rows are coming.
+                        .role(Role::Status)
+                        .aria_label(loading.clone())
+                        .flex()
+                        .items_center()
+                        .h(grown(ROW_HEIGHT))
+                        .pl(grown(
+                            ROW_PAD + INDENT * (row.depth + 1) as f32 + CHEVRON_SIDE + ROW_GAP,
+                        ))
+                        .text_sm()
+                        .italic()
+                        .text_color(palette.quiet)
+                        .child(loading.clone())
+                        .into_any_element()
+                });
                 let here = chosen.as_deref() == Some(row.path.as_slice());
-                let (path, opening, chevron_focus) =
-                    (row.path.clone(), state.clone(), focus.clone());
+                let (path, opening, chevron_focus, chevron_toggle) = (
+                    row.path.clone(),
+                    state.clone(),
+                    focus.clone(),
+                    Rc::clone(&toggle),
+                );
                 let (picked, ringed, focus) = (self.pick.clone(), state.clone(), focus.clone());
                 let (holds, open) = (row.holds, row.open);
                 let landing = state
@@ -896,10 +1015,10 @@ impl RenderOnce for Tree {
                                 cx.stop_propagation();
                                 window.focus(&chevron_focus, cx);
                                 opening.update(cx, |state, _| state.ring = path.clone());
-                                toggle(&opening, path.clone(), !open, cx);
+                                chevron_toggle(&opening, path.clone(), !open, window, cx);
                             })
                     });
-                div()
+                let element = div()
                     .id(("row", at))
                     .role(Role::TreeItem)
                     .aria_label(item.label.clone())
@@ -915,7 +1034,11 @@ impl RenderOnce for Tree {
                     .pr(grown(ROW_PAD))
                     .rounded(grown(ROW_CORNER))
                     .text_sm()
-                    .text_color(palette.ink)
+                    .text_color(if item.faint {
+                        palette.quiet
+                    } else {
+                        palette.ink
+                    })
                     .when(here, |row| row.bg(palette.well).child(mark(&palette)))
                     .when(!here, |row| row.hover(move |style| style.bg(palette.well)))
                     .cursor_pointer()
@@ -981,11 +1104,13 @@ impl RenderOnce for Tree {
                             .map(|icon| Icon::new(icon).small().text_color(palette.quiet)),
                     )
                     .child(div().flex_1().truncate().child(item.label.clone()))
-                    .into_any_element()
+                    .into_any_element();
+                std::iter::once(element).chain(coming).collect()
             })
             .collect();
-        let (keyed, pick, all) = (state.clone(), self.pick, Rc::clone(&items));
+        let (keyed, pick, all, key_toggle) = (state.clone(), self.pick, Rc::clone(&items), toggle);
         let key_moved = self.moved.clone();
+        let (key_opened, drop_opened) = (self.opened.clone(), self.opened.clone());
         let (drop_state, drop_moved, drop_items, drop_tree) = (
             state.clone(),
             self.moved.clone(),
@@ -1023,7 +1148,7 @@ impl RenderOnce for Tree {
                     };
                     if let Some(to) = keyed_move(&all, &from, event.keystroke.key.as_str()) {
                         cx.stop_propagation();
-                        row_moved(&keyed, moved, from, to, window, cx);
+                        row_moved(&keyed, (moved, key_opened.as_ref()), from, to, window, cx);
                     }
                     return;
                 }
@@ -1047,7 +1172,7 @@ impl RenderOnce for Tree {
                         state.ring = rows[to].path.clone();
                         cx.notify();
                     }),
-                    Some(TreeAsked::Open(path, open)) => toggle(&keyed, path, open, cx),
+                    Some(TreeAsked::Open(path, open)) => key_toggle(&keyed, path, open, window, cx),
                     Some(TreeAsked::Choose) => {
                         if let (Some(pick), Some(row)) = (&pick, rows.get(ring)) {
                             pick(&row.path, window, cx);
@@ -1081,7 +1206,8 @@ impl RenderOnce for Tree {
                 let children = item_at(&drop_items, &over).map_or(0, |item| item.children.len());
                 let at = dropped_at(row, zone, children);
                 if let Some(to) = moved_to(&carried.from, &at) {
-                    row_moved(&drop_state, moved, carried.from.clone(), to, window, cx);
+                    let told = (moved, drop_opened.as_ref());
+                    row_moved(&drop_state, told, carried.from.clone(), to, window, cx);
                 }
             })
             .children(elements)
@@ -1331,6 +1457,31 @@ mod tests {
             TreeItem::new("Projekte").children([TreeItem::new("Hauch"), TreeItem::new("Lirvel")]),
             TreeItem::new("Notizen"),
         ]
+    }
+
+    #[test]
+    fn a_branch_holds_rows_before_they_are_given_and_opens() {
+        let items = [TreeItem::new("src").branch(), TreeItem::new("README")];
+        let rows = shown_rows(&items, &HashSet::from([vec![0]]));
+        assert_eq!(
+            rows.len(),
+            2,
+            "nothing under it yet but the words that it is coming"
+        );
+        assert!(rows[0].holds && rows[0].open);
+        assert!(!rows[1].holds);
+        assert_eq!(
+            tree_asked(&rows, 0, "left"),
+            Some(TreeAsked::Open(vec![0], false))
+        );
+        assert_eq!(
+            tree_asked(&rows, 0, "right"),
+            None,
+            "nothing to go into while its rows are coming"
+        );
+        let last = [TreeItem::new("src").branch()];
+        let rows = shown_rows(&last, &HashSet::from([vec![0]]));
+        assert_eq!(tree_asked(&rows, 0, "right"), None, "nor past the end");
     }
 
     #[test]

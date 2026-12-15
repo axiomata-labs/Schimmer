@@ -36,7 +36,7 @@ pub fn group() -> Group {
                 title: "Tree",
                 about: "Rows that hold rows; → opens, ← closes, Enter chooses. Dragging moves a row \
                         before, into or after another; ⌥ and the arrow keys do too.",
-                states: vec![state!("Tree", tree)],
+                states: vec![state!("Tree", tree), state!("Read as it opens", tree_read)],
             },
             Entry {
                 title: "Long list",
@@ -88,6 +88,29 @@ fn tree(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .chosen(ctx.store.folder.clone())
                 .on_pick(move |path, _, cx| set(path.to_vec(), cx))
                 .on_move(move |to, _, cx| moved(to.clone(), cx)),
+        )
+        .into_any_element()
+}
+
+fn tree_read(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // Entries are read once a folder opens (`on_open`):
+    // `src` is still reading, a .gitignore sets `target` aside.
+    let folder = |name: &'static str| TreeItem::new(name).icon(IconName::Folder).branch();
+    div()
+        .w(grown(300.))
+        .child(
+            Tree::new(
+                "read-folders",
+                "Folders",
+                [
+                    folder("src"),
+                    folder("docs"),
+                    folder("target").faint(),
+                    TreeItem::new("Cargo.toml").icon(IconName::File).leaf(),
+                ],
+            )
+            .open_at_start([vec![0]])
+            .on_open(|_, _, _, _| {}),
         )
         .into_any_element()
 }

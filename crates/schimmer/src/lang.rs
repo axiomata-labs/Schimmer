@@ -108,6 +108,8 @@ pub struct Words {
     pub tabs: &'static str,
     pub unsaved: &'static str,
     pub pane_seam: &'static str,
+    /// What an open row of a tree shows while what it holds is still coming.
+    pub loading: &'static str,
     /// The months from January, the weekdays from Monday, short, and the keys to the month before and after.
     pub months: [&'static str; 12],
     pub weekdays: [&'static str; 7],
@@ -200,6 +202,7 @@ pub static DE: Words = Words {
     tabs: "Reiter",
     unsaved: "ungespeichert",
     pane_seam: "Größe der Bereiche",
+    loading: "lädt …",
     months: [
         "Januar",
         "Februar",
@@ -278,6 +281,7 @@ pub static EN: Words = Words {
     tabs: "Tabs",
     unsaved: "unsaved",
     pane_seam: "Size of the panes",
+    loading: "loading …",
     months: [
         "January",
         "February",
