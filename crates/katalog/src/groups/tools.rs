@@ -12,8 +12,8 @@ use schimmer::parts::editor::{
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
-    GraphTone, GraphView, GraphWords, HunkAction, NetworkEdge, NetworkNode, NetworkView, Span,
-    Token, Unfold, grown,
+    GraphTone, GraphView, GraphWords, Hit, HitGroup, HunkAction, NetworkEdge, NetworkNode,
+    NetworkView, SearchHits, Span, Token, Unfold, grown,
 };
 use schimmer::shell::Palette;
 
@@ -50,6 +50,8 @@ const CURSOR_GAP: f32 = 12.;
 /// The row the shell's prompt waits on.
 pub(super) const PROMPT_ROW: u16 = 13;
 /// How wide and high an editor sample is, px.
+const HITS_WIDTH: f32 = 440.;
+const HITS_HEIGHT: f32 = 300.;
 const EDITOR_WIDTH: f32 = 760.;
 const EDITOR_HEIGHT: f32 = 400.;
 /// How many unchanged lines stand round a change before the rest is folded.
@@ -145,6 +147,14 @@ pub fn group() -> Group {
                     state!("Command", vi_command),
                     state!("Message", vi_message),
                 ],
+            },
+            Entry {
+                title: "Search hits",
+                about: "A search across files, as its pane shows it: a group for each file — its name, its folder \
+                    quietly, how many hits, open or shut — and a row for each hit, its line's number and the words \
+                    round it with the hit lit. Groups come as they are found; what is lit and open keeps its place, \
+                    by each group's key. Only the rows in sight are drawn.",
+                states: vec![state!("Hits", search_hits)],
             },
             Entry {
                 title: "Language server",
@@ -1577,4 +1587,42 @@ fn rows_of(old: &str, new: &str, folded: bool) -> Vec<DiffRow> {
         at += (removed + added).max(1);
     }
     rows
+}
+
+fn search_hits(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    // Where the hit stands in the words round it, in UTF-16 units: here plain ASCII, where they are bytes too.
+    let hit = |line: u32, text: &'static str| {
+        let at = text.find("Palette").unwrap_or_default();
+        Hit::new(line, text, at..at + "Palette".len())
+    };
+    let file = |root_and_way: &'static str, name: &'static str, place: &'static str| {
+        HitGroup::new(root_and_way, name)
+            .place(place)
+            .icon(IconName::File)
+    };
+    div()
+        .w(grown(HITS_WIDTH))
+        .child(
+            SearchHits::new(
+                "search-hits",
+                "Hits",
+                [
+                    file("0:shell/paint.rs", "paint.rs", "crates/schimmer/src/shell").hits([
+                        hit(352, "pub struct Palette {"),
+                        hit(397, "impl Palette {"),
+                        hit(812, "fn dressed(appearance: Appearance) -> Palette {"),
+                    ]),
+                    file("0:parts/card.rs", "card.rs", "crates/schimmer/src/parts")
+                        .hits([hit(11, "use crate::shell::{OnCard, Palette};")]),
+                    file("0:parts/hits.rs", "hits.rs", "crates/schimmer/src/parts").hits([
+                        hit(20, "use crate::shell::Palette;"),
+                        hit(240, "    palette: Palette,"),
+                    ]),
+                ],
+            )
+            .summary("6 hits in 3 files")
+            .height(HITS_HEIGHT)
+            .on_pick(|_, _, _, _| {}),
+        )
+        .into_any_element()
 }

@@ -1,4 +1,4 @@
-//! Commands and tools: a command palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover
+//! Commands and tools: a command palette, a finder, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover
 //! card, and the app's steps back and forward.
 
 use std::rc::Rc;
@@ -7,8 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    Command, CommandPalette, DropdownKey, HoverCard, Key, Link, MenuBar, MenuItem, SplitKey,
-    ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar, grown,
+    Command, CommandPalette, DropdownKey, Finder, Found, HoverCard, Key, Link, MenuBar, MenuItem,
+    SplitKey, ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar, grown,
 };
 use schimmer::undo::{self, Step};
 
@@ -26,6 +26,13 @@ pub fn group() -> Group {
                 title: "Command palette",
                 about: "All an app can do, found by typing; the app opens it, mostly with ⌘K.",
                 states: vec![state!("Palette", palette)],
+            },
+            Entry {
+                title: "Finder",
+                about: "A file found by typing, mostly with ⌘P: worked as the palette, but the app finds — what is \
+                        typed goes to it, and it gives the rows, the letters that matched lit, where each is quietly \
+                        beside it. It says when it still reads and when it cut the list short.",
+                states: vec![state!("Files", finder)],
             },
             Entry {
                 title: "Undo and redo",
@@ -100,6 +107,71 @@ fn palette(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             .on_close(move |_, cx| close((), cx)),
         )
         .into_any_element()
+}
+
+/// The files the finder sample finds among, and their folders.
+const FILES: [(&str, &str); 6] = [
+    ("main.rs", "crates/katalog/src"),
+    ("mod.rs", "crates/schimmer/src/parts"),
+    ("finder.rs", "crates/schimmer/src/parts"),
+    ("Cargo.toml", ""),
+    ("README.md", ""),
+    ("paint.rs", "crates/schimmer/src/shell"),
+];
+
+fn finder(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let (open, close) = (
+        ctx.set(|store, ()| store.finding = true),
+        ctx.set(|store, ()| store.finding = false),
+    );
+    let asked = ctx.set(|store, typed: String| store.found_for = typed);
+    // The app finds: here the files whose names hold the letters typed, in their order.
+    let found = FILES.iter().filter_map(|(name, place)| {
+        let matched = letters_in(name, &ctx.store.found_for)?;
+        Some(
+            Found::new(*name)
+                .matched(matched)
+                .place(*place)
+                .icon(IconName::File),
+        )
+    });
+    div()
+        .child(
+            Key::new("finder-key", "Open file …")
+                .icon(IconName::Search)
+                .on_click(move |_, _, cx| open((), cx)),
+        )
+        .child(
+            Finder::new(
+                "finder",
+                &ctx.store.finder,
+                "Open file",
+                found,
+                "No file matches.",
+            )
+            .open(ctx.store.finding)
+            .on_query(move |typed, _, cx| asked(typed.to_string(), cx))
+            .on_run(|_, _, _| {})
+            .on_close(move |_, cx| close((), cx)),
+        )
+        .into_any_element()
+}
+
+/// The places of the letters of `typed` in `name`, in their order and ignoring case: where a fuzzy match lights.
+fn letters_in(name: &str, typed: &str) -> Option<Vec<usize>> {
+    let mut wanted = typed
+        .chars()
+        .filter(|letter| !letter.is_whitespace())
+        .map(|letter| letter.to_ascii_lowercase())
+        .peekable();
+    let mut places = Vec::new();
+    for (place, letter) in name.chars().enumerate() {
+        if wanted.peek() == Some(&letter.to_ascii_lowercase()) {
+            places.push(place);
+            wanted.next();
+        }
+    }
+    wanted.peek().is_none().then_some(places)
 }
 
 fn menu_bar(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

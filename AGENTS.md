@@ -36,7 +36,8 @@ shows every part in its states with its code — each sample's body is the code 
   sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's messages and the
   field they are written in (`ChatMessage`, `ChatInput`), a media player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
-  picture to crop (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in
+  finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), a picture to crop
+  (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in
   `parts/lines.rs`, which the editor shares; an app's own schemes of code over them, `shell::code_theme`), a graph of
   what comes after what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and
   down, groups of tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`), a terminal's screen

@@ -332,21 +332,14 @@ impl RenderOnce for CommandPalette {
                 }
                 if open { None } else { state.before.take() }
             });
-            let field = self.field.clone();
-            // The focus moves once this frame is drawn: the field is in the window by then. Going, it goes back only
-            // if it is still the palette's.
-            window.defer(cx, move |window, cx| {
-                let focus = field.focus_handle(cx);
-                if open {
-                    field.update(cx, |field, cx| field.set_value("", window, cx));
-                    window.focus(&focus, cx);
-                } else if focus.is_focused(window) || window.focused(cx).is_none() {
-                    match before {
-                        Some(before) => window.focus(&before, cx),
-                        None => window.blur(cx),
-                    }
-                }
-            });
+            focus_turned(
+                &self.field,
+                open,
+                SharedString::default(),
+                before,
+                window,
+                cx,
+            );
         }
         let (shown, moving) = state.read(cx).turning.shown(cx.reduce_motion());
         if moving {
@@ -369,7 +362,6 @@ impl RenderOnce for CommandPalette {
         let shows = open || shown > 0.;
         // The window's room inside the frame an app's window may wear (Linux): the overlay covers that, not the frame.
         let room = crate::shell::room(window);
-        let viewport = room.size;
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
         // In the page's flow it takes no room.
         div().absolute().size_0().children(shows.then(|| {
@@ -453,99 +445,169 @@ impl RenderOnce for CommandPalette {
             }
             let nothing = fit.is_empty();
             let on_scrim = palettes.clone();
-            deferred(
-                anchored().position(room.origin).child(
-                    div()
-                        .id((self.id.clone(), "scrim"))
-                        .occlude()
-                        .w(viewport.width)
-                        .h(viewport.height)
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .pt(viewport.height * PALETTE_TOP)
-                        // The dimming lies inside the window's margin, as a dialog's does.
-                        .child(
-                            div()
-                                .absolute()
-                                .inset(px(MARGIN))
-                                .rounded(px(SLAB_RADIUS))
-                                .bg(palette.scrim.opacity(shown)),
-                        )
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            cx.stop_propagation();
-                            if open {
-                                on_scrim.close(window, cx);
-                            }
-                        })
-                        .child(
-                            sheet(&palette)
-                                .id((self.id.clone(), "sheet"))
-                                .role(Role::Dialog)
-                                .aria_label(self.name.clone())
-                                .flex()
-                                .flex_col()
-                                .w(grown(PALETTE_WIDTH))
-                                .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
-                                .opacity(shown)
-                                .mt(grown(RISE * (1. - shown)))
-                                .overflow_hidden()
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .child(OnCard::new(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap(grown(ITEM_GAP))
-                                                .p(grown(FIELD_PAD))
-                                                .border_b_1()
-                                                .border_color(line(&on_card))
-                                                .child(
-                                                    Icon::new(IconName::Search)
-                                                        .small()
-                                                        .text_color(on_card.quiet),
-                                                )
-                                                .child(
-                                                    div().flex_1().child(
-                                                        Input::new(&self.field)
-                                                            .appearance(false)
-                                                            .aria_label(self.name),
-                                                    ),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .id((self.id.clone(), "list"))
-                                                .role(Role::ListBox)
-                                                .relative()
-                                                .flex()
-                                                .flex_col()
-                                                .max_h(grown(LIST_MOST))
-                                                .p(grown(SHEET_INSET))
-                                                .overflow_y_scroll()
-                                                .track_scroll(&scroll)
-                                                .when(nothing, |list| {
-                                                    list.child(
-                                                        div()
-                                                            .p(grown(FIELD_PAD))
-                                                            .text_sm()
-                                                            .text_color(on_card.quiet)
-                                                            .child(self.empty),
-                                                    )
-                                                })
-                                                .when(!nothing, |shown| shown.children(list)),
-                                        ),
-                                )),
-                        ),
-                ),
-            )
-            .with_priority(2)
+            let body = div()
+                .when(nothing, |list| {
+                    list.child(
+                        div()
+                            .p(grown(FIELD_PAD))
+                            .text_sm()
+                            .text_color(on_card.quiet)
+                            .child(self.empty),
+                    )
+                })
+                .when(!nothing, |shown| shown.children(list));
+            let framing = Framing {
+                id: self.id.clone(),
+                name: self.name,
+                field: &self.field,
+                scroll: &scroll,
+                room,
+                shown,
+                open,
+            };
+            framed(framing, &palette, body, move |window, cx| {
+                on_scrim.close(window, cx)
+            })
         }))
     }
+}
+
+/// Moves the focus as a palette over the page turns `open`, once this frame is drawn — the field is in the window by
+/// then: opening, into its `field`, which holds `start`; going, back to `before`, only if it is still the field's.
+pub(super) fn focus_turned(
+    field: &Entity<InputState>,
+    open: bool,
+    start: SharedString,
+    before: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let field = field.clone();
+    window.defer(cx, move |window, cx| {
+        let focus = field.focus_handle(cx);
+        if open {
+            field.update(cx, |field, cx| field.set_value(start, window, cx));
+            window.focus(&focus, cx);
+        } else if focus.is_focused(window) || window.focused(cx).is_none() {
+            match before {
+                Some(before) => window.focus(&before, cx),
+                None => window.blur(cx),
+            }
+        }
+    });
+}
+
+/// What a palette over the page is framed by.
+pub(super) struct Framing<'a> {
+    pub id: ElementId,
+    /// Its name for a screen reader, the dialog's and the field's.
+    pub name: SharedString,
+    pub field: &'a Entity<InputState>,
+    pub scroll: &'a ScrollHandle,
+    /// The window's room inside the frame it may wear.
+    pub room: Bounds<Pixels>,
+    /// How far it has come in, 0 to 1.
+    pub shown: f32,
+    pub open: bool,
+}
+
+/// A palette over the page — the command palette, the finder —: in the upper middle of the window over a dimmed
+/// page, its field with a lens above, `body` under it in a list that scrolls. A press on the dimmed page calls
+/// `closed` while it is open.
+pub(super) fn framed(
+    framing: Framing,
+    palette: &Palette,
+    body: Div,
+    closed: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let on_card = palette.on_card();
+    let Framing {
+        id,
+        name,
+        field,
+        scroll,
+        room,
+        shown,
+        open,
+    } = framing;
+    let viewport = room.size;
+    deferred(
+        anchored().position(room.origin).child(
+            div()
+                .id((id.clone(), "scrim"))
+                .occlude()
+                .w(viewport.width)
+                .h(viewport.height)
+                .relative()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(viewport.height * PALETTE_TOP)
+                // The dimming lies inside the window's margin, as a dialog's does.
+                .child(
+                    div()
+                        .absolute()
+                        .inset(px(MARGIN))
+                        .rounded(px(SLAB_RADIUS))
+                        .bg(palette.scrim.opacity(shown)),
+                )
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    if open {
+                        closed(window, cx);
+                    }
+                })
+                .child(
+                    sheet(palette)
+                        .id((id.clone(), "sheet"))
+                        .role(Role::Dialog)
+                        .aria_label(name.clone())
+                        .flex()
+                        .flex_col()
+                        .w(grown(PALETTE_WIDTH))
+                        .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
+                        .opacity(shown)
+                        .mt(grown(RISE * (1. - shown)))
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(OnCard::new(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(grown(ITEM_GAP))
+                                        .p(grown(FIELD_PAD))
+                                        .border_b_1()
+                                        .border_color(line(&on_card))
+                                        .child(
+                                            Icon::new(IconName::Search)
+                                                .small()
+                                                .text_color(on_card.quiet),
+                                        )
+                                        .child(div().flex_1().child(
+                                            Input::new(field).appearance(false).aria_label(name),
+                                        )),
+                                )
+                                .child(
+                                    body.id((id, "list"))
+                                        .role(Role::ListBox)
+                                        .relative()
+                                        .flex()
+                                        .flex_col()
+                                        .max_h(grown(LIST_MOST))
+                                        .p(grown(SHEET_INSET))
+                                        .overflow_y_scroll()
+                                        .track_scroll(scroll),
+                                ),
+                        )),
+                ),
+        ),
+    )
+    .with_priority(2)
+    .into_any_element()
 }
 
 #[cfg(test)]

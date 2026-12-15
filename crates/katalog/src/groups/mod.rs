@@ -133,6 +133,9 @@ pub struct Store {
     pub section: Option<usize>,
     pub dialog: bool,
     pub palette: bool,
+    /// Whether the finder is open, and the words it last asked for.
+    pub finding: bool,
+    pub found_for: String,
     pub volume: Entity<SliderState>,
     /// The span of the slider with two thumbs.
     pub price: Entity<SliderState>,
@@ -144,6 +147,7 @@ pub struct Store {
     pub project: Entity<InputState>,
     pub form_mail: Entity<InputState>,
     pub command: Entity<InputState>,
+    pub finder: Entity<InputState>,
     pub city: Entity<InputState>,
     pub tag: Entity<InputState>,
     pub password: Entity<InputState>,
@@ -359,6 +363,8 @@ impl Store {
             section: Some(0),
             dialog: false,
             palette: false,
+            finding: false,
+            found_for: String::new(),
             stars: 4,
             price: cx.new(|_| {
                 SliderState::new()
@@ -381,6 +387,7 @@ impl Store {
             project: cx.new(|cx| InputState::new(window, cx).default_value("The Snow Queen")),
             form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@example")),
             command: cx.new(|cx| InputState::new(window, cx).placeholder("Search commands")),
+            finder: cx.new(|cx| InputState::new(window, cx).placeholder("Search files by name")),
             city: cx.new(|cx| InputState::new(window, cx).placeholder("City")),
             tag: cx.new(|cx| InputState::new(window, cx).placeholder("Tag and Enter")),
             password: cx.new(|cx| {

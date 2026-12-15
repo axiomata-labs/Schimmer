@@ -26,9 +26,10 @@ a key to an editor's surface.
   - A margin around them resizes the window, with its own frame on Linux.
 - **The parts a full GUI framework needs**
   - Keys, switches, choices, tabs, sliders and fields.
-  - Forms, menus, a command palette, popovers, dialogs and toasts.
+  - Forms, menus, a command palette and a finder whose rows the app finds (`Finder`, as on ⌘P), popovers, dialogs
+    and toasts.
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
-    for many rows.
+    for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a chat, a media player, a colour picker, a picture to crop, and a plane that zooms.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
     the board sideways; a card follows the pointer whole, a lane may refuse it, lanes move by their heads; a card at

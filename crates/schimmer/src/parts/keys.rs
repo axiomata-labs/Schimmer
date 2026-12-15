@@ -737,6 +737,196 @@ fn a_toggle_group_is_one_stop_and_the_palette_does_what_fits(cx: &mut TestAppCon
     );
 }
 
+/// A window with a finder over a few files, which it finds itself as an app does, keeping what it is told.
+struct Finding {
+    field: Entity<gpui_kit::component::input::InputState>,
+    open: bool,
+    starting: &'static str,
+    query: String,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+const FILES: [&str; 4] = ["main.rs", "mod.rs", "Cargo.toml", "make.sh"];
+
+impl Render for Finding {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (asked, ran, closed) = (
+            cx.entity().downgrade(),
+            Rc::clone(&self.log),
+            cx.entity().downgrade(),
+        );
+        let found = FILES
+            .iter()
+            .filter(|file| file.starts_with(self.query.as_str()))
+            .map(|file| {
+                super::Found::new(*file)
+                    .matched(0..self.query.chars().count())
+                    .place("src")
+            });
+        div().w(px(800.)).h(px(600.)).child(
+            super::Finder::new("finder", &self.field, "Datei öffnen", found, "Keine Datei")
+                .open(self.open)
+                .starting(self.starting)
+                .on_query(move |typed, _, cx| {
+                    asked
+                        .update(cx, |board, cx| {
+                            board.query = typed.to_string();
+                            board.log.borrow_mut().push(format!("query {typed:?}"));
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .on_run(move |at, _, _| ran.borrow_mut().push(format!("run {at}")))
+                .on_close(move |_, cx| {
+                    closed
+                        .update(cx, |board, cx| {
+                            board.open = false;
+                            board.log.borrow_mut().push("close".into());
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn the_finder_asks_the_app_for_what_is_typed_and_opens_the_row_lit(cx: &mut TestAppContext) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&log);
+    let (opened, board) = cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::parts::words_at_own_size(cx);
+        crate::theme::install(cx);
+        let board = Rc::new(RefCell::new(None));
+        let made_board = Rc::clone(&board);
+        let task = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            let field = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx));
+            let made = cx.new(|_| Finding {
+                field,
+                open: false,
+                starting: "",
+                query: String::new(),
+                log: kept,
+            });
+            *made_board.borrow_mut() = Some(made.clone());
+            made
+        });
+        (task, board)
+    });
+    let window = opened.opened(cx).0;
+    let board = board.take().expect("the board is made");
+    let open = |cx: &mut TestAppContext, starting: &'static str| {
+        cx.update(|cx| {
+            board.update(cx, |board, cx| {
+                board.open = true;
+                board.starting = starting;
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+    };
+    // Opened, the app is asked for its empty field; "m" asks again, and its rows come: main, mod, make.
+    open(cx, "");
+    assert_eq!(*log.borrow(), vec![r#"query """#.to_string()]);
+    cx.simulate_input(window, "m");
+    assert_eq!(
+        log.borrow().last().map(String::as_str),
+        Some(r#"query "m""#)
+    );
+    // ↓ lights the second; "a" brings new rows — main, make — and the light goes back to the first.
+    cx.simulate_keystrokes(window, "down");
+    cx.simulate_input(window, "a");
+    cx.simulate_keystrokes(window, "down enter");
+    assert_eq!(
+        log.borrow()[2..].to_vec(),
+        vec![r#"query "ma""#.to_string(), "close".into(), "run 1".into()],
+        "the second of the new rows: make.sh"
+    );
+    // Opened again with words of its own, the app is asked for them; Escape closes and opens nothing.
+    let before = log.borrow().len();
+    open(cx, "@");
+    assert_eq!(
+        log.borrow()[before..].to_vec(),
+        vec![r#"query "@""#.to_string()],
+        "asked for its own words only, not again for what was typed last time"
+    );
+    cx.simulate_keystrokes(window, "escape");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("close"));
+    assert!(
+        !log.borrow().iter().any(|line| line == "run 0"),
+        "Escape opened nothing"
+    );
+}
+
+/// A window with a search's hits, whose groups the app sets as they come, keeping what is opened.
+struct Searching {
+    groups: Rc<RefCell<Vec<super::HitGroup>>>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Searching {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let log = Rc::clone(&self.log);
+        div().w(px(600.)).child(
+            super::SearchHits::new("hits", "Treffer", self.groups.borrow().clone())
+                .height(300.)
+                .on_pick(move |group, hit, _, _| {
+                    log.borrow_mut().push(format!("pick {group} {hit:?}"))
+                }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn search_hits_open_by_keys_and_keep_their_place_as_groups_come(cx: &mut TestAppContext) {
+    let file = |key: &'static str| {
+        super::HitGroup::new(key, key).hits([
+            super::Hit::new(1, "let x", 4..5),
+            super::Hit::new(2, "x", 0..1),
+        ])
+    };
+    let groups = Rc::new(RefCell::new(vec![file("a.rs"), file("b.rs")]));
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let (kept, logged) = (Rc::clone(&groups), Rc::clone(&log));
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Searching {
+                    groups: kept,
+                    log: logged,
+                })
+            })
+        })
+        .opened(cx)
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let last = || log.borrow().last().cloned().unwrap_or_default();
+    // ↓ to a.rs's head, Enter opens the file; two more down to its second hit.
+    cx.simulate_keystrokes(window, "down enter");
+    assert_eq!(last(), "pick 0 None");
+    cx.simulate_keystrokes(window, "down down space");
+    assert_eq!(last(), "pick 0 Some(1)");
+    // A group comes before it: the ring stays on the same hit, now in the second group.
+    groups.borrow_mut().insert(0, file("0.rs"));
+    cx.update_window(window, |_, window, _| window.refresh())
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window, "enter");
+    assert_eq!(last(), "pick 1 Some(1)");
+    // ← to its head, ← shuts it: ↓ goes on to b.rs's head.
+    cx.simulate_keystrokes(window, "left left down enter");
+    assert_eq!(last(), "pick 2 None");
+    // → on a shut group opens it again: ↓ goes into its hits.
+    cx.simulate_keystrokes(window, "up right down enter");
+    assert_eq!(last(), "pick 1 Some(0)");
+}
+
 /// Presses `key` down and lets it go: a key — a button, a link — answers when the key comes up.
 fn press(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle, key: &'static str) {
     let keystroke = gpui_kit::Keystroke::parse(key).expect("a key");

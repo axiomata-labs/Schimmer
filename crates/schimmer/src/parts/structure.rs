@@ -64,7 +64,7 @@ type RowView = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 type PageName = Rc<dyn Fn(usize) -> SharedString>;
 
 /// The upright line of ink that marks a chosen row.
-fn mark(palette: &Palette) -> Div {
+pub(super) fn mark(palette: &Palette) -> Div {
     div()
         .absolute()
         .left_0()
