@@ -1256,6 +1256,79 @@ fn a_folder_without_entries_yet_opens_tells_the_app_and_keeps_its_place_when_the
     assert_eq!(last(&log), "[1] true");
 }
 
+/// A window with folders named by their keys, as a project's files are read again: the app sets which there are, and
+/// keeps the last row chosen.
+struct Keyed {
+    names: Rc<RefCell<Vec<&'static str>>>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Keyed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let rows: Vec<super::TreeItem> = self
+            .names
+            .borrow()
+            .iter()
+            .map(|name| {
+                super::TreeItem::new(*name)
+                    .key(*name)
+                    .children([super::TreeItem::new("inner").key("inner")])
+            })
+            .collect();
+        let log = Rc::clone(&self.log);
+        div().w(px(400.)).child(
+            super::Tree::new("keyed", "Ordner", rows)
+                .on_pick(move |path, _, _| log.borrow_mut().push(format!("{path:?}"))),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn an_open_folder_stays_open_when_rows_come_before_it_and_closes_when_its_key_is_gone(
+    cx: &mut TestAppContext,
+) {
+    let names = Rc::new(RefCell::new(vec!["src", "docs"]));
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let (kept, logged) = (Rc::clone(&names), Rc::clone(&log));
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Keyed {
+                    names: kept,
+                    log: logged,
+                })
+            })
+        })
+        .opened(cx)
+        .0;
+    cx.update_window(window, |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    cx.run_until_parked();
+    // The last row shown, chosen with End and Enter, after the app drew the folders again.
+    let last = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, _| window.refresh())
+            .unwrap();
+        cx.run_until_parked();
+        cx.simulate_keystrokes(window, "end enter");
+        log.borrow().last().cloned().unwrap_or_default()
+    };
+    // docs opens: down to it, → opens it; its row inside is last.
+    cx.simulate_keystrokes(window, "down right");
+    assert_eq!(last(cx), "[1, 0]");
+    // .git comes before both: docs stays open, not src in its place.
+    names.borrow_mut().insert(0, ".git");
+    assert_eq!(last(cx), "[2, 0]");
+    // docs is gone: nothing is open.
+    names.borrow_mut().retain(|name| *name != "docs");
+    assert_eq!(last(cx), "[1]");
+    // docs comes back closed.
+    names.borrow_mut().push("docs");
+    assert_eq!(last(cx), "[2]");
+}
+
 /// A window with a text field and a key, to see where ⌘Z goes.
 struct Typed {
     field: Entity<gpui_kit::component::input::InputState>,

@@ -470,6 +470,8 @@ pub struct TreeItem {
     /// Whether its rows were given — none, it may be: a branch read and found empty.
     given: bool,
     faint: bool,
+    /// What names it among the rows beside it, whatever its place.
+    key: Option<SharedString>,
 }
 
 impl TreeItem {
@@ -483,7 +485,17 @@ impl TreeItem {
             branch: false,
             given: false,
             faint: false,
+            key: None,
         }
+    }
+
+    /// What names it among the rows beside it, whatever its place — a file's name: unique among them (a key two rows
+    /// share names neither). With keys, what is open, the ring and the row chosen stay on their rows when rows come or
+    /// go before them; a row whose key is gone is closed. Without, they keep to places — among all the rows beside
+    /// them, so give every row beside a keyed one a key too.
+    pub fn key(mut self, key: impl Into<SharedString>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     /// It holds rows even while none are given: it opens, and while open until its rows are given
@@ -717,24 +729,35 @@ pub(crate) fn remapped(path: &[usize], from: &[usize], to: &[usize]) -> Vec<usiz
 /// Tells the app a row moved, and keeps what is open and the ring on the same rows: the ring goes with the row, and
 /// the row it went into opens.
 fn row_moved(
-    state: &Entity<TreeState>,
+    (state, items): (&Entity<TreeState>, &[TreeItem]),
     (moved, opened): (&MovedRow, Option<&OpenedRow>),
     from: Vec<usize>,
     to: Vec<usize>,
     window: &mut Window,
     cx: &mut App,
 ) {
+    // The ways kept are made again on the rows as they stand once the app moved it.
+    let after = moved_items(items, &from, &to);
     let newly = state.update(cx, |state, cx| {
-        state.open = state
-            .open
+        let open: HashSet<Vec<usize>> = state
+            .open_at(items)
             .iter()
             .map(|path| remapped(path, &from, &to))
             .collect();
+        // Ways into rows still coming are kept as they were: the move did not reach them.
+        let coming: Vec<Vec<Step>> = state
+            .open
+            .iter()
+            .filter(|steps| placed(items, steps).reach == Reach::Coming)
+            .cloned()
+            .collect();
+        state.open = open.iter().map(|path| keyed(&after, path)).collect();
+        state.open.extend(coming);
         let newly: Vec<Vec<usize>> = (1..to.len())
             .map(|depth| to[..depth].to_vec())
-            .filter(|path| state.open.insert(path.clone()))
+            .filter(|path| state.open_row(&after, path))
             .collect();
-        state.ring = to.clone();
+        state.ring_to(&after, &to);
         cx.notify();
         newly
     });
@@ -770,16 +793,196 @@ impl Render for RowCarried {
     }
 }
 
-/// What a tree keeps from frame to frame.
+/// A step of the way to a row as the tree keeps it: the row's key among those beside it, or its place where it has
+/// none.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Step {
+    Key(SharedString),
+    At(usize),
+}
+
+/// The way to the row at `path` among `items`, by keys where the rows have them; past what `items` hold, by places.
+pub(crate) fn keyed(items: &[TreeItem], path: &[usize]) -> Vec<Step> {
+    let mut level = Some(items);
+    path.iter()
+        .map(|&at| {
+            let rows = level.unwrap_or_default();
+            let item = rows.get(at);
+            level = item.map(|item| item.children.as_slice());
+            // A key that names more than one row beside it names none: that row keeps to its place.
+            let key = item.and_then(|item| item.key.clone()).filter(|key| {
+                rows.iter()
+                    .filter(|row| row.key.as_ref() == Some(key))
+                    .count()
+                    == 1
+            });
+            match key {
+                Some(key) => Step::Key(key),
+                None => Step::At(at),
+            }
+        })
+        .collect()
+}
+
+/// Where a kept way leads among `items`: the places as far as it is found, and why it ends there.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Placed {
+    pub path: Vec<usize>,
+    pub reach: Reach,
+}
+
+/// How far a kept way was found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// To its row.
+    Whole,
+    /// Into a branch whose rows are still coming: it may lead on once they are given.
+    Coming,
+    /// Its row's key is gone from rows that were given — not from rows none of which are there yet.
+    Gone,
+}
+
+/// Where the kept way `steps` leads among `items`.
+pub(crate) fn placed(items: &[TreeItem], steps: &[Step]) -> Placed {
+    let (mut level, mut given) = (items, true);
+    let mut path = Vec::with_capacity(steps.len());
+    for step in steps {
+        let found = match step {
+            Step::Key(key) => level.iter().position(|item| item.key.as_ref() == Some(key)),
+            Step::At(at) => (*at < level.len()).then_some(*at),
+        };
+        let Some(at) = found else {
+            // Only a key is known gone; a place past the end, or rows not there yet, may come.
+            let gone = given && !level.is_empty() && matches!(step, Step::Key(_));
+            let reach = if gone { Reach::Gone } else { Reach::Coming };
+            return Placed { path, reach };
+        };
+        path.push(at);
+        let item = &level[at];
+        given = !item.branch || item.given;
+        level = &item.children;
+    }
+    Placed {
+        path,
+        reach: Reach::Whole,
+    }
+}
+
+/// What a tree keeps from frame to frame, by ways of keys ([`Step`]): rows that come or go before a row do not move
+/// what is kept of it.
 #[derive(Default)]
 struct TreeState {
     /// Where a dragged row would land: the row it is over, and where on it.
-    landing: Option<(Vec<usize>, Zone)>,
-    open: HashSet<Vec<usize>>,
-    /// The row under the ring of the keys, by its way from the top.
-    ring: Vec<usize>,
+    landing: Option<(Vec<Step>, Zone)>,
+    open: HashSet<Vec<Step>>,
+    /// The row under the ring of the keys.
+    ring: Vec<Step>,
     /// The row chosen when last drawn: when the app chooses another, the rows above it open and the ring goes there.
-    seen: Option<Vec<usize>>,
+    seen: Option<Vec<Step>>,
+}
+
+impl TreeState {
+    /// The rows open among `items`, by their places.
+    fn open_at(&self, items: &[TreeItem]) -> HashSet<Vec<usize>> {
+        self.open
+            .iter()
+            .map(|steps| placed(items, steps))
+            .filter(|found| found.reach == Reach::Whole)
+            .map(|found| found.path)
+            .collect()
+    }
+
+    /// The place of the row under the ring among `items` — of the row above it, where it is gone.
+    fn ring_at(&self, items: &[TreeItem]) -> Vec<usize> {
+        placed(items, &self.ring).path
+    }
+
+    /// Where a dragged row would land among `items`.
+    fn landing_at(&self, items: &[TreeItem]) -> Option<(Vec<usize>, Zone)> {
+        let (steps, zone) = self.landing.as_ref()?;
+        let found = placed(items, steps);
+        (found.reach == Reach::Whole).then_some((found.path, *zone))
+    }
+
+    /// Opens the row at `path` among `items`; whether it was closed.
+    fn open_row(&mut self, items: &[TreeItem], path: &[usize]) -> bool {
+        self.open.insert(keyed(items, path))
+    }
+
+    /// Closes the row at `path` among `items`.
+    fn close_row(&mut self, items: &[TreeItem], path: &[usize]) {
+        self.open.remove(&keyed(items, path));
+    }
+
+    /// The ring to the row at `path` among `items`.
+    fn ring_to(&mut self, items: &[TreeItem], path: &[usize]) {
+        self.ring = keyed(items, path);
+    }
+
+    /// Settles what is kept on `items` as they are now: the open rows that are gone are forgotten — a row of that
+    /// key coming back later comes closed —, and the ways found are made again by keys, so a way into rows that
+    /// came since is held by their keys too.
+    fn settle(&mut self, items: &[TreeItem]) {
+        self.open = self
+            .open
+            .drain()
+            .filter_map(|steps| {
+                let found = placed(items, &steps);
+                // Only a way that kept a place may have a key there now; a way of keys stays as it is.
+                let placeful = steps.iter().any(|step| matches!(step, Step::At(_)));
+                match found.reach {
+                    Reach::Whole if placeful => Some(keyed(items, &found.path)),
+                    Reach::Whole | Reach::Coming => Some(steps),
+                    Reach::Gone => None,
+                }
+            })
+            .collect();
+        let ring = placed(items, &self.ring);
+        if ring.reach == Reach::Whole {
+            self.ring = keyed(items, &ring.path);
+        }
+    }
+
+    /// Whether the row chosen when last drawn is the row at `chosen` among `items` now.
+    fn saw(&self, items: &[TreeItem], chosen: Option<&[usize]>) -> bool {
+        match (&self.seen, chosen) {
+            (None, None) => true,
+            (Some(seen), Some(chosen)) => {
+                let found = placed(items, seen);
+                found.reach == Reach::Whole && found.path == chosen
+            }
+            _ => false,
+        }
+    }
+}
+
+/// `items` once the row at `from` was taken out and put in at `to`, as [`TreeMove`] tells it.
+fn moved_items(items: &[TreeItem], from: &[usize], to: &[usize]) -> Vec<TreeItem> {
+    fn rows_at<'a>(
+        items: &'a mut Vec<TreeItem>,
+        parent: &[usize],
+    ) -> Option<&'a mut Vec<TreeItem>> {
+        match parent.split_first() {
+            None => Some(items),
+            Some((first, rest)) => rows_at(&mut items.get_mut(*first)?.children, rest),
+        }
+    }
+    let mut items = items.to_vec();
+    let (Some((&taken, from_parent)), Some((&put, to_parent))) =
+        (from.split_last(), to.split_last())
+    else {
+        return items;
+    };
+    let Some(row) = rows_at(&mut items, from_parent)
+        .filter(|rows| taken < rows.len())
+        .map(|rows| rows.remove(taken))
+    else {
+        return items;
+    };
+    if let Some(rows) = rows_at(&mut items, to_parent) {
+        rows.insert(put.min(rows.len()), row);
+    }
+    items
 }
 
 /// The place among `rows` of the row under the ring at `ring`: if that row is hidden, the nearest shown row above it.
@@ -875,25 +1078,28 @@ impl RenderOnce for Tree {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let chosen = self.chosen.clone();
+        let items = Rc::new(std::mem::take(&mut self.items));
         let start = std::mem::take(&mut self.open_at_start);
         let state = window.use_keyed_state((self.id.clone(), "tree"), cx, |_, _| TreeState {
-            open: start,
+            open: start.iter().map(|path| keyed(&items, path)).collect(),
             ..TreeState::default()
         });
+        state.update(cx, |state, _| state.settle(&items));
         let opened = self.opened.clone();
         // The app chose another row: the rows above it open, so it is seen, and the ring goes there.
-        if state.read(cx).seen != chosen {
+        if !state.read(cx).saw(&items, chosen.as_deref()) {
+            let chosen_keyed = chosen.as_ref().map(|path| keyed(&items, path));
             let newly: Vec<Vec<usize>> = state.update(cx, |state, _| {
                 let mut newly = Vec::new();
                 if let Some(path) = &chosen {
                     for depth in 1..path.len() {
-                        if state.open.insert(path[..depth].to_vec()) {
+                        if state.open_row(&items, &path[..depth]) {
                             newly.push(path[..depth].to_vec());
                         }
                     }
-                    state.ring = path.clone();
+                    state.ring_to(&items, path);
                 }
-                state.seen = chosen.clone();
+                state.seen = chosen_keyed;
                 newly
             });
             // Told after this frame: the app draws again from there, not while it is drawn.
@@ -905,11 +1111,12 @@ impl RenderOnce for Tree {
                 });
             }
         }
-        let items = Rc::new(self.items);
-        let rows = shown_rows(&items, &state.read(cx).open);
-        let ring = ring_at(&rows, &state.read(cx).ring);
+        let rows = shown_rows(&items, &state.read(cx).open_at(&items));
+        let ring = ring_at(&rows, &state.read(cx).ring_at(&items));
+        let landing_now = state.read(cx).landing_at(&items);
         let focus = focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);
+        let toggled = Rc::clone(&items);
         let toggle = move |state: &Entity<TreeState>,
                            path: Vec<usize>,
                            open: bool,
@@ -917,9 +1124,9 @@ impl RenderOnce for Tree {
                            cx: &mut App| {
             state.update(cx, |state, cx| {
                 if open {
-                    state.open.insert(path.clone());
+                    state.open_row(&toggled, &path);
                 } else {
-                    state.open.remove(&path);
+                    state.close_row(&toggled, &path);
                 }
                 cx.notify();
             });
@@ -967,12 +1174,12 @@ impl RenderOnce for Tree {
                 );
                 let (picked, ringed, focus) = (self.pick.clone(), state.clone(), focus.clone());
                 let (holds, open) = (row.holds, row.open);
-                let landing = state
-                    .read(cx)
-                    .landing
+                let landing = landing_now
                     .as_ref()
                     .filter(|(over, _)| *over == row.path)
                     .map(|(_, zone)| *zone);
+                let (ring_items, click_items, over_items) =
+                    (Rc::clone(&items), Rc::clone(&items), Rc::clone(&items));
                 let carried = RowCarried {
                     tree: self.id.clone(),
                     from: row.path.clone(),
@@ -1014,7 +1221,7 @@ impl RenderOnce for Tree {
                             .on_click(move |_, window, cx| {
                                 cx.stop_propagation();
                                 window.focus(&chevron_focus, cx);
-                                opening.update(cx, |state, _| state.ring = path.clone());
+                                opening.update(cx, |state, _| state.ring_to(&ring_items, &path));
                                 chevron_toggle(&opening, path.clone(), !open, window, cx);
                             })
                     });
@@ -1046,7 +1253,7 @@ impl RenderOnce for Tree {
                         cx.stop_propagation();
                         window.focus(&focus, cx);
                         ringed.update(cx, |state, cx| {
-                            state.ring = path.clone();
+                            state.ring_to(&click_items, &path);
                             cx.notify();
                         });
                         if let Some(pick) = &picked {
@@ -1091,7 +1298,7 @@ impl RenderOnce for Tree {
                                     }
                                     zone => zone,
                                 };
-                                let landing = Some((over_path.clone(), zone));
+                                let landing = Some((keyed(&over_items, &over_path), zone));
                                 if over_state.read(cx).landing != landing {
                                     over_state.update(cx, |state, _| state.landing = landing);
                                     window.refresh();
@@ -1108,7 +1315,7 @@ impl RenderOnce for Tree {
                 std::iter::once(element).chain(coming).collect()
             })
             .collect();
-        let (keyed, pick, all, key_toggle) = (state.clone(), self.pick, Rc::clone(&items), toggle);
+        let (held, pick, all, key_toggle) = (state.clone(), self.pick, Rc::clone(&items), toggle);
         let key_moved = self.moved.clone();
         let (key_opened, drop_opened) = (self.opened.clone(), self.opened.clone());
         let (drop_state, drop_moved, drop_items, drop_tree) = (
@@ -1138,9 +1345,9 @@ impl RenderOnce for Tree {
                         return;
                     };
                     let from = {
-                        let state = keyed.read(cx);
-                        let rows = shown_rows(&all, &state.open);
-                        rows.get(ring_at(&rows, &state.ring))
+                        let state = held.read(cx);
+                        let rows = shown_rows(&all, &state.open_at(&all));
+                        rows.get(ring_at(&rows, &state.ring_at(&all)))
                             .map(|row| row.path.clone())
                     };
                     let Some(from) = from else {
@@ -1148,7 +1355,8 @@ impl RenderOnce for Tree {
                     };
                     if let Some(to) = keyed_move(&all, &from, event.keystroke.key.as_str()) {
                         cx.stop_propagation();
-                        row_moved(&keyed, (moved, key_opened.as_ref()), from, to, window, cx);
+                        let told = (moved, key_opened.as_ref());
+                        row_moved((&held, &all), told, from, to, window, cx);
                     }
                     return;
                 }
@@ -1157,9 +1365,9 @@ impl RenderOnce for Tree {
                 }
                 // Read as it stands now: a key held down asks again before the tree is drawn again.
                 let (rows, ring) = {
-                    let state = keyed.read(cx);
-                    let rows = shown_rows(&all, &state.open);
-                    let ring = ring_at(&rows, &state.ring);
+                    let state = held.read(cx);
+                    let rows = shown_rows(&all, &state.open_at(&all));
+                    let ring = ring_at(&rows, &state.ring_at(&all));
                     (rows, ring)
                 };
                 let asked = tree_asked(&rows, ring, event.keystroke.key.as_str());
@@ -1168,11 +1376,11 @@ impl RenderOnce for Tree {
                     return;
                 }
                 match asked {
-                    Some(TreeAsked::Ring(to)) => keyed.update(cx, |state, cx| {
-                        state.ring = rows[to].path.clone();
+                    Some(TreeAsked::Ring(to)) => held.update(cx, |state, cx| {
+                        state.ring_to(&all, &rows[to].path);
                         cx.notify();
                     }),
-                    Some(TreeAsked::Open(path, open)) => key_toggle(&keyed, path, open, window, cx),
+                    Some(TreeAsked::Open(path, open)) => key_toggle(&held, path, open, window, cx),
                     Some(TreeAsked::Choose) => {
                         if let (Some(pick), Some(row)) = (&pick, rows.get(ring)) {
                             pick(&row.path, window, cx);
@@ -1191,7 +1399,11 @@ impl RenderOnce for Tree {
                 }
             })
             .on_drop::<RowCarried>(move |carried, window, cx| {
-                let landing = drop_state.update(cx, |state, _| state.landing.take());
+                let landing = drop_state.update(cx, |state, _| {
+                    let landing = state.landing_at(&drop_items);
+                    state.landing = None;
+                    landing
+                });
                 window.refresh();
                 let (Some(moved), Some((over, zone))) = (&drop_moved, landing) else {
                     return;
@@ -1199,7 +1411,7 @@ impl RenderOnce for Tree {
                 if carried.tree != drop_tree {
                     return;
                 }
-                let rows = shown_rows(&drop_items, &drop_state.read(cx).open);
+                let rows = shown_rows(&drop_items, &drop_state.read(cx).open_at(&drop_items));
                 let Some(row) = rows.iter().find(|row| row.path == over) else {
                     return;
                 };
@@ -1207,7 +1419,8 @@ impl RenderOnce for Tree {
                 let at = dropped_at(row, zone, children);
                 if let Some(to) = moved_to(&carried.from, &at) {
                     let told = (moved, drop_opened.as_ref());
-                    row_moved(&drop_state, told, carried.from.clone(), to, window, cx);
+                    let kept = (&drop_state, drop_items.as_slice());
+                    row_moved(kept, told, carried.from.clone(), to, window, cx);
                 }
             })
             .children(elements)
@@ -1431,8 +1644,9 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{
-        Shown, TreeAsked, TreeItem, Zone, dropped_at, keyed_move, list_step, moved_to, pages_shown,
-        remapped, ring_at, shown_rows, tree_asked, zone_at,
+        Placed, Reach, Shown, Step, TreeAsked, TreeItem, TreeState, Zone, dropped_at, keyed,
+        keyed_move, list_step, moved_items, moved_to, pages_shown, placed, remapped, ring_at,
+        shown_rows, tree_asked, zone_at,
     };
 
     #[test]
@@ -1457,6 +1671,110 @@ mod tests {
             TreeItem::new("Projekte").children([TreeItem::new("Hauch"), TreeItem::new("Lirvel")]),
             TreeItem::new("Notizen"),
         ]
+    }
+
+    #[test]
+    fn a_kept_way_follows_keys_past_rows_that_came_and_ends_where_its_row_is_gone() {
+        let folder = |name: &'static str| {
+            TreeItem::new(name)
+                .key(name)
+                .children([TreeItem::new("a").key("a")])
+        };
+        let before = [folder("src"), folder("docs")];
+        let kept = keyed(&before, &[1, 0]);
+        assert_eq!(kept, vec![Step::Key("docs".into()), Step::Key("a".into())]);
+        let after = [folder(".git"), folder("src"), folder("docs")];
+        assert_eq!(
+            placed(&after, &kept),
+            Placed {
+                path: vec![2, 0],
+                reach: Reach::Whole
+            }
+        );
+        let gone = [folder("src")];
+        assert_eq!(placed(&gone, &kept).reach, Reach::Gone);
+        let unread = [TreeItem::new("docs").key("docs").branch()];
+        assert_eq!(
+            placed(&unread, &kept),
+            Placed {
+                path: vec![0],
+                reach: Reach::Coming
+            },
+            "inside a branch still being read, it may lead on"
+        );
+        // Without keys, places as before.
+        let plain = [TreeItem::new("x"), TreeItem::new("y")];
+        assert_eq!(keyed(&plain, &[1]), vec![Step::At(1)]);
+        assert_eq!(placed(&plain, &[Step::At(1)]).path, vec![1]);
+    }
+
+    #[test]
+    fn what_is_kept_waits_for_rows_not_there_yet_and_is_held_by_keys_once_they_come() {
+        let mut state = TreeState {
+            open: HashSet::from([vec![Step::At(1)], vec![Step::At(1), Step::At(0)]]),
+            ..TreeState::default()
+        };
+        // Drawn first with no rows, while the app reads them: nothing open is forgotten.
+        state.settle(&[]);
+        assert_eq!(state.open.len(), 2);
+        let folder = |name: &'static str| {
+            TreeItem::new(name).key(name).children([TreeItem::new("lib")
+                .key("lib")
+                .children([TreeItem::new("x")])])
+        };
+        let rows = [folder("docs"), folder("src")];
+        state.settle(&rows);
+        assert_eq!(state.open_at(&rows), HashSet::from([vec![1], vec![1, 0]]));
+        // Held by keys now: a row coming before src leaves src and its lib open.
+        let more = [folder(".git"), folder("docs"), folder("src")];
+        state.settle(&more);
+        assert_eq!(state.open_at(&more), HashSet::from([vec![2], vec![2, 0]]));
+    }
+
+    #[test]
+    fn a_key_two_rows_share_names_neither() {
+        let rows = [
+            TreeItem::new("a").key("same"),
+            TreeItem::new("b").key("same"),
+        ];
+        assert_eq!(keyed(&rows, &[1]), vec![Step::At(1)]);
+    }
+
+    #[test]
+    fn the_row_chosen_is_seen_by_where_it_leads_not_how_its_way_was_kept() {
+        let unread = [TreeItem::new("src").key("src").branch()];
+        let mut state = TreeState {
+            seen: Some(keyed(&unread, &[0, 0])),
+            ..TreeState::default()
+        };
+        assert_eq!(state.seen, Some(vec![Step::Key("src".into()), Step::At(0)]));
+        let read = [TreeItem::new("src")
+            .key("src")
+            .branch()
+            .children([TreeItem::new("main.rs").key("main.rs")])];
+        assert!(
+            state.saw(&read, Some(&[0, 0])),
+            "the same row, once its rows came: not chosen again"
+        );
+        assert!(!state.saw(&read, Some(&[0])));
+        state.seen = None;
+        assert!(state.saw(&read, None));
+    }
+
+    #[test]
+    fn a_move_is_made_on_a_copy_as_the_app_will_make_it() {
+        let items = [
+            TreeItem::new("A")
+                .key("A")
+                .children([TreeItem::new("a").key("a")]),
+            TreeItem::new("B").key("B"),
+        ];
+        let after = moved_items(&items, &[1], &[0, 1]);
+        assert_eq!(after.len(), 1);
+        assert_eq!(
+            keyed(&after, &[0, 1]),
+            vec![Step::Key("A".into()), Step::Key("B".into())]
+        );
     }
 
     #[test]

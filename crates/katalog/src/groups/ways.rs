@@ -95,7 +95,12 @@ fn tree(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
 fn tree_read(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     // Entries are read once a folder opens (`on_open`):
     // `src` is still reading, a .gitignore sets `target` aside.
-    let folder = |name: &'static str| TreeItem::new(name).icon(IconName::Folder).branch();
+    let folder = |name: &'static str| {
+        TreeItem::new(name)
+            .key(name)
+            .icon(IconName::Folder)
+            .branch()
+    };
     div()
         .w(grown(300.))
         .child(
@@ -106,7 +111,10 @@ fn tree_read(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                     folder("src"),
                     folder("docs"),
                     folder("target").faint(),
-                    TreeItem::new("Cargo.toml").icon(IconName::File).leaf(),
+                    TreeItem::new("Cargo.toml")
+                        .key("Cargo.toml")
+                        .icon(IconName::File)
+                        .leaf(),
                 ],
             )
             .open_at_start([vec![0]])
@@ -120,7 +128,9 @@ fn tree_items(nodes: &[super::Node]) -> Vec<TreeItem> {
     nodes
         .iter()
         .map(|node| {
-            let item = TreeItem::new(node.name).children(tree_items(&node.children));
+            let item = TreeItem::new(node.name)
+                .key(node.name)
+                .children(tree_items(&node.children));
             if node.folder {
                 item.icon(IconName::Folder)
             } else {
