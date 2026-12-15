@@ -31,8 +31,7 @@ use schimmer::parts::{
 };
 use schimmer::parts::{
     AspectRatio, BarChart, Carousel, CodeView, ColorField, ColorNames, ColorPicker, Datelike as _,
-    Dock, DockArea, DockTab, Gauge, LineChart, Markdown, PieChart, ScrollArea, Series, Sparkline,
-    Weekday,
+    Gauge, LineChart, Markdown, PieChart, ScrollArea, Series, Sparkline, Weekday,
 };
 use schimmer::shell::{
     self, Anchor, Colours, Float, Ground, OwnColours, Page, Palette, Rail, Shell, Side, Slab,
@@ -126,8 +125,6 @@ struct Gallery {
     step: usize,
     folder: Option<Vec<usize>>,
     voice_row: Option<usize>,
-    /// The page "Raum": the dock's areas, each its tabs and the one shown.
-    dock: Vec<(Vec<&'static str>, usize)>,
     /// The page "Farbe": the colour chosen, and the accent's.
     colour: Hsla,
     accent: Hsla,
@@ -1445,45 +1442,9 @@ impl Gallery {
             .into_any_element()
     }
 
-    /// The page "Raum": a scroll area with Schimmer's scrollbar, a dock, a frame of a fixed shape (card #213).
+    /// The page "Raum": a scroll area with Schimmer's scrollbar and a frame of a fixed shape (card #213).
     fn room(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::of(cx);
-        let pick = Self::setter(cx, |gallery, (area, tab): (usize, usize)| {
-            gallery.dock[area].1 = tab
-        });
-        let shift = Self::setter(cx, |gallery, (from, tab, to): (usize, usize, usize)| {
-            let title = gallery.dock[from].0.remove(tab);
-            let (tabs, chosen) = &mut gallery.dock[from];
-            // The tab shown stays shown where one before it left.
-            if tab < *chosen {
-                *chosen -= 1;
-            }
-            *chosen = (*chosen).min(tabs.len().saturating_sub(1));
-            gallery.dock[to].0.push(title);
-            gallery.dock[to].1 = gallery.dock[to].0.len() - 1;
-        });
-        let mut dock = Dock::new("dock", "Arbeitsbereich", "Breite")
-            .on_pick(move |area, tab, _, cx| pick((area, tab), cx))
-            .on_move(move |from, tab, to, _, cx| shift((from, tab, to), cx));
-        let sides = ["Links", "Mitte", "Rechts"];
-        for (place, (tabs, chosen)) in self.dock.iter().enumerate() {
-            dock = dock.area(
-                DockArea::new(
-                    sides[place % sides.len()],
-                    tabs.iter().map(|title| {
-                        DockTab::new(
-                            *title,
-                            *title,
-                            div()
-                                .text_sm()
-                                .text_color(palette.quiet)
-                                .child(format!("Was „{title}“ zeigt.")),
-                        )
-                    }),
-                )
-                .chosen(*chosen),
-            );
-        }
         let lines = v_flex().gap(px(6.)).children((1..=40).map(|line| {
             div()
                 .text_sm()
@@ -1492,11 +1453,6 @@ impl Gallery {
         v_flex()
             .gap(px(16.))
             .child(Statement::new("Raum.").lead("Bereiche, die man schiebt, rollt und zieht."))
-            .child(
-                Card::new()
-                    .title("Dock")
-                    .child(div().h(px(240.)).child(dock)),
-            )
             .child(
                 h_flex()
                     .items_start()
@@ -2277,11 +2233,6 @@ fn main() {
                     slide: 0,
                     colour: hsla(0.56, 0.62, 0.5, 1.),
                     accent: hsla(0.05, 0.8, 0.54, 1.),
-                    dock: vec![
-                        (vec!["Stimmen", "Sätze"], 0),
-                        (vec!["Inspektor"], 0),
-                        (vec!["Verlauf", "Quellen"], 1),
-                    ],
                     span: (
                         NaiveDate::from_ymd_opt(2026, 12, 3),
                         NaiveDate::from_ymd_opt(2026, 12, 9),

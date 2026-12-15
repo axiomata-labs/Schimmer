@@ -1,4 +1,4 @@
-//! Room and colour: a scroll area, a dock, things dragged into another order, a frame of a fixed shape, a colour
+//! Room and colour: a scroll area, a studio's panes, things dragged into another order, a frame of a fixed shape, a colour
 //! picker.
 
 use std::rc::Rc;
@@ -7,10 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
-    Alive, AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, Dock, DockArea,
-    DockTab, ImageCrop, LaneMove, MenuItem, PaneDrop, PaneGroup, PaneNode, PaneSide, PaneSplit,
-    PaneTab, PaneTarget, Panes, Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove,
-    SplitWay, grown,
+    Alive, AspectRatio, Badge, BadgeTone, ColorField, ColorNames, ColorPicker, ImageCrop, LaneMove,
+    MenuItem, PaneDrop, PaneGroup, PaneNode, PaneSide, PaneSplit, PaneTab, PaneTarget, Panes,
+    Plane, ScrollArea, SortBoard, SortItem, SortLane, SortMove, SplitWay, grown,
 };
 
 use schimmer::grid::Columns;
@@ -45,11 +44,6 @@ pub fn group() -> Group {
                 about: "Cards fill each column from the top: no hole is left beside a short card. As many \
                         columns as fit its own width.",
                 states: vec![state!("Columns", columns)],
-            },
-            Entry {
-                title: "Dock",
-                about: "Areas with tabs side by side; a tab moves by dragging or with ⌥← ⌥→.",
-                states: vec![state!("Dock", dock)],
             },
             Entry {
                 title: "Panes",
@@ -108,40 +102,6 @@ fn scroll_area(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(grown(260.))
         .child(ScrollArea::new("lines", "Lines", lines).height(160.))
-        .into_any_element()
-}
-
-fn dock(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
-    let pick = ctx.set(|store, (area, tab): (usize, usize)| store.dock[area].1 = tab);
-    let shift = ctx.set(|store, (from, tab, to): (usize, usize, usize)| {
-        if from >= store.dock.len() || to >= store.dock.len() || tab >= store.dock[from].0.len() {
-            return;
-        }
-        let title = store.dock[from].0.remove(tab);
-        let (tabs, chosen) = &mut store.dock[from];
-        if tab < *chosen {
-            *chosen -= 1;
-        }
-        *chosen = (*chosen).min(tabs.len().saturating_sub(1));
-        store.dock[to].0.push(title);
-        store.dock[to].1 = store.dock[to].0.len() - 1;
-    });
-    let mut dock = Dock::new("dock", "Workspace", "Width")
-        .on_pick(move |area, tab, _, cx| pick((area, tab), cx))
-        .on_move(move |from, tab, to, _, cx| shift((from, tab, to), cx));
-    for (place, (tabs, chosen)) in ctx.store.dock.iter().enumerate() {
-        let name = ["Left", "Middle", "Right"][place % 3];
-        let area = DockArea::new(
-            name,
-            tabs.iter()
-                .map(|title| DockTab::new(*title, *title, div().child(*title))),
-        );
-        dock = dock.area(area.chosen(*chosen));
-    }
-    div()
-        .w(grown(560.))
-        .h(grown(180.))
-        .child(dock)
         .into_any_element()
 }
 

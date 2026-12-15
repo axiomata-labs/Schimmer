@@ -609,6 +609,7 @@ impl Palette {
     }
 
     /// The editor's cursor, and the glow and the streak it leaves: the app's scheme's, or the accent.
+    #[cfg_attr(not(feature = "editor"), allow(dead_code))]
     pub(crate) fn cursor(&self) -> Hsla {
         self.code.cursor.unwrap_or(self.accent)
     }

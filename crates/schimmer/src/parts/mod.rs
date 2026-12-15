@@ -154,7 +154,7 @@ pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;
 pub use sort::{LaneMove, SortBoard, SortItem, SortLane, SortMove};
-pub use space::{AREA_LEAST, AspectRatio, Dock, DockArea, DockTab, ScrollArea};
+pub use space::{AspectRatio, ScrollArea};
 pub use split::{Split, SplitWay};
 pub use statement::{STATEMENT_SIZE, Statement};
 pub use structure::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove};

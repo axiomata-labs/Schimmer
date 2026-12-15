@@ -151,7 +151,6 @@ pub struct Store {
     pub time: Entity<TimeFieldState>,
     pub tags: Vec<SharedString>,
     pub shortcut: Option<SharedString>,
-    pub dock: Vec<(Vec<&'static str>, usize)>,
     /// The panes sample's tree, the group with the focus, and how many groups a split has made.
     pub panes: tree::Pane,
     pub panes_focus: String,
@@ -393,11 +392,6 @@ impl Store {
             time: cx.new(|cx| TimeFieldState::new(window, cx)),
             tags: vec!["Jazz".into(), "Soul".into()],
             shortcut: Some("cmd-shift-k".into()),
-            dock: vec![
-                (vec!["Voices", "Sentences"], 0),
-                (vec!["Inspector"], 0),
-                (vec!["History"], 0),
-            ],
             panes: space::studio(),
             panes_focus: "code".into(),
             panes_made: 0,
