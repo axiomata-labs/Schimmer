@@ -21,7 +21,7 @@ a key to an editor's surface.
 - **The shell**
   - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top.
   - Slabs give way as drawers when the window narrows, or fold out of the row by hand behind a tab on their
-    neighbour's edge, and floats lie over the page.
+    neighbour's edge, and floats lie over the window or over one slab, which they follow (`Float::over_slab`).
   - The system's blur is masked to the slabs.
   - A margin around them resizes the window, with its own frame on Linux.
 - **The parts a full GUI framework needs**

@@ -130,6 +130,9 @@ const UNDER_HEAD: f32 = 8.;
 /// in from the side at a corner, px.
 const FLOAT_EDGE: f32 = 8.;
 const FLOAT_INSET: f32 = MARGIN + 24.;
+/// How far a float over a slab stands from the slab's bottom or top, and from its side at a corner, px.
+const SLAB_FLOAT_EDGE: f32 = 12.;
+const SLAB_FLOAT_INSET: f32 = SLAB_PADDING;
 /// What a slab keeps free round its content, px.
 pub const SLAB_PADDING: f32 = 24.;
 /// The least a slab asks for where the app says nothing, px.
@@ -585,11 +588,13 @@ impl Slab {
     }
 }
 
-/// A small slab floating over the others, anchored to the window: a pill of keys, a palette, a player.
+/// A small slab floating over the others, anchored to the window — or to one slab ([`Float::over_slab`]): a pill of
+/// keys, a palette, a player, a page's status.
 pub struct Float {
     id: SharedString,
     content: AnyElement,
     anchor: Anchor,
+    slab: Option<SharedString>,
 }
 
 impl Float {
@@ -598,11 +603,24 @@ impl Float {
             id: id.into(),
             content: content.into_any_element(),
             anchor: Anchor::TopRight,
+            slab: None,
         }
     }
 
     pub fn anchor(mut self, anchor: Anchor) -> Self {
         self.anchor = anchor;
+        self
+    }
+
+    /// Anchored to the slab `slab` instead of the window: its anchor is that slab's corner or edge — `Anchor::Bottom`
+    /// is the middle of the slab's foot —, and it goes where the slab goes, as its neighbours fold, glide or are
+    /// dragged wider. It floats over the slab's content, which scrolls under it: a slab whose last row must stay in
+    /// view leaves room for it at its foot. At the top it lies over the slab's head, if it has one — the foot is
+    /// where it belongs. It stays within the slab: wider than the slab at its narrowest, it would reach under the
+    /// neighbour. It shows while the slab does — not while the slab is folded away or a drawer that is closed — and
+    /// a slab the shell does not hold shows it nowhere.
+    pub fn over_slab(mut self, slab: impl Into<SharedString>) -> Self {
+        self.slab = Some(slab.into());
         self
     }
 }
@@ -1207,6 +1225,11 @@ impl RenderOnce for Shell {
             in_row_at[*index] = width.is_some();
         }
         let mut tabs = fold_tabs(&self.slabs, &in_row_at, foldable, &palette, window, cx);
+        // Floats over a slab are drawn in it, so they go where it goes; the others float over the window.
+        let (mut over_slabs, floats): (Vec<Float>, Vec<Float>) = self
+            .floats
+            .into_iter()
+            .partition(|float| float.slab.is_some());
         let mut widths = laid.widths.into_iter();
         for (index, slab) in self.slabs.into_iter().enumerate() {
             if !shown.contains(&index) {
@@ -1223,6 +1246,18 @@ impl RenderOnce for Shell {
             // Where it glides, the gap beside it goes with it: after it, or before it where it is the last.
             let gap_after = in_row_at[index + 1..].contains(&true);
             let held = tabs.remove(&index).unwrap_or_default();
+            let over: Vec<AnyElement> = over_slabs
+                .extract_if(.., |float| float.slab.as_ref() == Some(&slab.id))
+                .map(|float| float_view(float, &palette, &spots, &state).into_any_element())
+                .collect();
+            // In a scope of their own: a float may share its id with its slab's content.
+            let over = (!over.is_empty()).then(|| {
+                div()
+                    .id(SharedString::from(format!("{}-floats", slab.id)))
+                    .absolute()
+                    .inset_0()
+                    .children(over)
+            });
             match width {
                 Some(width) => {
                     drawer_in_row |= drawer.as_ref() == Some(&slab.id);
@@ -1236,6 +1271,7 @@ impl RenderOnce for Shell {
                     let gap_gone = px(-GAP * glide);
                     row_slabs.push(
                         slab_view(slab, Some(width), lights, held, &palette, &spots, &state)
+                            .children(over)
                             .when(moving, |slab| {
                                 let slab = slab.opacity(1. - glide);
                                 if gap_after {
@@ -1256,6 +1292,7 @@ impl RenderOnce for Shell {
                     if drawer.as_ref() == Some(&slab.id) {
                         let min = slab.min;
                         let view = slab_view(slab, None, None, held, &palette, &spots, &state)
+                            .children(over)
                             .shadow(palette.float_shadow())
                             .into_any_element();
                         open_drawer = Some((min, view));
@@ -1374,8 +1411,7 @@ impl RenderOnce for Shell {
                 .child(rail),
         };
 
-        let floats: Vec<AnyElement> = self
-            .floats
+        let floats: Vec<AnyElement> = floats
             .into_iter()
             .map(|float| float_view(float, &palette, &spots, &state).into_any_element())
             .collect();
@@ -1886,19 +1922,25 @@ fn fold_tab(
 
 fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<State>) -> Div {
     let place = div().absolute();
+    // Over a slab, measured from the slab's own edges; else from the window's.
+    let (edge, inset) = if float.slab.is_some() {
+        (SLAB_FLOAT_EDGE, SLAB_FLOAT_INSET)
+    } else {
+        (FLOAT_EDGE, FLOAT_INSET)
+    };
     let place = match float.anchor {
-        Anchor::TopRight => place.top(px(FLOAT_EDGE)).right(px(FLOAT_INSET)),
-        Anchor::TopLeft => place.top(px(FLOAT_EDGE)).left(px(FLOAT_INSET)),
+        Anchor::TopRight => place.top(px(edge)).right(px(inset)),
+        Anchor::TopLeft => place.top(px(edge)).left(px(inset)),
         Anchor::Top => place
-            .top(px(FLOAT_EDGE))
+            .top(px(edge))
             .left_0()
             .right_0()
             .flex()
             .justify_center(),
-        Anchor::BottomRight => place.bottom(px(FLOAT_EDGE)).right(px(FLOAT_INSET)),
-        Anchor::BottomLeft => place.bottom(px(FLOAT_EDGE)).left(px(FLOAT_INSET)),
+        Anchor::BottomRight => place.bottom(px(edge)).right(px(inset)),
+        Anchor::BottomLeft => place.bottom(px(edge)).left(px(inset)),
         Anchor::Bottom => place
-            .bottom(px(FLOAT_EDGE))
+            .bottom(px(edge))
             .left_0()
             .right_0()
             .flex()
@@ -2553,11 +2595,11 @@ mod tests {
 
     use gpui_kit::assets::IconName;
     use gpui_kit::{
-        AppContext as _, Context, IntoElement, Render, TestAppContext, VisualTestContext, Window,
-        WindowOptions, div,
+        AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, Pixels, Render,
+        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
     };
 
-    use super::{Page, Rail, Shell, Slab, fold_to};
+    use super::{Anchor, Float, Page, Rail, SLAB_PADDING, Shell, Slab, fold_to};
     use crate::motion::Turning;
     use crate::testing::Opened as _;
 
@@ -2599,6 +2641,57 @@ mod tests {
             fold.shown(false),
             (1., false),
             "folded already, nothing moves"
+        );
+    }
+
+    /// A window with a list and a page beside it, and a status pill over the page's foot.
+    struct WithStatus;
+
+    impl Render for WithStatus {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let marked = |name: &'static str| div().debug_selector(move || name.into()).size_full();
+            let status = div()
+                .debug_selector(|| "status".into())
+                .w(px(60.))
+                .h(px(20.));
+            Shell::new("status")
+                .slab(Slab::new("list", marked("list")).width(Some(300.)))
+                .slab(Slab::new("page", marked("page")))
+                .float(
+                    Float::new("status", status)
+                        .anchor(Anchor::Bottom)
+                        .over_slab("page"),
+                )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_float_over_a_slab_stands_in_the_middle_of_its_foot(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| WithStatus)
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let page = visual.debug_bounds("page").expect("the page is drawn");
+        let list = visual.debug_bounds("list").expect("the list is drawn");
+        let status = visual.debug_bounds("status").expect("the status is drawn");
+        let middle = |bounds: Bounds<Pixels>| bounds.origin.x + bounds.size.width / 2.;
+        assert!(
+            (middle(status) - middle(page)).abs() < px(1.),
+            "the status ({status:?}) stands in the middle of the page ({page:?}), not of the window"
+        );
+        assert!(status.origin.x > list.origin.x + list.size.width);
+        assert!(
+            status.origin.y + status.size.height
+                > page.origin.y + page.size.height - px(SLAB_PADDING),
+            "the status ({status:?}) stands at the page's foot ({page:?})"
         );
     }
 
