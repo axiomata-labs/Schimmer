@@ -43,6 +43,8 @@ pub use dock::{DOCK_HEIGHT, DockBar};
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub(crate) use paint::OnCode;
+#[cfg(any(feature = "editor", feature = "terminal"))]
+pub(crate) use paint::letter_on;
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
 
 use crate::motion::{FOLDS, Turning};

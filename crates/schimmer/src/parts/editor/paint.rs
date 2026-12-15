@@ -13,7 +13,7 @@ use super::model::{
     Geometry, Minimap, ModeTone, Severity,
 };
 use crate::parts::lines::Token;
-use crate::shell::Palette;
+use crate::shell::{Palette, letter_on};
 
 /// The room between the gutter's numbers and the text, px.
 const GUTTER_GAP: f32 = 16.;
@@ -36,6 +36,9 @@ const SLIDER_HOVER: f32 = 0.12;
 const CURSOR_LINE: f32 = 2.;
 /// How strongly the cursor's line is tinted, of the ink.
 const CURRENT_LINE: f32 = 0.05;
+/// How much stronger a faint wash is — the cursor's line, the minimap's slider, a resting mode's pill — where the
+/// system asks for more contrast.
+const CONTRAST_WASH: f32 = 2.;
 /// How strongly indent guides show, and the guide round the cursor, of the ink.
 const GUIDE: f32 = 0.16;
 const ACTIVE_GUIDE: f32 = 0.4;
@@ -72,9 +75,10 @@ const MODE_QUIET: f32 = 0.08;
 const MODE_TINT: f32 = 0.16;
 const MODE_CHOSEN: f32 = 0.24;
 const REC_DOT: f32 = 3.;
-/// The room between a recording's dot and its register, and round the pill's group on its well, px.
+/// The room between a recording's dot and its register, px.
 const REC_GAP: f32 = 3.;
-const WELL_PAD: f32 = 3.;
+/// The room round the pill's group on the ground it covers the text with, px.
+const UNDER_PAD: f32 = 3.;
 /// A hairline: the edge above the bottom row, a pill's border, px.
 const HAIRLINE: f32 = 1.;
 /// How thick a snippet's stop that takes no cell is drawn, px.
@@ -104,6 +108,8 @@ const GLOW_BLUR: f32 = 8.;
 /// How an editor is drawn this frame.
 pub(super) struct Drawing {
     pub palette: Palette,
+    /// The ground the rows are seen on, opaque: what covers them is filled with it.
+    pub ground: Hsla,
     pub font: Font,
     pub font_size: Pixels,
     pub cell: Size<Pixels>,
@@ -379,12 +385,12 @@ impl Drawing {
         };
         let frame = &screen.frame;
         let inner = geometry.inner;
-        // The rows end above the bottom row where it is laid over them: the well's own ground shows there.
+        // The rows end above the bottom row where it is laid over them: the editor's own ground shows there.
         let rows_bottom = geometry
             .command
             .map_or(inner.bottom(), |row| row.top().min(inner.bottom()));
         let rows_room = Bounds::from_corners(inner.origin, point(geometry.text_right, rows_bottom));
-        // The rows end where the pinned heads do: the well's own ground shows under the heads, never a row.
+        // The rows end where the pinned heads do: the editor's own ground shows under the heads, never a row.
         let under_heads = Bounds::from_corners(
             point(inner.left(), geometry.sticky_bottom(frame)),
             point(geometry.text_right, rows_bottom),
@@ -452,6 +458,22 @@ impl Drawing {
         }
     }
 
+    /// The ink as a wash this `strength`, stronger where the system asks for more contrast: for what is told from the
+    /// ground by a wash alone.
+    fn faint(&self, strength: f32) -> Hsla {
+        self.palette.ink.opacity(if self.palette.contrast {
+            strength * CONTRAST_WASH
+        } else {
+            strength
+        })
+    }
+
+    /// What the cursor's line is tinted with: the app's scheme of code's, or a wash of the ink.
+    fn line_wash(&self) -> Hsla {
+        let own = self.palette.code.current_line;
+        own.unwrap_or_else(|| self.faint(CURRENT_LINE))
+    }
+
     /// The rows: the cursor's line tinted, the marks, the guides, the text, the gutter, the waves, the pills.
     fn paint_rows(
         &self,
@@ -476,10 +498,7 @@ impl Drawing {
                         point(inner.left(), top),
                         size(geometry.text_right - inner.left(), self.cell.height),
                     ),
-                    palette
-                        .code
-                        .current_line
-                        .unwrap_or(palette.ink.opacity(CURRENT_LINE)),
+                    self.line_wash(),
                 ));
             }
         }
@@ -762,7 +781,8 @@ impl Drawing {
     }
 
     /// The mode's pill with its right end at `right_middle`'s x, centred on its y; before it what is half typed,
-    /// before that the register a macro is recorded into. On a well of its own where it `floats` over the text.
+    /// before that the register a macro is recorded into. On the editor's ground, opaque, where it `floats` over the
+    /// text.
     fn paint_mode(
         &self,
         mode: &EditorMode,
@@ -788,7 +808,7 @@ impl Drawing {
                 .shape_line(text, font_size, &[run], None)
         };
         let (ground, ink, edge) = match mode.tone {
-            ModeTone::Normal => (palette.ink.opacity(MODE_QUIET), palette.quiet, None),
+            ModeTone::Normal => (self.faint(MODE_QUIET), palette.quiet, None),
             ModeTone::Insert => (palette.accent, palette.accent_ink, None),
             ModeTone::Replace => (
                 palette.accent.opacity(MODE_TINT),
@@ -821,14 +841,12 @@ impl Drawing {
             left
         });
         if floats {
-            let well = Bounds::from_corners(
-                point(left - px(MODE_GAP), top - px(WELL_PAD)),
-                point(pill.right() + px(WELL_PAD), pill.bottom() + px(WELL_PAD)),
+            let under = Bounds::from_corners(
+                point(left - px(MODE_GAP), top - px(UNDER_PAD)),
+                point(pill.right() + px(UNDER_PAD), pill.bottom() + px(UNDER_PAD)),
             );
-            // The well's ground as it shows over its card, solid: the text under the pill does not show through.
-            let radius = well.size.height / 2.;
-            window.paint_quad(fill(well, palette.card.alpha(1.)).corner_radii(radius));
-            window.paint_quad(fill(well, palette.well).corner_radii(radius));
+            // Opaque: the text under the pill does not show through.
+            window.paint_quad(fill(under, self.ground).corner_radii(under.size.height / 2.));
         }
         let mut quad = fill(pill, ground).corner_radii(height / 2.);
         if let Some(edge) = edge {
@@ -1016,10 +1034,7 @@ impl Drawing {
         let frame = &screen.frame;
         let focused = screen.focus.is_focused(window) && window.is_window_active();
         let colour = self.palette.cursor();
-        let ground = Hsla {
-            a: 1.,
-            ..self.palette.code_ground()
-        };
+        let letter = letter_on(colour, self.ground);
         let origin = point(geometry.text_left, geometry.inner.top());
         for (index, cursor) in frame.cursors.iter().enumerate() {
             let under = cursor
@@ -1048,7 +1063,7 @@ impl Drawing {
             if index == 0
                 && let Some(marked) = &screen.marked
             {
-                self.paint_marked(&marked.text, place, ground, window, cx);
+                self.paint_marked(&marked.text, place, self.ground, window, cx);
                 continue;
             }
             let rect = cursor_rect(
@@ -1082,11 +1097,11 @@ impl Drawing {
                 && glide.is_none()
                 && let Some((text, _)) = under.filter(|(text, _)| !text.trim().is_empty())
             {
-                // The character under the block, in the ground's colour so it reads on the cursor.
+                // The character under the block, as if cut out of it.
                 let run = TextRun {
                     len: text.len(),
                     font: self.font.clone(),
-                    color: ground,
+                    color: letter,
                     background_color: None,
                     underline: None,
                     strikethrough: None,
@@ -1178,9 +1193,7 @@ impl Drawing {
         for (row, (top, room)) in frame.sticky.iter().zip(geometry.sticky_rooms(frame)) {
             window.with_content_mask(Some(ContentMask { bounds: room }), |window| {
                 if self.current_line && row.current {
-                    let line = self.palette.code.current_line;
-                    let line = line.unwrap_or(self.palette.ink.opacity(CURRENT_LINE));
-                    window.paint_quad(fill(room, line));
+                    window.paint_quad(fill(room, self.line_wash()));
                 }
                 self.paint_row(row, top, geometry, screen.gutter_hovered, window, cx);
             });
@@ -1238,7 +1251,7 @@ impl Drawing {
                 point(bounds.left(), bounds.top() + minimap.slider_top),
                 size(bounds.size.width, minimap.slider_height),
             ),
-            palette.ink.opacity(strength),
+            self.faint(strength),
         ));
     }
 }

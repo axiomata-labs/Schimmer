@@ -114,19 +114,34 @@ fn luminance(colour: Hsla) -> f32 {
     0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
 }
 
+/// `top` laid over `ground` by its own alpha, as an opaque colour: how a see-through ground shows on what it lies on.
+pub(crate) fn laid(top: Hsla, ground: Hsla) -> Hsla {
+    let (top, ground) = (top.to_rgb(), ground.to_rgb());
+    let blend = |a: f32, b: f32| a * top.a + b * (1. - top.a);
+    Rgba {
+        r: blend(top.r, ground.r),
+        g: blend(top.g, ground.g),
+        b: blend(top.b, ground.b),
+        a: 1.,
+    }
+    .into()
+}
+
 /// The contrast ratio (WCAG) of `ink` laid over `ground` as an opaque colour, 1 to 21.
 pub(crate) fn contrast_ratio(ink: Hsla, ground: Hsla) -> f32 {
-    let (ink, ground) = (ink.to_rgb(), ground.opacity(1.).to_rgb());
-    // Each channel laid over the ground by the ink's own alpha.
-    let blend = |a: f32, b: f32| a * ink.a + b * (1. - ink.a);
-    let laid = Rgba {
-        r: blend(ink.r, ground.r),
-        g: blend(ink.g, ground.g),
-        b: blend(ink.b, ground.b),
-        a: 1.,
-    };
-    let (laid, ground) = (luminance(laid.into()), luminance(ground.into()));
+    let (laid, ground) = (luminance(laid(ink, ground)), luminance(ground));
     (laid.max(ground) + 0.05) / (laid.min(ground) + 0.05)
+}
+
+/// The colour of a character under a block cursor in `cursor`'s colour: the opaque `ground` it stands on, as if cut out
+/// of the block — or the ink that reads on the block, where the ground would not.
+#[cfg_attr(not(any(feature = "editor", feature = "terminal")), allow(dead_code))]
+pub(crate) fn letter_on(cursor: Hsla, ground: Hsla) -> Hsla {
+    if contrast_ratio(ground, cursor) >= READABLE {
+        ground
+    } else {
+        ink_on(cursor)
+    }
 }
 
 /// `colour` made lighter or darker, a step at a time, until `ink` on it — or it on `ink`, the same ratio — reads.
@@ -614,6 +629,26 @@ impl Palette {
         self.code.ground.unwrap_or(self.well)
     }
 
+    /// The ground an editor draws of its own: where it lies `flat`, only the app's scheme's, if it gives one.
+    #[cfg_attr(not(feature = "editor"), allow(dead_code))]
+    pub(crate) fn own_ground(&self, flat: bool) -> Option<Hsla> {
+        if flat {
+            self.code.ground
+        } else {
+            Some(self.code_ground())
+        }
+    }
+
+    /// The opaque colour seen where a part draws `ground` of its own — or none, and what it lies on is its ground: the
+    /// card being laid out around it, else the slab. For what must cover the words under it and for words cut out of
+    /// a block, where a see-through ground would be black. Asked while the part is laid out, as [`OnCard`] counts.
+    #[cfg_attr(not(any(feature = "editor", feature = "terminal")), allow(dead_code))]
+    pub(crate) fn solid_ground(&self, ground: Option<Hsla>, cx: &App) -> Hsla {
+        let on_card = cx.try_global::<OnCards>().is_some_and(|cards| cards.0 > 0);
+        let under = if on_card { self.card } else { self.slab }.alpha(1.);
+        ground.map_or(under, |ground| laid(ground, under))
+    }
+
     /// The editor's cursor, and the glow and the streak it leaves: the app's scheme's, or the accent.
     #[cfg_attr(not(feature = "editor"), allow(dead_code))]
     pub(crate) fn cursor(&self) -> Hsla {
@@ -923,19 +958,6 @@ mod tests {
         })
     }
 
-    /// `top` laid over `ground` by its alpha, as an opaque colour.
-    fn laid(top: Hsla, ground: Hsla) -> Hsla {
-        let (top, ground) = (top.to_rgb(), ground.opacity(1.).to_rgb());
-        let blend = |a: f32, b: f32| a * top.a + b * (1. - top.a);
-        Rgba {
-            r: blend(top.r, ground.r),
-            g: blend(top.g, ground.g),
-            b: blend(top.b, ground.b),
-            a: 1.,
-        }
-        .into()
-    }
-
     /// WCAG's least contrast for what marks a control's state (1.4.11).
     const MARKS: f32 = 3.;
 
@@ -1002,6 +1024,94 @@ mod tests {
             Some(FontWeight::SEMIBOLD),
             "the library's weight stays"
         );
+    }
+
+    #[test]
+    fn a_flat_editor_draws_only_the_ground_of_the_apps_scheme() {
+        let mut palette = library(false);
+        assert_eq!(palette.own_ground(false), Some(palette.well));
+        assert_eq!(palette.own_ground(true), None);
+        let mocha = hsla(0.67, 0.2, 0.15, 1.);
+        palette.code = CodeScheme::new().ground(mocha);
+        assert_eq!(palette.own_ground(true), Some(mocha));
+        assert_eq!(palette.own_ground(false), Some(mocha));
+    }
+
+    #[test]
+    fn a_character_under_a_block_takes_the_ground_unless_it_would_not_read() {
+        let white = grey(1., 1.);
+        assert_eq!(letter_on(grey(0.1, 1.), white), white);
+        let pale = grey(0.8, 1.);
+        assert_eq!(letter_on(pale, white), grey(DARK_INK, 1.));
+    }
+
+    #[gpui_kit::test]
+    fn what_covers_words_is_opaque_and_the_colour_of_what_it_lies_on(cx: &mut TestAppContext) {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let palette = dressed(appearance, super::super::Needs::default(), cx);
+            let (flat, sunk, carded) = cx.update(|cx| {
+                let flat = palette.solid_ground(None, cx);
+                let sunk = palette.solid_ground(Some(palette.well), cx);
+                cx.default_global::<OnCards>().0 += 1;
+                let carded = palette.solid_ground(None, cx);
+                cx.default_global::<OnCards>().0 -= 1;
+                (flat, sunk, carded)
+            });
+            assert_eq!(
+                flat,
+                palette.slab.alpha(1.),
+                "the slab's colour, without its glass"
+            );
+            assert_eq!(carded, palette.card.alpha(1.), "on a card, the card's");
+            assert_eq!(sunk.a, 1.);
+            assert!(sunk.l < flat.l, "a well a shade below its slab");
+            for ground in [flat, sunk, carded] {
+                assert!(
+                    contrast_ratio(palette.ink, ground) >= READABLE,
+                    "words composed over the text read, {appearance:?}"
+                );
+                assert!(
+                    contrast_ratio(letter_on(palette.accent, ground), palette.accent) >= 3.,
+                    "the character under a block cursor reads, {appearance:?}"
+                );
+            }
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_words_of_code_read_on_a_slab_as_they_do_on_its_well(cx: &mut TestAppContext) {
+        use crate::parts::Token;
+
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            for more_contrast in [false, true] {
+                let asked = super::super::Needs {
+                    more_contrast,
+                    solid: true,
+                    ..Default::default()
+                };
+                let palette = dressed(appearance, asked, cx);
+                for token in [
+                    Token::String,
+                    Token::Comment,
+                    Token::Number,
+                    Token::Type,
+                    Token::Property,
+                    Token::Punctuation,
+                    Token::Bracket(0),
+                    Token::Bracket(1),
+                    Token::Bracket(2),
+                ] {
+                    let colour = token.look(&palette).color.unwrap_or(palette.ink);
+                    let on_slab = contrast_ratio(colour, palette.slab);
+                    let on_well = contrast_ratio(colour, laid(palette.well, palette.slab));
+                    assert!(
+                        on_slab >= READABLE.min(on_well),
+                        "{token:?}, {appearance:?}, contrast {more_contrast}: {on_slab:.2} : 1 on the slab, \
+                         {on_well:.2} : 1 on the well"
+                    );
+                }
+            }
+        }
     }
 
     #[gpui_kit::test]

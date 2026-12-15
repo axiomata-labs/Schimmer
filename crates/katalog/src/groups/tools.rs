@@ -105,13 +105,14 @@ pub fn group() -> Group {
                 about: "A program's screen: cells in the 16, 256 or any colours, frames, blocks and the arrows of an \
                     input line drawn to the cell, the cursor in its shape. Typing goes to the program, dragging \
                     selects (double for a word, triple for the line), ⌘C copies, ⌘V pastes, ⌘-click opens a link, the \
-                    wheel scrolls through the history.",
+                    wheel scrolls through the history. Flat, it has no well: it lies on what it fills.",
                 states: vec![
                     state!("Shell", terminal),
                     state!("Colours", terminal_colours),
                     state!("Full screen", terminal_full),
                     state!("Selection", terminal_chosen),
                     state!("Cursors", terminal_cursors),
+                    state!("Flat", terminal_flat),
                 ],
             },
             Entry {
@@ -121,7 +122,8 @@ pub fn group() -> Group {
                     line without a number, wide characters on two cells. The text, the wrapping and what a key does \
                     are the app's core's work; here the wheel and the scrollbar scroll, typing does nothing. Plus \
                     folds with a chevron and a pill, indent guides, headers pinned at the top, a minimap and the \
-                    cursor's glide; the stops of a snippet and the trail an agent leaves in the file.",
+                    cursor's glide; the stops of a snippet and the trail an agent leaves in the file. Flat, it has no \
+                    well: it lies on the slab or card it fills.",
                 states: vec![
                     state!("Code", editor),
                     state!("Search", editor_found),
@@ -132,6 +134,7 @@ pub fn group() -> Group {
                     state!("Glide", editor_glide),
                     state!("Snippet", editor_snippet),
                     state!("Trail", editor_trail),
+                    state!("Flat", editor_flat),
                 ],
             },
             Entry {
@@ -258,6 +261,16 @@ fn terminal_cursors(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
         );
     }
     row.into_any_element()
+}
+
+/// A terminal that fills a pane lies on its slab's ground; here on the card's. What is inverted reads on it too.
+fn terminal_flat(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let screen = window.use_keyed_state("terminal-flat", cx, |_, cx| {
+        screens::screen(screens::full_screen(), cx)
+    });
+    terminal_framed(
+        TerminalView::new("terminal-flat", screens::name("Processes"), &screen).flat(true),
+    )
 }
 
 fn terminal_framed(view: TerminalView) -> AnyElement {
@@ -548,6 +561,21 @@ fn editor_signature(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_with("editor-signature", sample, 0., laid, window, cx)
 }
 
+/// An editor that fills its pane, on the slab's own ground — here on the card's: the cursor's line, what is chosen, the
+/// minimap and the mode's pill tell themselves from it.
+fn editor_flat(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let sample = Sample {
+        current: 5,
+        cursors: vec![editing::cursor(5, 7, EditorCursorShape::Block)],
+        marks: vec![editing::mark(4, 4..35, MarkKind::Selection)],
+        minimap: true,
+        mode: Some(editing::mode("NORMAL", ModeTone::Normal)),
+        flat: true,
+        ..Sample::default()
+    };
+    editor_sample("editor-flat", sample, 0., window, cx)
+}
+
 /// Vi waiting for a command: a block cursor, "2d" half typed before the quiet pill.
 fn vi_normal(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let sample = Sample {
@@ -679,7 +707,9 @@ fn editor_with(
             overlays
                 .into_iter()
                 .fold(
-                    EditorView::new(id, "main.rs", &screen).glow(sample.glide.is_some()),
+                    EditorView::new(id, "main.rs", &screen)
+                        .glow(sample.glide.is_some())
+                        .flat(sample.flat),
                     |view, (row, cell, above, element)| {
                         if above {
                             view.overlay_above(row, cell, element)

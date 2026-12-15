@@ -2,8 +2,9 @@
 //! colour, weight and slant by its kind, and the ground the code lies on. A scheme holds where code lies on a ground
 //! of its own: the editor, a block of code, a diff — and the keys drawn there. On a card (a hover card, the
 //! suggestions) and in a block of code laid flat on a sheet, the library's looks stay: the scheme was made for its
-//! ground, not theirs. What the app leaves unset stays the library's; on the scheme's ground the library's colours of
-//! meaning — a string's, a number's, a removed line's — are made to read.
+//! ground, not theirs. An editor laid flat on its slab keeps the scheme, and its ground where it has one. What the app
+//! leaves unset stays the library's; on the scheme's ground the library's colours of meaning — a string's, a number's,
+//! a removed line's — are made to read.
 
 use gpui_kit::{FontStyle, FontWeight, Global, HighlightStyle, Hsla};
 

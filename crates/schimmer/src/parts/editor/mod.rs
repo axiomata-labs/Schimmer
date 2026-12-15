@@ -38,6 +38,7 @@ use std::time::Duration;
 
 use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub use card::{CodeCard, Problem};
@@ -65,7 +66,7 @@ const TEXT_SIZE: f32 = 0.875;
 const LINE_HEIGHT: f32 = 1.5;
 /// A cell's width where the font cannot be measured, of the text's size.
 const ADVANCE_GUESS: f32 = 0.6;
-/// The room round the rows inside the well, px.
+/// The room round the rows inside the editor's edge, px.
 const PAD: f32 = 8.;
 /// The well's corner, px.
 const CORNER: f32 = 8.;
@@ -93,6 +94,7 @@ pub struct EditorView {
     ligatures: bool,
     current_line: bool,
     glow: bool,
+    flat: bool,
     compose: bool,
     words: EditorWords,
     overlays: Vec<(usize, u32, Hangs, AnyElement)>,
@@ -117,6 +119,7 @@ impl EditorView {
             ligatures: true,
             current_line: true,
             glow: false,
+            flat: false,
             compose: true,
             words: EditorWords::default(),
             overlays: Vec::new(),
@@ -254,6 +257,19 @@ impl EditorView {
     /// Whether the cursor and its number glow softly in the accent: off unless said otherwise.
     pub fn glow(mut self, on: bool) -> Self {
         self.glow = on;
+        self
+    }
+
+    /// Without a ground of its own: on a slab or a card that already is the ground — an editor that fills its pane —,
+    /// so under the glass it is as see-through as they are. Off unless said otherwise: the editor lies in a well. The
+    /// ground of the app's scheme of code ([`crate::shell::CodeScheme::ground`]) is drawn all the same: the scheme's
+    /// colours were chosen for it.
+    ///
+    /// What covers the text — the floating mode's pill, what an input method composes — is filled with the slab's
+    /// colour, or the card's, opaque: under the glass, and on a deep slab ([`crate::shell::Ground::Deep`]), it shows
+    /// as a patch a shade apart.
+    pub fn flat(mut self, flat: bool) -> Self {
+        self.flat = flat;
         self
     }
 
@@ -405,8 +421,10 @@ impl RenderOnce for EditorView {
             .map_or(font_size * ADVANCE_GUESS, |advance| advance.width);
         let reduce_motion = cx.reduce_motion();
         let has_focus = self.screen.read(cx).focus.is_focused(window) && window.is_window_active();
+        let ground = palette.own_ground(self.flat);
         let drawing = Rc::new(Drawing {
             palette,
+            ground: palette.solid_ground(ground, cx),
             font,
             font_size,
             cell: size(width, (font_size * self.line_height).round()),
@@ -549,7 +567,7 @@ impl RenderOnce for EditorView {
             .min_h_0()
             .overflow_hidden()
             .rounded(px(CORNER))
-            .bg(palette.code_ground())
+            .when_some(ground, |editor, ground| editor.bg(ground))
             .p(px(PAD))
             .cursor(if pointer_link {
                 CursorStyle::PointingHand

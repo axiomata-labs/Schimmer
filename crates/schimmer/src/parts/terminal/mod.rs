@@ -41,7 +41,7 @@ use self::select::{Selection, Spot, Unit};
 use super::intercept::intercept_keys;
 use super::space::dressed;
 use crate::ring::KeyedRing as _;
-use crate::shell::{Palette, hold_still};
+use crate::shell::{Palette, hold_still, letter_on};
 
 /// The text's size, of the root's: as the code view's.
 const TEXT_SIZE: f32 = 0.875;
@@ -49,7 +49,7 @@ const TEXT_SIZE: f32 = 0.875;
 const LINE_HEIGHT: f32 = 1.3;
 /// A cell's width where the font cannot be measured, of the text's size.
 const ADVANCE_GUESS: f32 = 0.6;
-/// The room round the cells inside the well, px.
+/// The room round the cells inside the terminal's edge, px.
 const PAD: f32 = 8.;
 /// The well's corner, px.
 const CORNER: f32 = 8.;
@@ -68,6 +68,7 @@ pub struct TerminalView {
     name: SharedString,
     screen: Entity<TerminalScreen>,
     palette: Option<TermPalette>,
+    flat: bool,
     font_size: Option<Pixels>,
     takes_key: Option<TakesKey>,
     on_input: Option<OnInput>,
@@ -86,6 +87,7 @@ impl TerminalView {
             name: name.into(),
             screen: screen.clone(),
             palette: None,
+            flat: false,
             font_size: None,
             takes_key: None,
             on_input: None,
@@ -96,6 +98,14 @@ impl TerminalView {
     /// Draws it in `palette` instead of the look's ([`TermPalette::of`]).
     pub fn palette(mut self, palette: TermPalette) -> Self {
         self.palette = Some(palette);
+        self
+    }
+
+    /// Without a ground of its own, not even its [`TermPalette::background`]: on a slab or a card that already is the
+    /// ground, so under the glass it is as see-through as they are. Off unless said otherwise. What an input method
+    /// composes covers the text in the slab's colour, or the card's, opaque.
+    pub fn flat(mut self, flat: bool) -> Self {
+        self.flat = flat;
         self
     }
 
@@ -654,10 +664,7 @@ impl Drawing {
             .and_then(|cells| cells.get(usize::from(cursor.col)))
             .copied()
             .unwrap_or_default();
-        let ground = Hsla {
-            a: 1.,
-            ..self.palette.background
-        };
+        let ground = self.palette.background;
         if let Some(marked) = &screen.marked {
             let run = TextRun {
                 len: marked.len(),
@@ -718,7 +725,7 @@ impl Drawing {
             }
             CursorShape::Block => {
                 window.paint_quad(fill(place, colour));
-                // The character under the block, in the ground's colour so it reads on the cursor.
+                // The character under the block, as if cut out of it.
                 let shown = TermCell {
                     fg: TermColor::Default,
                     bg: TermColor::Default,
@@ -727,7 +734,7 @@ impl Drawing {
                     ..under
                 };
                 let on_cursor = TermPalette {
-                    foreground: ground,
+                    foreground: letter_on(colour, ground),
                     ..self.palette
                 };
                 let row = row_of(&[shown], &on_cursor, 0, &self.font, self.font_size, window);
@@ -749,6 +756,12 @@ impl RenderOnce for TerminalView {
         );
         let palette = self.palette.unwrap_or_else(|| TermPalette::of(cx));
         let look = Palette::of(cx);
+        let ground = (!self.flat).then_some(palette.background);
+        // What is inverted, composed or under the cursor is drawn in the ground's colour: as it is seen, opaque.
+        let palette = TermPalette {
+            background: look.solid_ground(ground, cx),
+            ..palette
+        };
         let font = font(cx.theme().mono_font_family.clone());
         let font_size = self
             .font_size
@@ -848,7 +861,7 @@ impl RenderOnce for TerminalView {
             .min_h_0()
             .overflow_hidden()
             .rounded(px(CORNER))
-            .bg(palette.background)
+            .when_some(ground, |terminal, ground| terminal.bg(ground))
             .p(px(PAD))
             .cursor(CursorStyle::IBeam)
             .keyed_ring(focused, window, cx)

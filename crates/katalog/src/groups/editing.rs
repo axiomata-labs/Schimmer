@@ -258,6 +258,8 @@ pub struct Sample {
     pub folded: bool,
     /// Whether the minimap shows.
     pub minimap: bool,
+    /// Whether the editor lies on the card itself, without a well of its own.
+    pub flat: bool,
     /// Where the main cursor glides, its head and tail in cells (with a fraction) and rows of the view.
     pub glide: Option<((f32, f32), (f32, f32))>,
     /// The lines an agent changed, each with how strongly it still glows.
