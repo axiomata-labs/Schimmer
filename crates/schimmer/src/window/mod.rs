@@ -2,11 +2,14 @@
 //! with the shell's frame — its three buttons where the rail or the first slab has room for them, the system's blur
 //! or nothing behind the slabs, no ground of gpui-kit's under the view —, so a second window looks like the first
 //! without the app repeating what Schimmer knows. A window an app wants once — its settings — is opened with
-//! [`open_once`]: asked again, the one standing comes to the front instead of a twin.
+//! [`open_once`]: asked again, the one standing comes to the front instead of a twin. A window opens again where the
+//! owner left it once the app keeps its [`Place`] ([`keep_place`]) and gives it back ([`Opening::at`]).
 //!
 //! A window opens on the app's next turn, as GPUI opens every window: [`open`] and [`open_once`] give back a task
 //! that ends once it stands. Detach it where nothing waits for the window (`.detach_and_log_err(cx)`); a pending task
 //! dropped takes the window back before it opens.
+
+mod place;
 
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -15,6 +18,8 @@ use gpui_kit::*;
 
 use crate::shell::{self, Look, Side};
 use crate::theme::{self, Glass};
+
+pub use place::{Place, keep_place};
 
 /// The settings window's size unless the app asks for another, px: room for a column of settings and their labels.
 const SETTINGS_SIZE: (f32, f32) = (640., 520.);
@@ -33,6 +38,8 @@ pub struct Opening {
     /// Whether the navigation is a dock ([`shell::Shell::dock`]) rather than a rail.
     docked: bool,
     title: Option<SharedString>,
+    /// Where it stood last, instead of its size in the middle of the main screen.
+    place: Option<Place>,
 }
 
 impl Opening {
@@ -44,6 +51,7 @@ impl Opening {
             side: Side::Left,
             docked: false,
             title: None,
+            place: None,
         }
     }
 
@@ -56,6 +64,7 @@ impl Opening {
             side: Side::Bottom,
             docked: false,
             title: None,
+            place: None,
         }
     }
 
@@ -93,8 +102,15 @@ impl Opening {
         self
     }
 
-    /// The options GPUI opens the window with, centred on the main display, with the glass the app chose
-    /// ([`shell::dress`]).
+    /// Opens where it stood last, in the size it had then ([`Place::apply`] says what becomes of a place no screen
+    /// shows any more); with `None` — nothing kept yet — in its own size in the middle of the main screen.
+    pub fn at(mut self, place: impl Into<Option<Place>>) -> Self {
+        self.place = place.into();
+        self
+    }
+
+    /// The options GPUI opens the window with — where it stood last ([`Self::at`]), else centred on the main display —,
+    /// with the glass the app chose ([`shell::dress`]).
     pub fn options(&self, cx: &App) -> WindowOptions {
         let glass = cx
             .try_global::<Look>()
@@ -105,7 +121,7 @@ impl Opening {
             shell::titlebar(self.side)
         };
         titlebar.title = self.title.clone();
-        WindowOptions {
+        let mut options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None, self.size, cx,
             ))),
@@ -115,7 +131,11 @@ impl Opening {
             // Where the app may draw the frame, it does: the slabs float, and the shell draws the window's keys.
             window_decorations: shell::DRAWN_FRAME.then_some(WindowDecorations::Client),
             ..Default::default()
+        };
+        if let Some(place) = self.place {
+            place.apply(&mut options, cx);
         }
+        options
     }
 }
 
