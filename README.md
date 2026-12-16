@@ -64,6 +64,8 @@ a key to an editor's surface.
   - Toolbars: one stop for the Tab key, the arrows from tool to tool, what does not fit in a menu for more; signs,
     names or both; a palette of tools down a slab's side, one of them chosen; a slab's head for an app without a
     rail (`Slab::head`, `Head`).
+  - A window that opens again where it was left, on its screen (`window::keep_place`, `Opening::at`); where the place
+    is kept is the app's.
   - The system's file dialogs.
   - Two languages for an app's texts, and the parts' own words in both: "Mehr", a calendar's months, "Strg".
   - Numbers, days and times as the system's region writes them — 1.284,5, 21.11.2026, 14:05 —, with the owner's own

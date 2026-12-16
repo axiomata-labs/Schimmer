@@ -203,3 +203,10 @@ red, are kept as the run's artifact.
   off. Such a label takes `line_height(relative(LABEL_LINE))` (`parts/mod.rs`); the test
   `a_rail_page_keeps_room_for_the_dots_over_its_capital` measures a rail page "Überblick" (seen in Lohe's rail,
   2026-12-05).
+- **A window kept in its zoomed size must not open as `WindowBounds::Maximized` on macOS.** GPUI calls `zoom()`, which
+  only toggles: a window that already has the zoomed size shrinks (measured in Lohe, 2026-12-16: 5120 × 2069 →
+  5100 × 2049). And macOS never reports a zoomed window as `Maximized`. `Windowed` with the kept size stays the same
+  over several starts (`window/place.rs`).
+- **On macOS a window's place counts from the corner of its own screen**, and `PlatformDisplay::bounds` starts at zero
+  for every screen. With two screens a place is ambiguous without the screen's UUID; `WindowOptions::display_id` says
+  which one `window_bounds` is meant for.

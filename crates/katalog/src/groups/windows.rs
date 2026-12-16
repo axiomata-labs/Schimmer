@@ -15,7 +15,7 @@ use schimmer::parts::{
     Head, Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, Tool, Toolbar, grown, show_toast,
 };
 use schimmer::shell::{Palette, Shell, Side, Slab};
-use schimmer::window::{self, Opening};
+use schimmer::window::{self, Opening, Place};
 
 use super::tools::PROMPT_ROW;
 use super::{Ctx, Entry, Group, screens};
@@ -42,7 +42,8 @@ pub fn group() -> Group {
             Entry {
                 title: "Window",
                 about: "Another window in the same look, without a rail: its slab's head holds its tools, its title \
-                        and the window's buttons, and moves it. The settings open only once.",
+                        and the window's buttons, and moves it. It opens again where it was \
+                        left. The settings open only once.",
                 states: vec![
                     state!("Second window", second_window),
                     state!("Settings", settings),
@@ -292,12 +293,21 @@ fn shortcut_hints(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// Opens another window of the catalog.
+/// Where the second window was left; an app keeps it in its settings file.
+struct SecondLeft(Place);
+
+impl Global for SecondLeft {}
+
+/// Opens another window of the catalog, where the last one was left.
 pub fn open_second(cx: &mut App) {
     let opening = Opening::main(720., 480.)
         .side(Side::Bottom)
-        .title("Second window");
-    let opened = window::open(&opening, cx, |_, cx| cx.new(|_| Second::default()));
+        .title("Second window")
+        .at(cx.try_global::<SecondLeft>().map(|left| left.0));
+    let opened = window::open(&opening, cx, |window, cx| {
+        window::keep_place(window, cx, |place, cx| cx.set_global(SecondLeft(place)));
+        cx.new(|_| Second::default())
+    });
     toast_if_none(opened, cx);
 }
 

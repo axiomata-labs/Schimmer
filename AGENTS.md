@@ -49,7 +49,8 @@ shows every part in its states with its code — each sample's body is the code 
   `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another),
   `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's
   own history comes first; an app calls `undo::init` once), `window` (an app's windows in the floating look —
-  `window::open`, and `open_once` for its settings, which comes to the front when asked again), `files` (the system's
+  `window::open`, and `open_once` for its settings, which comes to the front when asked again; a window's `Place`, told
+  to the app by `keep_place` once it stands still and given back with `Opening::at`), `files` (the system's
   dialogs to open files, choose a folder and save as; the answer comes back later, on the main thread), `menus` (the
   app's menus described once: the keys bound in the shell's context, the system's menu bar on macOS, a `MenuBar` drawn
   in the window elsewhere, and the keys a hint shows read back with `menus::keys_of`), `motion` (one measure of motion
