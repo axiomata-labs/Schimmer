@@ -1,7 +1,9 @@
 //! A list of suggestions over an editor's text — a completion's, a code action's — that leaves the keys and the
 //! focus to the editor: the app moves its light (↑↓ go to the core), the list scrolls along, and a click on an item
-//! is told without taking the focus.
+//! is told without taking the focus. A card may stand beside it — the lit item's documentation —, where the window
+//! has room ([`SuggestionList::beside`]).
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -9,10 +11,11 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::beside::Beside;
 use super::card::ordered;
 use crate::parts::grown;
 use crate::parts::lines::Token;
-use crate::parts::overlay::{ITEM_CORNER, SHEET_INSET, sheet};
+use crate::parts::overlay::{ITEM_CORNER, SHEET_INSET, WINDOW_ROOM, sheet};
 use crate::parts::{DISABLED, tip};
 use crate::shell::Palette;
 
@@ -36,6 +39,8 @@ const NUMBERED: usize = 9;
 const DETAIL_MOST: f32 = 0.45;
 /// How the item under the pointer shows, of the ink: fainter than the light.
 const HOVERED: f32 = 0.05;
+/// The room between the list and a card beside it, px.
+const BESIDE_GAP: f32 = 4.;
 
 /// What kind of thing a suggestion is: told by a small badge in its kind's colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -146,6 +151,7 @@ pub struct SuggestionList {
     rows: usize,
     width: f32,
     pick: Option<Picked>,
+    beside: Option<AnyElement>,
 }
 
 impl SuggestionList {
@@ -164,6 +170,7 @@ impl SuggestionList {
             rows: ROWS,
             width: WIDTH,
             pick: None,
+            beside: None,
         }
     }
 
@@ -188,6 +195,15 @@ impl SuggestionList {
     /// Its width, px at the words' own size: it grows with them ([`crate::parts::grown`]).
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
+        self
+    }
+
+    /// A card beside it — mostly a [`super::CodeCard`] with the lit item's documentation —: right of the list where the
+    /// window has room, else left of it, else below or above, and never past the window's edge. Where the list hangs
+    /// is the list's alone: the card does not push it away from the cursor. The card is laid out in the list's room:
+    /// one wider than the list wraps at its width — give it a width ([`super::CodeCard::most`]) no wider than the list.
+    pub fn beside(mut self, card: impl IntoElement) -> Self {
+        self.beside = Some(card.into_any_element());
         self
     }
 
@@ -238,7 +254,8 @@ impl RenderOnce for SuggestionList {
                 )
             })
             .collect();
-        sheet(&palette)
+        let beside = self.beside;
+        let list = sheet(&palette)
             .id(self.id.clone())
             .role(Role::ListBox)
             .aria_label(self.name)
@@ -257,7 +274,30 @@ impl RenderOnce for SuggestionList {
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
                     .children(items),
+            );
+        let Some(card) = beside else {
+            return list.into_any_element();
+        };
+        let noted: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
+        let note = Rc::clone(&noted);
+        div()
+            .relative()
+            .child(list)
+            // Laid out before the card: where the list stands, the card is placed beside it.
+            .child(
+                canvas(move |bounds, _, _| note.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
             )
+            .child(Beside {
+                list: noted,
+                card,
+                gap: crate::parts::grown_px(BESIDE_GAP, window),
+                edge: px(WINDOW_ROOM),
+            })
+            .into_any_element()
     }
 }
 

@@ -17,8 +17,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{
-    Go, PILL_RADIUS, Page, PageAt, PageLook, Palette, ROW, RailKey, SIGN, Spots, State, focus_of,
-    frame, live_dot, moves_window, noted, page_view, rail_keys,
+    Go, Page, PageAt, PageLook, Palette, ROW, RailKey, SIGN, Spots, State, floating, focus_of,
+    frame, live_dot, moves_window, page_view, rail_keys,
 };
 use crate::parts::{LABEL_LINE, MenuItem, along, grown, grown_px, hung_from};
 use crate::ring::KeyedRing as _;
@@ -498,7 +498,7 @@ pub(super) fn dock_view(
         .w_full()
         .flex()
         .justify_center()
-        .child(noted(div().flex_none(), spots, PILL_RADIUS).child(surface))
+        .child(floating(div().flex_none(), spots).child(surface))
         .into_any_element()
 }
 

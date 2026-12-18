@@ -1,7 +1,8 @@
 //! Toasts: a short word that something happened ("Stimme gespeichert."), at the top of the window over the slabs, as a
 //! float; it goes again by itself, or carries a key to undo or to see. Any part of an app shows one with [`show`];
 //! the shell holds them ([`ToastHost`]). A screen reader hears each as it comes. It comes down a little and fades in,
-//! and fades as it goes — at once under less motion.
+//! and fades as it goes — at once under less motion. It keeps clear of the floats: where one stands in its way at the
+//! window's top — a switch over a page's head — the toasts stand below it.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -13,10 +14,10 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{HOVER_VEIL, focus_of, grown};
+use super::{HOVER_VEIL, focus_of, grown, grown_px};
 use crate::motion::{FAINTEST, GOES, RISE, Turning};
 use crate::ring::KeyedRing as _;
-use crate::shell::{OnCard, Palette, ink_on};
+use crate::shell::{OnCard, Palette, floats_of, ink_on};
 
 /// How long a toast stays: longer with a key, which wants time to be reached.
 const STAYS: Duration = Duration::from_secs(4);
@@ -304,9 +305,21 @@ impl RenderOnce for ToastHost {
                     .into_any_element()
             })
             .collect();
+        let count = toasts.len() as f32;
+        let column = Column {
+            middle: window.viewport_size().width / 2.,
+            half: grown_px(TOAST_MOST, window) / 2.,
+            top: grown_px(TOAST_TOP, window),
+            height: grown_px(
+                TOAST_HEIGHT * count + TOAST_GAP * (count - 1.).max(0.),
+                window,
+            ),
+            gap: grown_px(TOAST_GAP, window),
+        };
+        let top = column.clear_of(&floats_of(window, cx));
         div()
             .absolute()
-            .top(grown(TOAST_TOP))
+            .top(top)
             .left_0()
             .right_0()
             .flex()
@@ -317,11 +330,75 @@ impl RenderOnce for ToastHost {
     }
 }
 
+/// Where the toasts stand: a column round the window's middle, as wide as the widest toast, from `top` down as tall as
+/// they stand together; and the room between it and a float it goes below.
+struct Column {
+    middle: Pixels,
+    half: Pixels,
+    top: Pixels,
+    height: Pixels,
+    gap: Pixels,
+}
+
+impl Column {
+    /// Where the column's top goes so that none of `floats` stands in it: its own top, or below each float in its way,
+    /// one after the other — a float met lower down may stand in the way of the column moved below the first.
+    fn clear_of(&self, floats: &[Bounds<Pixels>]) -> Pixels {
+        let mut floats = floats.to_vec();
+        floats.sort_by(|one, other| f32::from(one.top()).total_cmp(&f32::from(other.top())));
+        let mut top = self.top;
+        for float in floats {
+            let across =
+                float.left() < self.middle + self.half && float.right() > self.middle - self.half;
+            let down = float.top() < top + self.height && float.bottom() > top;
+            if across && down {
+                top = float.bottom() + self.gap;
+            }
+        }
+        top
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use gpui_kit::TestAppContext;
+    use gpui_kit::{Bounds, Pixels, TestAppContext, point, px, size};
 
-    use super::{GOES, Toast, Toasts, dismiss, show};
+    use super::{Column, GOES, Toast, Toasts, dismiss, show};
+
+    /// The column of one toast in a window 1000 px wide: 480 px round its middle, from 24 px down, 40 px tall.
+    fn one_toast() -> Column {
+        Column {
+            middle: px(500.),
+            half: px(240.),
+            top: px(24.),
+            height: px(40.),
+            gap: px(8.),
+        }
+    }
+
+    fn at(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
+    }
+
+    #[test]
+    fn toasts_stand_at_the_top_where_no_float_is_in_their_way() {
+        // A switch at the left of the page's head, and a status pill at its foot.
+        let floats = [at(100., 8., 140., 32.), at(400., 900., 200., 32.)];
+        assert_eq!(one_toast().clear_of(&floats), px(24.));
+    }
+
+    #[test]
+    fn toasts_go_below_a_float_at_the_top_in_their_way() {
+        // A pill of keys in the middle of the window's head, 16 to 56.
+        assert_eq!(one_toast().clear_of(&[at(400., 16., 200., 40.)]), px(64.));
+    }
+
+    #[test]
+    fn toasts_go_below_floats_one_under_another() {
+        // Moved below the first, the column meets the second.
+        let floats = [at(300., 60., 100., 30.), at(450., 10., 200., 40.)];
+        assert_eq!(one_toast().clear_of(&floats), px(98.));
+    }
 
     /// The toasts drawn now, and the newest's id.
     fn standing(cx: &mut TestAppContext) -> (usize, Option<u64>) {

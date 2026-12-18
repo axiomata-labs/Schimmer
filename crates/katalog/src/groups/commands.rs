@@ -199,7 +199,11 @@ fn dropdown_sign(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     DropdownKey::new(
         "column",
         "",
-        [MenuItem::new("Rename"), MenuItem::new("Delete").grave()],
+        // What takes something away for good stands apart, under a line.
+        [
+            MenuItem::new("Rename"),
+            MenuItem::new("Delete").grave().divided(),
+        ],
     )
     .icon(IconName::Ellipsis)
     .wordless("Column")

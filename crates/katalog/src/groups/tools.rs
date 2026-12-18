@@ -163,10 +163,11 @@ pub fn group() -> Group {
                 title: "Language server",
                 about: "What an editor shows of a language server: signs for problems beside the numbers and their \
                     message after the line, a symbol as a link while ⌘ is held, the list of a completion and of code \
-                    actions (SuggestionList) and the card of a documentation or signature (CodeCard: the problems on \
-                    top with the sign of the margin, the path quiet, the code flat on the card, the docs, an action \
-                    at the foot with its keys; a fade while more follows). List and card leave keys and focus with \
-                    the editor: the app's core moves the light.",
+                    actions (SuggestionList, the lit item's documentation beside it where the window has room) and \
+                    the card of a documentation or signature (CodeCard: the problems on top with the sign of the \
+                    margin, the path quiet, the code flat on the card, the docs, an action at the foot with its keys; \
+                    a fade while more follows). List and card leave keys and focus with the editor: the app's core \
+                    moves the light.",
                 states: vec![
                     state!("Problems", editor_problems),
                     state!("Completion", editor_completion),
@@ -425,8 +426,8 @@ fn editor_problems(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     editor_sample("editor-problems", sample, 0., window, cx)
 }
 
-/// A completion after "words.ge": what matched firmer, the kinds as badges, the types at the right; the core moves
-/// the light, the editor keeps the keys.
+/// A completion after "words.ge": what matched firmer, the kinds as badges, the types at the right, the lit item's
+/// documentation beside it; the core moves the light, the editor keeps the keys.
 fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let (row, cells) = editing::find(14, "get", 0);
     let items = [
@@ -452,7 +453,14 @@ fn editor_completion(_: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
             .matched([matched])
             .detail(detail)
     });
-    let list = SuggestionList::new("editor-completion-list", "Suggestions", items).lit(Some(0));
+    // The lit item's documentation beside the list: right of it, or left where the window ends.
+    let doc = CodeCard::new("editor-completion-doc", "Documentation")
+        .code("rust", "fn get<Q>(&self, k: &Q) -> Option<&V>")
+        .markdown("Returns a reference to the value of the key, if the map holds it.")
+        .most(size(px(360.), px(200.)));
+    let list = SuggestionList::new("editor-completion-list", "Suggestions", items)
+        .lit(Some(0))
+        .beside(doc);
     let sample = Sample {
         current: 14,
         cursors: vec![editing::cursor(

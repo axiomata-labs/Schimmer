@@ -23,6 +23,7 @@
 //!
 //! Feature `editor`.
 
+mod beside;
 mod card;
 mod draw;
 mod input;
@@ -56,6 +57,7 @@ use self::model::{
 };
 use self::paint::Drawing;
 use super::intercept::intercept_keys;
+use super::overlay::WINDOW_ROOM;
 use super::space::dressed;
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still};
@@ -550,7 +552,9 @@ impl RenderOnce for EditorView {
                     Hangs::Above => anchored()
                         .anchor(Anchor::BottomLeft)
                         .attach(place, Anchor::TopLeft),
-                };
+                }
+                // Pushed off the window's edge where it would reach it, as a menu is.
+                .snap_to_window_with_margin(px(WINDOW_ROOM));
                 Some(deferred(hung.child(element)).into_any_element())
             });
         let (down, other_down, wheel) = (screen.clone(), screen.clone(), screen);

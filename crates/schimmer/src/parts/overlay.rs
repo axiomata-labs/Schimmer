@@ -216,7 +216,8 @@ pub(super) fn items(
                         .left(grown(ITEM_PAD))
                         .right(grown(ITEM_PAD))
                         .h(grown(DIVIDER))
-                        .bg(palette.slab_edge),
+                        // A line on the card, in its ink: a slab's lit rim vanishes on Papier's white card.
+                        .bg(palette.card_ink.opacity(palette.edge)),
                 )
             })
             .child(div().flex_1().truncate().child(item.label.clone()))

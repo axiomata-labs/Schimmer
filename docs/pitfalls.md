@@ -210,3 +210,13 @@ red, are kept as the run's artifact.
 - **On macOS a window's place counts from the corner of its own screen**, and `PlatformDisplay::bounds` starts at zero
   for every screen. With two screens a place is ambiguous without the screen's UUID; `WindowOptions::display_id` says
   which one `window_bounds` is meant for.
+- **A dialog's dimming left the floats bright where they reach into the window's margin.** Every scrim dims the
+  window inside its 16 px margin, since over the margin it would draw the window's frame onto the desktop. But a
+  float over a slab stands across the slab's edge, half in the margin: there it stayed white over a dimmed page, and
+  looked as if it lay over the dimming (seen in Lohe, 2026-12-18; measured, the part inside was dimmed all along).
+  The shell notes where its floats stand each frame, and every scrim dims what of them lies outside its room as well
+  (`shell/veil.rs`). Look at such a picture by its pixels (`magick … -format "%[pixel:p{x,y}]"`), not by eye.
+- **An element laid out as a root of its own (`layout_as_root`) cut off a card's last line.** Given more room than the
+  card's `max_w`, GPUI measured its wrapped words at the room, not at the card's width, and the card came out a line
+  too short. Laid out in its parent's node — absolute, its right and bottom `Edges::auto()` (not `Edges::default()`,
+  whose zero pins all four sides) —, it measures right (`parts/editor/beside.rs`, 2026-12-18).

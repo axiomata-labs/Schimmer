@@ -549,7 +549,8 @@ pub(super) fn framed(
                         .absolute()
                         .inset(px(MARGIN))
                         .rounded(px(SLAB_RADIUS))
-                        .bg(palette.scrim.opacity(shown)),
+                        .bg(palette.scrim.opacity(shown))
+                        .child(crate::shell::floats_dimmed(palette.scrim.opacity(shown))),
                 )
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();

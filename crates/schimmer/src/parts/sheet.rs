@@ -161,7 +161,8 @@ impl RenderOnce for Sheet {
                                 .absolute()
                                 .inset(px(MARGIN))
                                 .rounded(px(SLAB_RADIUS))
-                                .bg(palette.scrim.opacity(shown)),
+                                .bg(palette.scrim.opacity(shown))
+                                .child(crate::shell::floats_dimmed(palette.scrim.opacity(shown))),
                         )
                         // A press on the dimmed page never reaches the page behind; the sheet stays unless told.
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {

@@ -27,6 +27,7 @@ pub(crate) mod native;
 mod needs;
 mod paint;
 mod seam;
+mod veil;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -46,6 +47,7 @@ pub(crate) use paint::OnCode;
 #[cfg(any(feature = "editor", feature = "terminal"))]
 pub(crate) use paint::letter_on;
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
+pub(crate) use veil::{floats_dimmed, floats_of};
 
 use crate::motion::{FOLDS, Turning};
 use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, grown, veiled};
@@ -812,6 +814,22 @@ fn noted(wrapper: Div, spots: &Spots, radius: f32) -> Div {
     )
 }
 
+/// `wrapper` round a pill floating over the slabs — a float, the dock, the drawers' keys —: noted for the glass's mask
+/// as [`noted`] does, and for a dialog's dimming, which reaches it over the window's margin too, and a toast, which
+/// keeps clear of it ([`veil`]).
+fn floating(wrapper: Div, spots: &Spots) -> Div {
+    noted(wrapper, spots, PILL_RADIUS).child(
+        canvas(
+            |bounds, window, cx| veil::note(bounds, window, cx),
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
+}
+
 /// A focus handle kept for `id` from frame to frame.
 fn focus_of(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
     window
@@ -1495,6 +1513,15 @@ impl RenderOnce for Shell {
             .relative()
             .size_full()
             .text_color(palette.ink)
+            // Before the floats are laid out, where they stood last frame is forgotten: they note it anew.
+            .child(
+                canvas(
+                    move |_, window, cx| veil::forget(window, cx),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0(),
+            )
             // A release anywhere ends a press that might have moved the window, wherever the press was.
             .capture_any_mouse_up(move |_, _, cx| {
                 release_state.update(cx, |state, _| {
@@ -1979,7 +2006,7 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
         .map(frame::over_gap);
     let surface = moves_window(surface, state).child(OnCard::new(float.content));
-    place.child(noted(div(), spots, PILL_RADIUS).child(surface))
+    place.child(floating(div(), spots).child(surface))
 }
 
 /// The keys that open the slabs that became drawers: a small float at the window's right edge.
@@ -2055,7 +2082,7 @@ fn drawer_keys(
         .right(px(MARGIN))
         .flex()
         .items_center()
-        .child(noted(div(), spots, PILL_RADIUS).child(surface))
+        .child(floating(div(), spots).child(surface))
 }
 
 /// Whether the press now under way belongs to a part that drags without a drag of GPUI's — words selected in a

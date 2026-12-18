@@ -325,6 +325,10 @@ fn room(
                     .justify_center()
                     .gap(grown(SET_GAP))
                     .bg(palette.rail_bottom.opacity(ROOM))
+                    // Over the floats too, where they reach into the window's margin.
+                    .child(crate::shell::floats_dimmed(
+                        palette.rail_bottom.opacity(ROOM),
+                    ))
                     .opacity(shown)
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cx.stop_propagation();

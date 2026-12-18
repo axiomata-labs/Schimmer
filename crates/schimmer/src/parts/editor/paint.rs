@@ -55,6 +55,8 @@ const SIGN_COLUMN: f32 = 14.;
 const SIGN: f32 = 3.5;
 const HINT_DOT: f32 = 2.;
 const TRIANGLE_FOOT: f32 = 0.8;
+/// The strokes of an error's cross, px: firm enough to read as red at a glance beside a filled sign.
+const CROSS_LINE: f32 = 1.75;
 /// How strongly a problem's message shows after its line, of its severity's colour.
 const NOTE: f32 = 0.75;
 /// A link's line under a symbol: its thickness, and its room above the row's bottom, px.
@@ -192,8 +194,9 @@ fn fill_polygon(points: &[Point<Pixels>], colour: impl Into<Background>, window:
     }
 }
 
-/// A problem's sign centred on `middle`, in its severity's colour: a disc for an error, a triangle for a warning, a
-/// diamond for a note, a dot for a hint — the gutter's and a hover card's alike.
+/// A problem's sign centred on `middle`, in its severity's colour: a cross for an error, a triangle for a warning, a
+/// diamond for a note, a dot for a hint — the gutter's and a hover card's alike. No problem is a disc: that is a
+/// breakpoint's, which an app draws in the same gutter.
 pub(super) fn paint_sign(
     severity: Severity,
     middle: Point<Pixels>,
@@ -204,8 +207,14 @@ pub(super) fn paint_sign(
     let r = px(SIGN);
     match severity {
         Severity::Error => {
-            let disc = Bounds::new(middle - point(r, r), size(r * 2., r * 2.));
-            window.paint_quad(fill(disc, colour).corner_radii(r));
+            let mut path = PathBuilder::stroke(px(CROSS_LINE));
+            path.move_to(point(middle.x - r, middle.y - r));
+            path.line_to(point(middle.x + r, middle.y + r));
+            path.move_to(point(middle.x + r, middle.y - r));
+            path.line_to(point(middle.x - r, middle.y + r));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, colour);
+            }
         }
         Severity::Warning => fill_polygon(
             &[
@@ -659,7 +668,7 @@ impl Drawing {
         let _ = shaped.paint(at, self.cell.height, TextAlign::Left, None, window, cx);
     }
 
-    /// A problem's sign centred on `middle`, its shape telling as much as its colour: a disc for an error, a
+    /// A problem's sign centred on `middle`, its shape telling as much as its colour: a cross for an error, a
     /// triangle for a warning, a diamond for information, a small dot for a hint.
     fn paint_sign(&self, severity: Severity, middle: Point<Pixels>, window: &mut Window) {
         paint_sign(severity, middle, &self.palette, window);
