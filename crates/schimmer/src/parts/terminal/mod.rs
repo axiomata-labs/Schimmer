@@ -3,8 +3,10 @@
 //! ([`TerminalScreen::apply`]); the part draws the cells in their colours, draws box drawing, blocks and a prompt's
 //! separators to the cell so they join, shows the cursor, and tells the app what it is to send the program: keys,
 //! text, pastes, the mouse and the wheel where the program wants them, the focus, its size in rows and columns, and a
-//! link ⌘-clicked ([`TermInput`]). What is chosen, copying it (⌘C, Ctrl+⇧C elsewhere), and scrolling back through the
-//! history — which it asks the app for, a stretch at a time ([`HistoryAsk`]) — it does itself.
+//! link or a file's path ⌘-clicked — the program's links, and what its plain text holds: an address, `src/a.rs:12:5`
+//! ([`TermInput`]), underlined while ⌘ is held over it. What is chosen, copying it (⌘C, Ctrl+⇧C elsewhere), and
+//! scrolling back through the history — which it asks the app for, a stretch at a time ([`HistoryAsk`]) — it does
+//! itself.
 //!
 //! Feature `terminal`.
 
@@ -14,6 +16,7 @@ mod glyphs;
 mod input;
 mod model;
 mod select;
+mod targets;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +41,7 @@ use self::model::{
     BLINK, Geometry, Mirror, OnHistory, OnInput, PaintedWith, TakesKey, Wiring, openable,
 };
 use self::select::{Selection, Spot, Unit};
+use self::targets::{Target, line_at, pointed_cols, target_at};
 use super::intercept::intercept_keys;
 use super::space::dressed;
 use crate::ring::KeyedRing as _;
@@ -236,22 +240,23 @@ impl TerminalScreen {
     }
 
     fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // What opens is what was marked: the cell under the pointer, not the nearest one past the text's edge.
+        if event.button == MouseButton::Left
+            && event.modifiers.secondary(cx)
+            && let Some((row, col)) = self.cell_at(event.position, false)
+            && let Some((_, target)) = self.target_under(
+                self.shown_lines().start + i64::from(row),
+                col,
+                self.plain_opens(event.modifiers),
+            )
+        {
+            self.tell(target, window, cx);
+            return;
+        }
         let Some((row, col)) = self.cell_at(event.position, true) else {
             return;
         };
         let line = self.shown_lines().start + i64::from(row);
-        if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-            let link = self
-                .line(line)
-                .and_then(|cells| cells.get(usize::from(col)))
-                .and_then(|cell| self.link(cell.link))
-                .filter(|url| openable(url))
-                .cloned();
-            if let Some(url) = link {
-                self.tell(TermInput::OpenLink(url), window, cx);
-                return;
-            }
-        }
         if self.mouse != MouseMode::Off && !event.modifiers.shift {
             if let Some(button) = button_of(event.button) {
                 self.reporting = true;
@@ -338,6 +343,11 @@ impl TerminalScreen {
             self.hovered_link = hovered;
             cx.notify();
         }
+        self.pointer = over.then_some(event.position);
+        self.held = event.modifiers;
+        if self.point(cx) {
+            cx.notify();
+        }
         if self.choosing && event.pressed_button == Some(MouseButton::Left) {
             if let Some(geometry) = self.geometry {
                 let bottom = geometry.origin.y + geometry.cell.height * f32::from(geometry.rows);
@@ -345,6 +355,9 @@ impl TerminalScreen {
                     self.scroll_by(1);
                 } else if event.position.y >= bottom {
                     self.scroll_by(-1);
+                }
+                if self.point(cx) {
+                    cx.notify();
                 }
             }
             let start = self.shown_lines().start;
@@ -389,6 +402,76 @@ impl TerminalScreen {
         }
     }
 
+    /// Whether a click with `modifiers` held may open what the plain text holds. A program that reads the mouse
+    /// hears Ctrl — the gesture outside macOS, an editor's jump to a tag —, never ⌘: with Ctrl the click is its own,
+    /// and only a link it marked opens.
+    fn plain_opens(&self, modifiers: Modifiers) -> bool {
+        self.mouse == MouseMode::Off || !modifiers.control
+    }
+
+    /// What a ⌘-click on `col` of `line` opens: a link the program marked, or — where `plain` — an address or a path
+    /// in the plain text, with the cells it stands on, from the first to the last; a marked link shows already.
+    fn target_under(
+        &self,
+        line: i64,
+        col: u16,
+        plain: bool,
+    ) -> Option<(Option<(Spot, Spot)>, TermInput)> {
+        let marked = self
+            .line(line)
+            .and_then(|cells| cells.get(usize::from(col)))
+            .and_then(|cell| self.link(cell.link))
+            .filter(|url| openable(url));
+        if let Some(url) = marked {
+            return Some((None, TermInput::OpenLink(url.clone())));
+        }
+        if !plain {
+            return None;
+        }
+        let (text, spots, index) = line_at(Spot { line, col }, |at| self.line(at))?;
+        let found = target_at(&text, index)?;
+        let span = (spots[found.span.start], spots[found.span.end - 1]);
+        // Found in the text without its combining marks; told as the cells spell it, marks and all (`ö` as a file
+        // system may write it: `o` and U+0308).
+        let spelled = |chars: usize| -> SharedString {
+            spots[found.span.start..found.span.start + chars]
+                .iter()
+                .filter_map(|spot| self.line(spot.line)?.get(usize::from(spot.col)))
+                .flat_map(|cell| std::iter::once(cell.ch).chain(cell.combining))
+                .collect::<String>()
+                .into()
+        };
+        let target = match found.target {
+            Target::Link(url) => TermInput::OpenLink(spelled(url.chars().count())),
+            Target::Path { path, line, column } => TermInput::OpenPath {
+                path: spelled(path.chars().count()),
+                line,
+                column,
+            },
+        };
+        Some((Some(span), target))
+    }
+
+    /// Marks what a ⌘-click at the pointer would open, while ⌘ is held over the terminal: its plain text underlined,
+    /// the pointer a hand. Asked again whenever the pointer, the modifiers, the text or the view move; whether the
+    /// mark changed, so the caller draws anew.
+    pub(crate) fn point(&mut self, cx: &App) -> bool {
+        let plain = self.plain_opens(self.held);
+        let under = self
+            .pointer
+            .filter(|_| self.held.secondary(cx))
+            .and_then(|position| self.cell_at(position, false))
+            .and_then(|(row, col)| {
+                self.target_under(self.shown_lines().start + i64::from(row), col, plain)
+            });
+        let pointed = under.as_ref().and_then(|(span, _)| *span);
+        let pointing = under.is_some();
+        let changed = pointed != self.pointed || pointing != self.pointing;
+        self.pointed = pointed;
+        self.pointing = pointing;
+        changed
+    }
+
     /// Takes a turn of the wheel; whether it was the terminal's.
     fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(geometry) = self.geometry else {
@@ -419,6 +502,7 @@ impl TerminalScreen {
         }
         if lines != 0 {
             self.scroll_by(i64::from(lines));
+            self.point(cx);
             cx.notify();
         }
         true
@@ -539,6 +623,7 @@ impl Drawing {
             font: self.font.clone(),
             font_size: self.font_size,
             hovered: screen.hovered_link,
+            pointed: screen.pointed,
         };
         if screen.painted_with.as_ref() != Some(&with) {
             screen.painted.clear();
@@ -556,21 +641,26 @@ impl Drawing {
             .take(usize::from(geometry.rows))
         {
             let origin = point(bounds.origin.x, bounds.origin.y + cell.height * at as f32);
+            let pointed = pointed_cols(screen.pointed, line);
             let row = match usize::try_from(line) {
                 Ok(index) => {
                     let version = screen.versions.get(index).copied().unwrap_or_default();
                     match &screen.painted[index] {
                         Some((drawn, row)) if *drawn == version => row.clone(),
                         _ => {
-                            let row =
-                                Rc::new(self.row(&screen.rows[index], screen.hovered_link, window));
+                            let row = Rc::new(self.row(
+                                &screen.rows[index],
+                                screen.hovered_link,
+                                pointed,
+                                window,
+                            ));
                             screen.painted[index] = Some((version, row.clone()));
                             row
                         }
                     }
                 }
                 Err(_) => match screen.line(line) {
-                    Some(cells) => Rc::new(self.row(cells, screen.hovered_link, window)),
+                    Some(cells) => Rc::new(self.row(cells, screen.hovered_link, pointed, window)),
                     None => continue,
                 },
             };
@@ -613,11 +703,18 @@ impl Drawing {
         }
     }
 
-    fn row(&self, cells: &[TermCell], hovered: u32, window: &mut Window) -> draw::Row {
+    fn row(
+        &self,
+        cells: &[TermCell],
+        hovered: u32,
+        pointed: Option<(u16, u16)>,
+        window: &mut Window,
+    ) -> draw::Row {
         row_of(
             cells,
             &self.palette,
             hovered,
+            pointed,
             &self.font,
             self.font_size,
             window,
@@ -737,7 +834,15 @@ impl Drawing {
                     foreground: letter_on(colour, ground),
                     ..self.palette
                 };
-                let row = row_of(&[shown], &on_cursor, 0, &self.font, self.font_size, window);
+                let row = row_of(
+                    &[shown],
+                    &on_cursor,
+                    0,
+                    None,
+                    &self.font,
+                    self.font_size,
+                    window,
+                );
                 paint_row(&row, point(place.left(), origin.y), cell, window, cx);
             }
         }
@@ -779,30 +884,38 @@ impl RenderOnce for TerminalView {
             reduce_motion: cx.reduce_motion(),
         });
         let screen = self.screen.clone();
-        let (focus, focused, scrollable, mirror, spoken) = screen.update(cx, |state, cx| {
-            state.wiring = Some(Wiring {
-                on_input: self.on_input.clone(),
-                takes_key: self.takes_key.clone(),
+        let (focus, focused, scrollable, mirror, spoken, pointing) =
+            screen.update(cx, |state, cx| {
+                state.wiring = Some(Wiring {
+                    on_input: self.on_input.clone(),
+                    takes_key: self.takes_key.clone(),
+                });
+                if let Some(wanted) = state.mirror.wanted.take().filter(|_| !state.alt_screen) {
+                    state.scroll_to(wanted);
+                }
+                // ⌘ let go in another window is not heard here: a window at the back marks nothing.
+                if !window.is_window_active() {
+                    state.held = Modifiers::default();
+                }
+                // Drawn now: what the mark is matters, not whether it changed.
+                state.point(cx);
+                let focused = state.focus.is_focused(window) && window.is_window_active();
+                let cursor = state.cursor;
+                let may_blink = focused
+                    && cursor.blinking
+                    && cursor.visible
+                    && !drawing.reduce_motion
+                    && state.scrolled == 0;
+                state.keep_blinking(may_blink, cx);
+                (
+                    state.focus.clone(),
+                    focused,
+                    state.scrollback > 0 && !state.alt_screen,
+                    state.mirror.clone(),
+                    state.spoken(),
+                    state.pointing,
+                )
             });
-            if let Some(wanted) = state.mirror.wanted.take().filter(|_| !state.alt_screen) {
-                state.scroll_to(wanted);
-            }
-            let focused = state.focus.is_focused(window) && window.is_window_active();
-            let cursor = state.cursor;
-            let may_blink = focused
-                && cursor.blinking
-                && cursor.visible
-                && !drawing.reduce_motion
-                && state.scrolled == 0;
-            state.keep_blinking(may_blink, cx);
-            (
-                state.focus.clone(),
-                focused,
-                state.scrollback > 0 && !state.alt_screen,
-                state.mirror.clone(),
-                state.spoken(),
-            )
-        });
         let on_history = self.on_history.clone();
         let (prepaint_screen, paint_screen) = (screen.clone(), screen.clone());
         let (prepaint_drawing, paint_drawing) = (drawing.clone(), drawing);
@@ -839,7 +952,8 @@ impl RenderOnce for TerminalView {
             },
         )
         .size_full();
-        let (down, other_down, wheel, copy, paste) = (
+        let (down, other_down, wheel, copy, paste, held) = (
+            screen.clone(),
             screen.clone(),
             screen.clone(),
             screen.clone(),
@@ -863,7 +977,11 @@ impl RenderOnce for TerminalView {
             .rounded(px(CORNER))
             .when_some(ground, |terminal, ground| terminal.bg(ground))
             .p(px(PAD))
-            .cursor(CursorStyle::IBeam)
+            .cursor(if pointing {
+                CursorStyle::PointingHand
+            } else {
+                CursorStyle::IBeam
+            })
             .keyed_ring(focused, window, cx)
             .on_action(move |_: &CopyChosen, _, cx| copy.update(cx, |screen, cx| screen.copy(cx)))
             .on_action(move |_: &PasteText, window, cx| {
@@ -883,6 +1001,15 @@ impl RenderOnce for TerminalView {
                 cx.stop_propagation();
                 window.focus(&other_focus, cx);
                 other_down.update(cx, |screen, cx| screen.press(event, window, cx));
+            })
+            // Heard while the terminal has the focus; elsewhere ⌘ marks once the pointer moves.
+            .on_modifiers_changed(move |event, _, cx| {
+                held.update(cx, |screen, cx| {
+                    screen.held = event.modifiers;
+                    if screen.point(cx) {
+                        cx.notify();
+                    }
+                });
             })
             .on_scroll(move |event, window, cx| {
                 if wheel.update(cx, |screen, cx| screen.wheel(event, window, cx)) {

@@ -49,11 +49,13 @@ pub(crate) fn inks(cell: &TermCell, palette: &TermPalette) -> (Hsla, Option<Hsla
     (fg, bg)
 }
 
-/// `cells` laid out to be drawn, in `font` at `font_size`; the cells of link `hovered` underlined.
+/// `cells` laid out to be drawn, in `font` at `font_size`; the cells of link `hovered` underlined, and the columns
+/// `pointed` (first and last) — what a ⌘-click there opens.
 pub(crate) fn row_of(
     cells: &[TermCell],
     palette: &TermPalette,
     hovered: u32,
+    pointed: Option<(u16, u16)>,
     font: &Font,
     font_size: Pixels,
     window: &mut Window,
@@ -111,7 +113,12 @@ pub(crate) fn row_of(
             },
             color: fg,
             background_color: None,
-            underline: underline_of(cell, fg, hovered),
+            underline: underline_of(
+                cell,
+                fg,
+                hovered,
+                pointed.is_some_and(|(first, last)| (first..=last).contains(&col)),
+            ),
             strikethrough: cell.strike.then_some(StrikethroughStyle {
                 thickness: px(DECORATION),
                 color: None,
@@ -145,14 +152,14 @@ pub(crate) fn row_of(
 }
 
 /// How `cell` is underlined, its text in `fg`: as the program asks, and a link always — quietly, fully while the
-/// pointer is on it.
-fn underline_of(cell: &TermCell, fg: Hsla, hovered: u32) -> Option<UnderlineStyle> {
+/// pointer is on it —, and fully where it is `pointed` at with ⌘ held.
+fn underline_of(cell: &TermCell, fg: Hsla, hovered: u32, pointed: bool) -> Option<UnderlineStyle> {
     let line = |color: Option<Hsla>| UnderlineStyle {
         thickness: px(DECORATION),
         color,
         wavy: false,
     };
-    if cell.underline || (cell.link != 0 && cell.link == hovered) {
+    if cell.underline || pointed || (cell.link != 0 && cell.link == hovered) {
         Some(line(None))
     } else if cell.link != 0 {
         Some(line(Some(fg.opacity(QUIET_LINK))))

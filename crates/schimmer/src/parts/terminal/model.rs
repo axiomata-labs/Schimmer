@@ -21,7 +21,7 @@ use gpui_kit::{
 use super::{
     colour::{TermColor, TermPalette},
     draw::Row,
-    select::Selection,
+    select::{Selection, Spot},
 };
 
 /// How many lines of the history a screen keeps at most; farther from what is shown they are let go, and asked for
@@ -297,8 +297,23 @@ pub enum TermInput {
         /// Columns.
         cols: u16,
     },
-    /// A link was opened (⌘-click, Ctrl-click elsewhere): only `http`, `https` and `mailto` are told.
+    /// A link was opened (⌘-click, Ctrl-click elsewhere): only `http`, `https` and `mailto` are told — a link the
+    /// program marked, or an address in its plain text.
     OpenLink(SharedString),
+    /// A file's path in the plain text was opened (⌘-click, Ctrl-click elsewhere), with the place printed after it:
+    /// `path`, `path:line`, `path:line:column`, `path(line)`, `path(line,column)`. The path is as printed, relative
+    /// or absolute (`~` not resolved): the app finds it from the terminal's folder, and leaves what is not there. A
+    /// link the program marked comes first. What looks like a path is: a letter in it, and a folder (`/`) or a name's
+    /// extension (`.rs`); its rows wrapped by the terminal are read as one line.
+    OpenPath {
+        /// The path, as printed. A Windows path (`C:\a\b.rs`) is not read: only its last name, as a relative
+        /// path.
+        path: SharedString,
+        /// The line, as printed (from 1, as compilers count).
+        line: Option<u32>,
+        /// The column, as printed.
+        column: Option<u32>,
+    },
 }
 
 /// What a mouse did.
@@ -391,6 +406,14 @@ pub struct TerminalScreen {
     /// The cell the program was last told the mouse at.
     pub(crate) last_reported: Option<(u16, u16)>,
     pub(crate) hovered_link: u32,
+    /// Where the pointer was when it last moved, while it was over the terminal.
+    pub(crate) pointer: Option<Point<Pixels>>,
+    /// The modifiers held when the pointer or the modifiers last changed.
+    pub(crate) held: Modifiers,
+    /// The plain text ⌘ held over the pointer's place would open, from its first cell to its last: underlined.
+    pub(crate) pointed: Option<(Spot, Spot)>,
+    /// Whether a ⌘-click at the pointer's place opens something: the pointer is a hand.
+    pub(crate) pointing: bool,
     /// What an input method is composing.
     pub(crate) marked: Option<String>,
     pub(crate) told_size: Option<(u16, u16)>,
@@ -415,6 +438,7 @@ pub(crate) struct PaintedWith {
     pub font: gpui_kit::Font,
     pub font_size: Pixels,
     pub hovered: u32,
+    pub pointed: Option<(Spot, Spot)>,
 }
 
 /// The scroll position as the scrollbar sees it, and where it asks to go.
@@ -460,6 +484,10 @@ impl TerminalScreen {
             reporting: false,
             last_reported: None,
             hovered_link: 0,
+            pointer: None,
+            held: Modifiers::default(),
+            pointed: None,
+            pointing: false,
             marked: None,
             told_size: None,
             told_focus: false,
@@ -544,6 +572,8 @@ impl TerminalScreen {
             }
         }
         self.blink_on = true;
+        // What ⌘ marks stands on text that may have changed.
+        self.point(cx);
         cx.notify();
     }
 

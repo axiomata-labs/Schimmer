@@ -97,6 +97,11 @@ pub(crate) fn word_bounds(cells: &[TermCell], col: u16) -> (u16, u16) {
     )
 }
 
+/// Whether a line ran on into the next: it fills its last column, so the program's text was wrapped there.
+pub(crate) fn ran_on(cells: &[TermCell]) -> bool {
+    cells.last().is_some_and(|cell| cell.ch != ' ')
+}
+
 /// The text from `start` to `end`, both cells taken; `line` gives a line's cells. A line that fills its last column
 /// ran on into the next — the program's text was wrapped there —, so no line break is put between them; any other
 /// line ends with one, its trailing blanks left out.
@@ -126,8 +131,7 @@ pub(crate) fn text<'a>(
             part.push(cell.ch);
             part.extend(cell.combining);
         }
-        let ran_on = at != end.line && cells.last().is_some_and(|cell| cell.ch != ' ');
-        if ran_on {
+        if at != end.line && ran_on(cells) {
             out.push_str(&part);
         } else {
             out.push_str(part.trim_end_matches(' '));

@@ -42,10 +42,11 @@ shows every part in its states with its code — each sample's body is the code 
   what comes after what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and
   down, groups of tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`), a terminal's screen
   (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no process
-  in Schimmer), an editor's surface (`parts::editor`, feature `editor`: the rows an app's core laid out, drawn, and its
-  keys, text, mouse and size told — the core, not Schimmer, changes the text; for a language server `SuggestionList` and
-  `CodeCard`, laid over it, which leave it the keys and the focus — a card beside a list with `SuggestionList::beside`,
-  placed where the window has room) — and `parts::page`), `font` (Inter in four fixed
+  in Schimmer; a link or a path in its text ⌘-clicked told, `TermInput::OpenPath`), an editor's surface
+  (`parts::editor`, feature `editor`: the rows an app's core laid out, drawn, and its keys, text, mouse and size told —
+  the core, not Schimmer, changes the text; for a language server `SuggestionList` and `CodeCard`, laid over it, which
+  leave it the keys and the focus — a card beside a list with `SuggestionList::beside`, placed where the window has
+  room) — and `parts::page`), `font` (Inter in four fixed
   weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships
   `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another),
   `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's
