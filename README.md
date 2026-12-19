@@ -162,7 +162,7 @@ version:
 
 ```toml
 [dependencies]
-schimmer = { version = "0.3", features = ["editor", "terminal"] }
+schimmer = { version = "0.4", features = ["editor", "terminal"] }
 gpui-kit = "=0.13.0"
 ```
 
