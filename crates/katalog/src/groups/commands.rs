@@ -51,6 +51,7 @@ pub fn group() -> Group {
                 states: vec![
                     state!("Dropdown", dropdown),
                     state!("Only its sign", dropdown_sign),
+                    state!("Small", dropdown_small),
                     state!("Split", split_key),
                 ],
             },
@@ -211,6 +212,23 @@ fn dropdown_sign(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     .quiet()
     .on_take(|_, _, _| {})
     .into_any_element()
+}
+
+fn dropdown_small(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    h_flex()
+        .gap_2()
+        .child(Key::new("allow", "Allow").small())
+        .child(
+            DropdownKey::new(
+                "always",
+                "Always …",
+                [MenuItem::new("In this folder"), MenuItem::new("Everywhere")],
+            )
+            .small()
+            .on_take(|_, _, _| {}),
+        )
+        .child(Key::new("deny", "Deny").small())
+        .into_any_element()
 }
 
 fn split_key(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

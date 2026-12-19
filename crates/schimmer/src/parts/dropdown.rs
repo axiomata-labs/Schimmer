@@ -131,6 +131,8 @@ pub struct DropdownKey {
     items: Vec<MenuItem>,
     take: Option<Taken>,
     quiet: bool,
+    /// Whether it is small, to sit in a row of text.
+    small: bool,
     disabled: bool,
     /// What a screen reader hears in place of its word.
     spoken: Option<SharedString>,
@@ -160,6 +162,7 @@ impl DropdownKey {
             items: items.into_iter().collect(),
             take: None,
             quiet: false,
+            small: false,
             disabled: false,
             spoken: None,
             tooltip: None,
@@ -220,6 +223,12 @@ impl DropdownKey {
         self
     }
 
+    /// Small, as [`Key::small`], its chevron smaller too: to stand beside small keys. Its menu keeps its size.
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
     /// Whether it cannot be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -249,6 +258,7 @@ impl RenderOnce for DropdownKey {
             .disabled(self.disabled)
             .when_some(self.icon, Key::icon)
             .when(self.quiet, Key::quiet)
+            .when(self.small, Key::small)
             .when_some(self.spoken, Key::spoken)
             .on_click(move |_, window, cx| toggle(&state, &items, window, cx));
         let held = div()
@@ -511,7 +521,62 @@ impl RenderOnce for MenuBar {
 
 #[cfg(test)]
 mod tests {
-    use super::beside;
+    use gpui_kit::{
+        AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+    };
+
+    use super::{DropdownKey, Key, MenuItem, beside};
+    use crate::testing::Opened as _;
+
+    /// Keys with the same word, each in a holder as large as the key.
+    struct Keys;
+
+    impl Render for Keys {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let held = |name: &'static str, key: gpui_kit::AnyElement| {
+                div().debug_selector(move || name.into()).child(key)
+            };
+            let menu = |id: &'static str| DropdownKey::new(id, "Always", [MenuItem::new("Here")]);
+            div()
+                .flex()
+                .items_start()
+                .child(held(
+                    "key",
+                    Key::new("a", "Always").small().into_any_element(),
+                ))
+                .child(held("bare", menu("b").small().bare().into_any_element()))
+                .child(held("small", menu("c").small().into_any_element()))
+                .child(held("usual", menu("d").into_any_element()))
+                .child(held("usual-bare", menu("e").bare().into_any_element()))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_small_dropdown_key_is_as_large_as_a_small_key(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Keys))
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let mut size = |name| visual.debug_bounds(name).expect("the key is drawn").size;
+        let (key, bare, small, usual) = (size("key"), size("bare"), size("small"), size("usual"));
+        assert_eq!(bare, key, "without its chevron it is the small key");
+        assert_eq!(small.height, key.height, "its chevron makes it no higher");
+        assert!(small.height < usual.height);
+        // What the chevron adds to a key's width: its own, and the gap before it, which is the same in both.
+        let (chevron, usual_chevron) = (
+            small.width - bare.width,
+            usual.width - size("usual-bare").width,
+        );
+        assert!(chevron > px(0.), "its chevron stands after its word");
+        assert!(chevron < usual_chevron, "its chevron is smaller too");
+    }
 
     #[test]
     fn the_arrows_go_round_the_menus_of_a_bar() {

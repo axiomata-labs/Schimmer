@@ -423,7 +423,14 @@ impl RenderOnce for Key {
             .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
             .map(|key| {
-                let trail = self.trail.map(|icon| Icon::new(icon).xsmall());
+                let trail = self.trail.map(|icon| {
+                    let icon = Icon::new(icon);
+                    if self.small || stacked {
+                        icon.xsmall()
+                    } else {
+                        icon.small()
+                    }
+                });
                 if stacked {
                     // The word and its chevron, a row under the sign.
                     key.child(
@@ -436,7 +443,7 @@ impl RenderOnce for Key {
                     )
                 } else {
                     key.when(!wordless, |key| key.child(self.label))
-                        .children(self.trail.map(|icon| Icon::new(icon).small()))
+                        .children(trail)
                 }
             });
         // A form's column stretches what it holds: a key keeps the width of its words there.
