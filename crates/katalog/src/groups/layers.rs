@@ -5,7 +5,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
     Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, Tip, Toast, grown,
-    show_toast,
+    show_toast, tip,
 };
 
 use super::{Ctx, Entry, Group};
@@ -41,7 +41,10 @@ pub fn group() -> Group {
             Entry {
                 title: "Tooltip",
                 about: "A small sheet that names what the pointer rests on, with keys if wanted.",
-                states: vec![state!("Tooltip", tooltip)],
+                states: vec![
+                    state!("Tooltip", tooltip),
+                    state!("Long words", tooltip_long),
+                ],
             },
             Entry {
                 title: "Split",
@@ -155,6 +158,17 @@ fn tooltip(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .keys("cmd-f")
                 .build(window, cx)
         })
+        .into_any_element()
+}
+
+fn tooltip_long(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    div()
+        .id("tooltip-long-anchor")
+        .child(Key::new("tooltip-long-key", "Point at me").on_click(|_, _, _| {}))
+        // Its lines are kept, and one too wide for it wraps.
+        .tooltip(tip(
+            "First question\nYesterday at 15:00, answered in four seconds, with two files read on the way",
+        ))
         .into_any_element()
 }
 

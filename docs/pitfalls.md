@@ -220,3 +220,9 @@ red, are kept as the run's artifact.
   card's `max_w`, GPUI measured its wrapped words at the room, not at the card's width, and the card came out a line
   too short. Laid out in its parent's node — absolute, its right and bottom `Edges::auto()` (not `Edges::default()`,
   whose zero pins all four sides) —, it measures right (`parts/editor/beside.rs`, 2026-12-18).
+- **A tooltip GPUI was waiting to show comes over a menu opened meanwhile.** A press takes away only a tooltip that is
+  shown; for one still waited for, GPUI asks at the end of its wait whether the pointer is within the element's
+  bounds, not what lies on top. So `Tip` draws nothing while a menu is open in its window (`menu::menu_open`; seen in
+  Glut, 2026-12-22). A tooltip an app draws itself, without `Tip`, still comes.
+- **Words in a flex row do not wrap in a tooltip without `min_w_0`.** GPUI lays a tooltip out at its least width, and
+  the least width of words is their whole line: past the sheet's `max_w` they ran out of it (`parts/tip.rs`).

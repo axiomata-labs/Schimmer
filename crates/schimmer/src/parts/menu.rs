@@ -4,6 +4,7 @@
 //! [`super::overlay`]); closed, the focus goes back where it was.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -67,6 +68,28 @@ impl MenuState {
     }
 }
 
+/// The menu opened last in each window: while it is open, no tooltip is drawn there.
+#[derive(Default)]
+struct Opened(HashMap<WindowId, WeakEntity<MenuState>>);
+
+impl Global for Opened {}
+
+/// Notes that the menu of `state` opens in `window`.
+fn note_opened(state: &Entity<MenuState>, window: &Window, cx: &mut App) {
+    let menus = &mut cx.default_global::<Opened>().0;
+    // A menu gone, with its window or without, leaves nothing behind.
+    menus.retain(|_, menu| menu.upgrade().is_some());
+    menus.insert(window.window_handle().window_id(), state.downgrade());
+}
+
+/// Whether a menu is open in `window`. Opening one closes any other there, so the last one opened tells.
+pub(super) fn menu_open(window: &Window, cx: &App) -> bool {
+    cx.try_global::<Opened>()
+        .and_then(|menus| menus.0.get(&window.window_handle().window_id()))
+        .and_then(WeakEntity::upgrade)
+        .is_some_and(|menu| menu.read(cx).turning.open)
+}
+
 /// Opens the menu of `state` with the light on `lit`, or closes it and gives the focus back — only if it is still the
 /// menu's: whatever took it since (a press elsewhere, the Tab key) keeps it.
 pub(super) fn turn(
@@ -76,6 +99,9 @@ pub(super) fn turn(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if opens {
+        note_opened(state, window, cx);
+    }
     let focused = window.focused(cx);
     let held = state.read(cx).focus.contains_focused(window, cx) || focused.is_none();
     let (focus, before) = state.update(cx, |state, cx| {
@@ -352,12 +378,17 @@ impl RenderOnce for Picker {
         if moving {
             window.request_animation_frame();
         }
-        if !posed {
-            close_when_left(&state, window, cx);
-        }
         let count = self.options.len();
         let chosen = self.chosen.filter(|chosen| *chosen < count);
         let usable = !self.disabled && count > 0 && self.pick.is_some();
+        if open && !usable && !posed {
+            // Locked or emptied while it is open, it draws no menu: so it closes, or it would keep the keys, and the
+            // window's tooltips away, for a menu nobody sees.
+            let state = state.clone();
+            window.defer(cx, move |window, cx| turn(&state, false, 0, window, cx));
+        } else if !posed {
+            close_when_left(&state, window, cx);
+        }
         let focus = super::focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);
         let label = match chosen {
