@@ -15,7 +15,8 @@ use gpui_kit::*;
 
 use super::marker::Spots;
 use super::overlay::{
-    Asked, HANG, MenuItem, SHEET_INSET, Taken, WINDOW_ROOM, asked, items, menu_height, sheet,
+    Asked, HANG, MenuItem, SHEET_INSET, Taken, WINDOW_ROOM, asked, items, list_height, menu_height,
+    sheet,
 };
 use super::{
     CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, bounds, bounds_hovered, grown, grown_px,
@@ -247,6 +248,7 @@ pub(super) fn menu_sheet(
             .child(
                 sheet(&palette)
                     .id((id.clone(), "sheet"))
+                    .debug_selector(|| "menu-sheet".into())
                     .role(Role::Menu)
                     .track_focus(&focus)
                     .occlude()
@@ -270,8 +272,10 @@ pub(super) fn menu_sheet(
                             .relative()
                             .flex()
                             .flex_col()
-                            .flex_1()
-                            .min_h_0()
+                            // As tall as it will be from the first frame on, the sheet unrolling over it: brought into
+                            // view in a sheet still without height, an item would be moved to its very edge.
+                            .flex_none()
+                            .h(grown(list_height(count)))
                             .p(grown(SHEET_INSET))
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
@@ -584,5 +588,153 @@ impl RenderOnce for ContextMenu {
             )
             .child(self.area)
             .children(sheet)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, Modifiers,
+        MouseButton, ParentElement as _, Pixels, Render, ScrollDelta, ScrollEvent, Styled as _,
+        TestAppContext, VisualTestContext, Window, WindowOptions, div, point, px,
+    };
+
+    use super::{ContextMenu, MenuItem, Picker, SHEET_INSET};
+    use crate::motion::COMES;
+    use crate::testing::Opened as _;
+
+    /// More options than a menu shows at once; one far down among them, and one seen without scrolling.
+    const MANY: usize = 30;
+    const FAR: usize = 20;
+    const NEAR: usize = 3;
+
+    /// An area with a short menu, and a picker with a long one, of which the given option is chosen.
+    struct Page(usize);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let options = (0..MANY).map(|index| format!("Option {index}"));
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(ContextMenu::new(
+                    "context",
+                    div()
+                        .debug_selector(|| "area".into())
+                        .w(px(300.))
+                        .h(px(40.)),
+                    [MenuItem::new("Rename"), MenuItem::new("Delete")],
+                ))
+                .child(
+                    div().debug_selector(|| "picker".into()).child(
+                        Picker::new("picker", "Option", options)
+                            .chosen(Some(self.0))
+                            .on_pick(|_, _, _| {}),
+                    ),
+                )
+        }
+    }
+
+    fn opened(chosen: usize, cx: &mut TestAppContext) -> VisualTestContext {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Page(chosen))
+                })
+            })
+            .opened(cx)
+            .0;
+        let visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        visual
+    }
+
+    fn at(name: &'static str, visual: &mut VisualTestContext) -> Bounds<Pixels> {
+        visual.debug_bounds(name).expect("it is drawn")
+    }
+
+    /// Presses `button` on `name`, which opens a menu, and waits until the menu has come.
+    fn open(name: &'static str, button: MouseButton, visual: &mut VisualTestContext) {
+        let middle = at(name, visual).center();
+        visual.simulate_mouse_down(middle, button, Modifiers::none());
+        visual.simulate_mouse_up(middle, button, Modifiers::none());
+        assert!(
+            at("menu-sheet", visual).size.height < px(super::super::overlay::ITEM_HEIGHT),
+            "it is drawn on its way first"
+        );
+        // A menu comes by the clock on the wall.
+        std::thread::sleep(COMES);
+        drawn(visual);
+    }
+
+    fn drawn(visual: &mut VisualTestContext) {
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+    }
+
+    /// Turns the wheel over the menu by `by` px; down is less than nothing.
+    fn wheel(by: f32, visual: &mut VisualTestContext) {
+        let position = at("menu-sheet", visual).center();
+        visual.simulate_event(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+            ..ScrollEvent::default()
+        });
+        drawn(visual);
+    }
+
+    /// Whether the room above and below is the same, and there at all. GPUI lays out on the screen's own pixels, two
+    /// to a px here: one of them may be on either side.
+    fn even(above: Pixels, below: Pixels) -> bool {
+        const SCREEN_PIXEL: f32 = 0.5;
+        above > px(SHEET_INSET) && (above - below).abs() <= px(SCREEN_PIXEL)
+    }
+
+    #[gpui_kit::test]
+    fn a_menu_that_fits_has_the_same_room_above_and_below_its_items(cx: &mut TestAppContext) {
+        let mut visual = opened(NEAR, cx);
+        open("area", MouseButton::Right, &mut visual);
+        for turned in [0., -50.] {
+            wheel(turned, &mut visual);
+            let sheet = at("menu-sheet", &mut visual);
+            let above = at("menu-item:0", &mut visual).top() - sheet.top();
+            let below = sheet.bottom() - at("menu-item:1", &mut visual).bottom();
+            assert!(
+                even(above, below),
+                "{above} above and {below} below, the wheel turned by {turned}"
+            );
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_long_menu_stays_at_its_top_where_what_is_chosen_is_seen_there(cx: &mut TestAppContext) {
+        let mut visual = opened(NEAR, cx);
+        open("picker", MouseButton::Left, &mut visual);
+        let above = at("menu-item:0", &mut visual).top() - at("menu-sheet", &mut visual).top();
+        assert!(above > px(SHEET_INSET), "{above} above the first");
+    }
+
+    #[gpui_kit::test]
+    fn a_long_menu_opens_at_what_is_chosen_and_ends_with_its_room(cx: &mut TestAppContext) {
+        let mut visual = opened(FAR, cx);
+        open("picker", MouseButton::Left, &mut visual);
+        let sheet = at("menu-sheet", &mut visual);
+        let chosen = at("menu-item:20", &mut visual);
+        assert!(
+            sheet.top() < chosen.top() && chosen.bottom() < sheet.bottom(),
+            "the chosen {chosen:?} is seen in {sheet:?}"
+        );
+
+        wheel(5000., &mut visual);
+        let above = at("menu-item:0", &mut visual).top() - sheet.top();
+        wheel(-5000., &mut visual);
+        let below = sheet.bottom() - at("menu-item:29", &mut visual).bottom();
+        assert!(
+            even(above, below),
+            "{above} over the first and {below} under the last"
+        );
     }
 }

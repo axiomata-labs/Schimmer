@@ -226,3 +226,8 @@ red, are kept as the run's artifact.
   Glut, 2026-12-22). A tooltip an app draws itself, without `Tip`, still comes.
 - **Words in a flex row do not wrap in a tooltip without `min_w_0`.** GPUI lays a tooltip out at its least width, and
   the least width of words is their whole line: past the sheet's `max_w` they ran out of it (`parts/tip.rs`).
+- **A scroller counts an absolute child too, and adds its padding to it.** The marker under a menu's light filled the
+  list (`inset_0`), so a list that fit could be scrolled by twice its padding, and GPUI had no reason to take an offset
+  back. Brought into view in the first frame, while the sheet had hardly a height, the first item was set to the very
+  edge and stayed there: no room above, twice the room below (seen in Lohe, 2026-12-22). The marker takes no room now
+  (`parts/marker.rs`), and a menu's list has its whole height from the first frame, the sheet unrolling over it.

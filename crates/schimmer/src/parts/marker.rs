@@ -162,8 +162,8 @@ impl Spots {
     }
 
     /// The marker at option `chosen`, a flat `colour` with corners of `radius` (which grows with the words where it is
-    /// [`grown`](super::grown)). It fills the control (which must be
-    /// `relative`) and comes before the options, so it is painted under them.
+    /// [`grown`](super::grown)). It takes no room in the control and
+    /// comes before the options, so it is painted under them.
     pub fn marker(
         &self,
         chosen: usize,
@@ -211,8 +211,10 @@ impl Spots {
                 );
             },
         )
+        // Without a size and without a side it holds to: it stands where the first option does. GPUI counts every
+        // child of a scroller as something to scroll to and adds the scroller's padding, so a marker that filled the
+        // control let a list that fits scroll by its padding.
         .absolute()
-        .inset_0()
     }
 }
 
@@ -220,7 +222,73 @@ impl Spots {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::Glide;
+    use gpui_kit::{
+        AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+        ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, Styled as _, TestAppContext,
+        VisualTestContext, Window, WindowOptions, div, point, px, red,
+    };
+
+    use super::{Glide, Spots, Way};
+    use crate::testing::Opened as _;
+
+    /// A row and a column that scroll, with room round their options, which fit.
+    struct Lists;
+
+    impl Render for Lists {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let list = |name: &'static str, option: &'static str, way| {
+                let spots = Spots::keyed(name, window, cx);
+                div()
+                    .id(name)
+                    .flex()
+                    .size(px(200.))
+                    .p(px(10.))
+                    .child(spots.marker(0, way, red(), px(0.)))
+                    .child(
+                        div()
+                            .debug_selector(move || option.into())
+                            .relative()
+                            .size(px(50.))
+                            .child(spots.note(0)),
+                    )
+            };
+            let [across, down] = [
+                ("across", "option-across", Way::Across),
+                ("down", "option-down", Way::Down),
+            ]
+            .map({
+                let mut list = list;
+                move |(name, option, way)| list(name, option, way)
+            });
+            div()
+                .child(across.overflow_x_scroll())
+                .child(down.flex_col().overflow_y_scroll())
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_list_that_fits_does_not_scroll_for_its_marker(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Lists))
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        for option in ["option-across", "option-down"] {
+            let before = visual.debug_bounds(option).expect("it is drawn");
+            visual.simulate_event(ScrollEvent {
+                position: before.center(),
+                delta: ScrollDelta::Pixels(point(px(-50.), px(-50.))),
+                ..ScrollEvent::default()
+            });
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            assert_eq!(visual.debug_bounds(option), Some(before), "{option}");
+        }
+    }
 
     fn frames(
         glide: &mut Glide,

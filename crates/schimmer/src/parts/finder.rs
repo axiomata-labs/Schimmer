@@ -336,7 +336,8 @@ impl RenderOnce for Finder {
                 state.lit = 0;
                 state.kept = None;
                 state.lit_for = Some(typed);
-                state.scroll.scroll_to_item(0);
+                // To the list's very top: brought into view, its first row would stand at the edge, without its room.
+                state.scroll.set_offset(Point::default());
             } else {
                 state.lit = kept_light(&rows, state.kept.as_ref(), state.lit);
             }
@@ -388,6 +389,7 @@ impl RenderOnce for Finder {
                 list.push(
                     div()
                         .id(("found", at))
+                        .debug_selector(move || format!("found:{at}"))
                         .role(Role::ListBoxOption)
                         .aria_label(spoken)
                         .aria_selected(at == lit)
@@ -473,7 +475,55 @@ impl RenderOnce for Finder {
 
 #[cfg(test)]
 mod tests {
-    use super::{Named, kept_light, lit_ranges, walked};
+    use gpui_kit::component::input::InputState;
+    use gpui_kit::{
+        AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+        TestAppContext, VisualTestContext, Window, WindowOptions, div,
+    };
+
+    use super::{Finder, Found, Named, kept_light, lit_ranges, walked};
+    use crate::motion::COMES;
+    use crate::testing::Opened as _;
+
+    /// An open finder with more rows than it shows at once, whatever is typed.
+    struct Long(Entity<InputState>);
+
+    impl Render for Long {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let found = (0..60).map(|row| Found::new(format!("Row {row}")));
+            div()
+                .size_full()
+                .child(Finder::new("finder", &self.0, "Open", found, "Nothing").open(true))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn new_words_bring_the_list_back_to_its_top_with_its_room(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                    let field = cx.new(|cx| InputState::new(window, cx));
+                    cx.new(|_| Long(field))
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        // It rises as it comes, by the clock on the wall: measured once it is there.
+        std::thread::sleep(COMES);
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let first = visual.debug_bounds("found:0").expect("it is drawn");
+        for _ in 0..30 {
+            visual.simulate_keystrokes("down");
+        }
+        assert_ne!(visual.debug_bounds("found:0"), Some(first), "scrolled down");
+        visual.simulate_input("m");
+        assert_eq!(visual.debug_bounds("found:0"), Some(first));
+    }
 
     #[test]
     fn the_letters_matched_are_lit_by_characters_side_by_side_joined() {

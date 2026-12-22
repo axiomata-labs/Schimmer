@@ -22,6 +22,8 @@ pub(super) const ITEM_HEIGHT: f32 = 30.;
 pub(super) const ITEM_CORNER: f32 = 10.;
 pub(super) const ITEM_PAD: f32 = 10.;
 pub(super) const ITEM_GAP: f32 = 8.;
+/// A sheet's edge, px: a hairline all round.
+const SHEET_EDGE: f32 = 1.;
 /// The line above an item that begins another kind, px.
 const DIVIDER: f32 = 1.;
 /// The room between what a sheet hangs from and the sheet, and between the sheet and the window's edge, px.
@@ -180,6 +182,7 @@ pub(super) fn items(
         };
         div()
             .id(("item", index))
+            .debug_selector(move || format!("menu-item:{index}"))
             .role(if item.checked.is_some() {
                 Role::MenuItemCheckBox
             } else {
@@ -248,7 +251,12 @@ pub(super) fn items(
 /// How tall a menu of `count` items stands, fully come: all of them, or [`MENU_MOST`] and a scroll.
 pub(super) fn menu_height(count: usize) -> f32 {
     // Its items, the room around them, and its edge above and below.
-    (count as f32 * ITEM_HEIGHT + 2. * SHEET_INSET + 2.).min(MENU_MOST)
+    (count as f32 * ITEM_HEIGHT + 2. * SHEET_INSET + 2. * SHEET_EDGE).min(MENU_MOST)
+}
+
+/// How tall the list of a menu of `count` items is, inside the sheet's edge.
+pub(super) fn list_height(count: usize) -> f32 {
+    menu_height(count) - 2. * SHEET_EDGE
 }
 
 #[cfg(test)]
