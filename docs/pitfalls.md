@@ -231,3 +231,7 @@ red, are kept as the run's artifact.
   back. Brought into view in the first frame, while the sheet had hardly a height, the first item was set to the very
   edge and stayed there: no room above, twice the room below (seen in Lohe, 2026-12-22). The marker takes no room now
   (`parts/marker.rs`), and a menu's list has its whole height from the first frame, the sheet unrolling over it.
+- **`scroll_to_item` shows a row, not the room beside it.** GPUI brings a child's own bounds into view, and a scroller's
+  padding lies outside them: the light back on the first row of a long list left it at the very edge, 5 px short of the
+  top, and the last one short of the end. The list's first and last child carry that room inside them now
+  (`overlay::roomed`), and the scroller pads only its sides.

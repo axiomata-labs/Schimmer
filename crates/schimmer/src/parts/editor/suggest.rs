@@ -15,7 +15,7 @@ use super::beside::Beside;
 use super::card::ordered;
 use crate::parts::grown;
 use crate::parts::lines::Token;
-use crate::parts::overlay::{ITEM_CORNER, SHEET_INSET, WINDOW_ROOM, sheet};
+use crate::parts::overlay::{ITEM_CORNER, SHEET_INSET, WINDOW_ROOM, roomed, sheet};
 use crate::parts::{DISABLED, tip};
 use crate::shell::Palette;
 
@@ -269,11 +269,13 @@ impl RenderOnce for SuggestionList {
                     .id((self.id, "items"))
                     .flex()
                     .flex_col()
-                    .p(grown(SHEET_INSET))
+                    .px(grown(SHEET_INSET))
+                    // The room above and below is the rows': without any, the sheet keeps it itself.
+                    .min_h(grown(SHEET_INSET * 2.))
                     .max_h(grown(ROW_HEIGHT * shown + SHEET_INSET * 2.))
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
-                    .children(items),
+                    .children(roomed(items)),
             );
         let Some(card) = beside else {
             return list.into_any_element();
@@ -354,6 +356,7 @@ fn suggestion_row(
     });
     div()
         .id(("suggestion", index))
+        .debug_selector(move || format!("suggestion:{index}"))
         .role(Role::ListBoxOption)
         .aria_label(item.label.clone())
         .when_some(item.detail.clone(), |row, detail| {

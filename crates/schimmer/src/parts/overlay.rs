@@ -173,7 +173,7 @@ pub(super) fn items(
             )
             .into_any_element(),
     ];
-    list.extend(items.iter().enumerate().map(|(index, item)| {
+    list.extend(roomed(items.iter().enumerate().map(|(index, item)| {
         let (light, take) = (Rc::clone(&light), Rc::clone(&take));
         let ink = if item.grave {
             palette.danger
@@ -244,8 +244,32 @@ pub(super) fn items(
                     })
             })
             .into_any_element()
-    }));
+    })));
     list
+}
+
+/// `rows` of a list in a sheet, the first with the sheet's room above it and the last with the room below: a list
+/// that scrolls has no such room of its own. GPUI brings into view what a row's own bounds hold, so the ends' room
+/// comes with them only from inside.
+pub(super) fn roomed(rows: impl IntoIterator<Item = AnyElement>) -> Vec<AnyElement> {
+    let mut rows: Vec<AnyElement> = rows.into_iter().collect();
+    if let Some(first) = rows.first_mut() {
+        let row = std::mem::replace(first, Empty.into_any_element());
+        *first = div()
+            .flex_none()
+            .pt(grown(SHEET_INSET))
+            .child(row)
+            .into_any_element();
+    }
+    if let Some(last) = rows.last_mut() {
+        let row = std::mem::replace(last, Empty.into_any_element());
+        *last = div()
+            .flex_none()
+            .pb(grown(SHEET_INSET))
+            .child(row)
+            .into_any_element();
+    }
+    rows
 }
 
 /// How tall a menu of `count` items stands, fully come: all of them, or [`MENU_MOST`] and a scroll.
@@ -261,10 +285,156 @@ pub(super) fn list_height(count: usize) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::TestAppContext;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::component::input::InputState;
+    use gpui_kit::{
+        AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+        Modifiers, ParentElement as _, Render, ScrollDelta, ScrollEvent, Styled as _,
+        TestAppContext, VisualTestContext, Window, WindowOptions, div, point, px,
+    };
 
     use super::{Asked, ITEM_HEIGHT, MENU_MOST, asked, menu_height};
-    use crate::motion::Turning;
+    use crate::motion::{COMES, Turning};
+    #[cfg(feature = "editor")]
+    use crate::parts::editor::{Suggestion, SuggestionList};
+    use crate::parts::{Command, CommandPalette, Finder, Found, Picker};
+    use crate::testing::Opened as _;
+
+    /// The lists whose light the keys walk through, each longer than it shows at once.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum List {
+        Menu,
+        Palette,
+        Finder,
+        #[cfg(feature = "editor")]
+        Suggestions,
+    }
+
+    /// How many rows each has.
+    const ROWS: usize = 40;
+
+    struct Long {
+        list: List,
+        field: Entity<InputState>,
+        /// The suggestion lit: the app moves that light itself.
+        #[cfg_attr(not(feature = "editor"), allow(dead_code))]
+        lit: Rc<Cell<usize>>,
+    }
+
+    impl Render for Long {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let names = (0..ROWS).map(|row| format!("Row {row}"));
+            let list: AnyElement = match self.list {
+                List::Menu => Picker::new("list", "Rows", names)
+                    .on_pick(|_, _, _| {})
+                    .into_any_element(),
+                List::Palette => {
+                    let commands = names.map(|name| Command::new(name).group("Rows"));
+                    CommandPalette::new("list", &self.field, "Rows", commands, "Nothing")
+                        .open(true)
+                        .into_any_element()
+                }
+                List::Finder => Finder::new(
+                    "list",
+                    &self.field,
+                    "Rows",
+                    names.map(Found::new),
+                    "Nothing",
+                )
+                .open(true)
+                .into_any_element(),
+                #[cfg(feature = "editor")]
+                List::Suggestions => {
+                    SuggestionList::new("list", "Rows", names.map(Suggestion::new))
+                        .lit(Some(self.lit.get()))
+                        .into_any_element()
+                }
+            };
+            div()
+                .size_full()
+                .child(div().debug_selector(|| "list".into()).child(list))
+        }
+    }
+
+    /// Draws the window anew, and waits.
+    fn drawn(visual: &mut VisualTestContext) {
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+    }
+
+    /// Whichever way the light comes to the first or the last row, the list stands at its very end there, with its
+    /// room: from the first the wheel finds nothing above, from the last nothing below.
+    fn ends_with_its_room(
+        list: List,
+        first: &'static str,
+        last: &'static str,
+        cx: &mut TestAppContext,
+    ) {
+        let lit = Rc::new(Cell::new(0));
+        let app_s = Rc::clone(&lit);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+                    let field = cx.new(|cx| InputState::new(window, cx));
+                    cx.new(|_| Long {
+                        list,
+                        field,
+                        lit: app_s,
+                    })
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        if list == List::Menu {
+            let picker = visual.debug_bounds("list").expect("it is drawn");
+            visual.simulate_click(picker.origin + point(px(20.), px(10.)), Modifiers::none());
+        }
+        // It comes by the clock on the wall: measured once it is there.
+        std::thread::sleep(COMES);
+        drawn(&mut visual);
+
+        // Round from the first to the last, and round again to the first.
+        for (key, row, end, wheel) in [("up", last, ROWS - 1, -5000.), ("down", first, 0, 5000.)] {
+            visual.simulate_keystrokes(key);
+            lit.set(end);
+            drawn(&mut visual);
+            let reached = visual.debug_bounds(row).expect("it is drawn");
+            visual.simulate_event(ScrollEvent {
+                position: reached.center(),
+                delta: ScrollDelta::Pixels(point(px(0.), px(wheel))),
+                ..ScrollEvent::default()
+            });
+            drawn(&mut visual);
+            assert_eq!(visual.debug_bounds(row), Some(reached), "{list:?}: {row}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_long_menu_keeps_its_room_at_both_ends(cx: &mut TestAppContext) {
+        ends_with_its_room(List::Menu, "menu-item:0", "menu-item:39", cx);
+    }
+
+    #[gpui_kit::test]
+    fn the_command_palette_keeps_its_room_at_both_ends(cx: &mut TestAppContext) {
+        ends_with_its_room(List::Palette, "command:0", "command:39", cx);
+    }
+
+    #[gpui_kit::test]
+    fn the_finder_keeps_its_room_at_both_ends(cx: &mut TestAppContext) {
+        ends_with_its_room(List::Finder, "found:0", "found:39", cx);
+    }
+
+    #[cfg(feature = "editor")]
+    #[gpui_kit::test]
+    fn the_suggestions_keep_their_room_at_both_ends(cx: &mut TestAppContext) {
+        ends_with_its_room(List::Suggestions, "suggestion:0", "suggestion:39", cx);
+    }
 
     #[test]
     fn the_arrows_go_round_and_pass_by_what_cannot_be_taken() {

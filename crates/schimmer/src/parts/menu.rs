@@ -276,7 +276,7 @@ pub(super) fn menu_sheet(
                             // view in a sheet still without height, an item would be moved to its very edge.
                             .flex_none()
                             .h(grown(list_height(count)))
-                            .p(grown(SHEET_INSET))
+                            .px(grown(SHEET_INSET))
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
                             .children(list),

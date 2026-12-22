@@ -17,7 +17,7 @@ use gpui_kit::*;
 use super::intercept::intercept_keys;
 use super::marker::{Spots, Way};
 use super::overlay::{
-    ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, sheet,
+    ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, roomed, sheet,
 };
 use super::{DISABLED, Kbd, grown, line};
 use crate::motion::{RISE, Turning};
@@ -131,9 +131,10 @@ pub(crate) fn fitting(commands: &[Command], typed: &str) -> Vec<usize> {
     ranked.into_iter().map(|(_, index)| index).collect()
 }
 
-/// The child of the list that shows the `at`th of `shown`: a group's name stands before its first command.
+/// The child of the list to bring into view for the `at`th of `shown`: a group's name stands before its first command.
+/// For the very first it is the list's top, with its group's name.
 fn child_of(commands: &[Command], shown: &[usize], at: usize) -> usize {
-    if shown.is_empty() {
+    if shown.is_empty() || at == 0 {
         return 1;
     }
     let names = (0..=at.min(shown.len().saturating_sub(1)))
@@ -379,11 +380,8 @@ impl RenderOnce for CommandPalette {
             }
             let scroll = state.read(cx).scroll.clone();
             let commands = Rc::clone(&palettes.commands);
-            let mut list: Vec<AnyElement> = vec![
-                spots
-                    .marker(lit, Way::Down, on_card.well, grown(ITEM_CORNER))
-                    .into_any_element(),
-            ];
+            let marker = spots.marker(lit, Way::Down, on_card.well, grown(ITEM_CORNER));
+            let mut list: Vec<AnyElement> = Vec::new();
             for (at, &index) in fit.iter().enumerate() {
                 let command = &commands[index];
                 let starts_group = command.group.is_some()
@@ -408,6 +406,7 @@ impl RenderOnce for CommandPalette {
                 list.push(
                     div()
                         .id(("command", index))
+                        .debug_selector(move || format!("command:{index}"))
                         .role(Role::ListBoxOption)
                         .aria_label(command.label.clone())
                         .aria_selected(at == lit)
@@ -445,17 +444,19 @@ impl RenderOnce for CommandPalette {
             }
             let nothing = fit.is_empty();
             let on_scrim = palettes.clone();
+            if nothing {
+                list.push(
+                    div()
+                        .p(grown(FIELD_PAD))
+                        .text_sm()
+                        .text_color(on_card.quiet)
+                        .child(self.empty)
+                        .into_any_element(),
+                );
+            }
             let body = div()
-                .when(nothing, |list| {
-                    list.child(
-                        div()
-                            .p(grown(FIELD_PAD))
-                            .text_sm()
-                            .text_color(on_card.quiet)
-                            .child(self.empty),
-                    )
-                })
-                .when(!nothing, |shown| shown.children(list));
+                .when(!nothing, |body| body.child(marker))
+                .children(roomed(list));
             let framing = Framing {
                 id: self.id.clone(),
                 name: self.name,
@@ -512,8 +513,8 @@ pub(super) struct Framing<'a> {
 }
 
 /// A palette over the page — the command palette, the finder —: in the upper middle of the window over a dimmed
-/// page, its field with a lens above, `body` under it in a list that scrolls. A press on the dimmed page calls
-/// `closed` while it is open.
+/// page, its field with a lens above, `body` under it in a list that scrolls, its rows [`roomed`]. A press on the
+/// dimmed page calls `closed` while it is open.
 pub(super) fn framed(
     framing: Framing,
     palette: &Palette,
@@ -599,7 +600,7 @@ pub(super) fn framed(
                                         .flex()
                                         .flex_col()
                                         .max_h(grown(LIST_MOST))
-                                        .p(grown(SHEET_INSET))
+                                        .px(grown(SHEET_INSET))
                                         .overflow_y_scroll()
                                         .track_scroll(scroll),
                                 ),
@@ -652,7 +653,11 @@ mod tests {
     fn a_groups_name_stands_before_its_first_command() {
         let all = commands();
         let shown = fitting(&all, "");
-        assert_eq!(child_of(&all, &shown, 0), 2, "the marker, the group's name");
+        assert_eq!(
+            child_of(&all, &shown, 0),
+            1,
+            "the group's name, after the marker"
+        );
         assert_eq!(child_of(&all, &shown, 1), 3);
         assert_eq!(
             child_of(&all, &shown, 2),

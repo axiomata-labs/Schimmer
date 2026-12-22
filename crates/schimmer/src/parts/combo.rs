@@ -256,7 +256,7 @@ impl RenderOnce for Combobox {
                             .occlude()
                             .w(at.size.width)
                             .h(grown(menu_height(entries.len())))
-                            .p(grown(SHEET_INSET))
+                            .px(grown(SHEET_INSET))
                             .flex()
                             .flex_col()
                             .relative()

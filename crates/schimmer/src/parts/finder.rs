@@ -19,7 +19,7 @@ use super::command::{Framing, focus_turned, framed};
 use super::grown;
 use super::intercept::intercept_keys;
 use super::marker::{Spots, Way};
-use super::overlay::{ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD};
+use super::overlay::{ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, roomed};
 use crate::motion::Turning;
 use crate::shell::Palette;
 
@@ -336,8 +336,8 @@ impl RenderOnce for Finder {
                 state.lit = 0;
                 state.kept = None;
                 state.lit_for = Some(typed);
-                // To the list's very top: brought into view, its first row would stand at the edge, without its room.
-                state.scroll.set_offset(Point::default());
+                // The marker is the list's first child.
+                state.scroll.scroll_to_item(1);
             } else {
                 state.lit = kept_light(&rows, state.kept.as_ref(), state.lit);
             }
@@ -364,11 +364,8 @@ impl RenderOnce for Finder {
             let on_card = palette.on_card();
             let lit = state.read(cx).lit.min(self.found.len().saturating_sub(1));
             let scroll = state.read(cx).scroll.clone();
-            let mut list: Vec<AnyElement> = vec![
-                spots
-                    .marker(lit, Way::Down, on_card.well, grown(ITEM_CORNER))
-                    .into_any_element(),
-            ];
+            let marker = spots.marker(lit, Way::Down, on_card.well, grown(ITEM_CORNER));
+            let mut list: Vec<AnyElement> = Vec::new();
             for (at, found) in self.found.iter().enumerate() {
                 let (over, taken) = (finders.clone(), finders.clone());
                 let lit_letters =
@@ -445,17 +442,21 @@ impl RenderOnce for Finder {
                     .child(words)
             };
             let nothing = self.found.is_empty();
+            // Nothing found is said only once the app is done reading.
+            if nothing && self.reading.is_none() {
+                list.push(note("empty", self.empty, false).into_any_element());
+            }
+            list.extend(
+                self.reading
+                    .map(|reading| note("reading", reading, true).italic().into_any_element()),
+            );
+            list.extend(
+                self.cut
+                    .map(|cut| note("cut", cut, true).into_any_element()),
+            );
             let body = div()
-                .when(!nothing, |body| body.children(list))
-                // Nothing found is said only once the app is done reading.
-                .when(nothing && self.reading.is_none(), |body| {
-                    body.child(note("empty", self.empty, false))
-                })
-                .children(
-                    self.reading
-                        .map(|reading| note("reading", reading, true).italic()),
-                )
-                .children(self.cut.map(|cut| note("cut", cut, true)));
+                .when(!nothing, |body| body.child(marker))
+                .children(roomed(list));
             let framing = Framing {
                 id: self.id.clone(),
                 name: self.name,
