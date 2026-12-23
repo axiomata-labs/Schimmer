@@ -14,6 +14,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use markdown::mdast::{AlignKind, Node};
@@ -35,6 +36,8 @@ const CELL_PAD_X: f32 = 10.;
 const CELL_PAD_Y: f32 = 6.;
 /// The thickness of a rule, px.
 const RULE: f32 = 1.;
+/// The line under the link lit by the keys, px.
+const LIT_RULE: f32 = 2.;
 
 type Opened = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -93,6 +96,8 @@ pub(crate) struct Inline {
     pub text: String,
     pub looks: Vec<(Range<usize>, HighlightStyle)>,
     pub links: Vec<(Range<usize>, String)>,
+    /// The stretches of code among the words, set in the typeface for code.
+    pub code: Vec<Range<usize>>,
 }
 
 /// What an inline node adds to the words: its own looks over those of the nodes around it.
@@ -114,6 +119,7 @@ impl Inline {
                 Node::Break(_) => self.text.push('\n'),
                 Node::InlineCode(code) => {
                     self.text.push_str(&code.value);
+                    self.code.push(start..self.text.len());
                     // One look per stretch of words: GPUI's runs do not overlap.
                     self.looks.push((
                         start..self.text.len(),
@@ -253,13 +259,24 @@ impl Drawing<'_> {
     fn words(&mut self, nodes: &[Node], window: &mut Window, cx: &mut App) -> AnyElement {
         let words = inline(nodes, &self.palette);
         let (text, looks) = (words.text, words.looks);
+        let mono = cx.theme().mono_font_family.clone();
+        let code: Vec<_> = words
+            .code
+            .into_iter()
+            .map(|range| (range, mono.clone()))
+            .collect();
+        let styled = |text: String, looks: Vec<(Range<usize>, HighlightStyle)>| {
+            StyledText::new(text)
+                .with_highlights(looks)
+                .with_font_family_overrides(code)
+        };
         if words.links.is_empty() {
             // Its words as a screen reader reads them: GPUI tells it nothing of drawn text by itself.
             return div()
                 .id(self.next_id("words"))
                 .role(Role::Label)
                 .aria_value(text.clone())
-                .child(StyledText::new(text).with_highlights(looks))
+                .child(styled(text, looks))
                 .into_any_element();
         }
         let (ranges, addresses): (Vec<_>, Vec<_>) = words.links.into_iter().unzip();
@@ -273,28 +290,21 @@ impl Drawing<'_> {
             .clone();
         let at = lit.get().min(ranges.len() - 1);
         let said = SharedString::from(text.to_string());
-        let styled = if focused {
-            // The lit link wears the well, where the keys are.
-            let mut looks = looks;
-            looks.retain(|(range, _)| {
-                range.end <= ranges[at].start || range.start >= ranges[at].end
-            });
-            looks.push((
-                ranges[at].clone(),
-                HighlightStyle {
-                    background_color: Some(self.palette.well),
-                    ..Marks {
-                        link: true,
-                        ..Marks::default()
-                    }
-                    .look(&self.palette)
-                },
-            ));
-            looks.sort_by_key(|(range, _)| range.start);
-            StyledText::new(text).with_highlights(looks)
-        } else {
-            StyledText::new(text).with_highlights(looks)
-        };
+        let mut looks = looks;
+        if focused {
+            // The lit link wears the well, where the keys are; its words keep their looks, or the lines would shift.
+            for (_, look) in looks
+                .iter_mut()
+                .filter(|(range, _)| range.start >= ranges[at].start && range.end <= ranges[at].end)
+            {
+                look.background_color = Some(self.palette.well);
+                // Code stands on that ground already: the thicker line shows a link of nothing but code, too.
+                if let Some(line) = &mut look.underline {
+                    line.thickness = px(LIT_RULE);
+                }
+            }
+        }
+        let styled = styled(text, looks);
         let (open, key_open) = (Rc::clone(&self.open), Rc::clone(&self.open));
         let (clicked, key_addresses, count) = (addresses.clone(), addresses, ranges.len());
         div()
@@ -644,6 +654,7 @@ mod tests {
                 .iter()
                 .any(|(range, look)| *range == (34..38) && look.background_color.is_some())
         );
+        assert_eq!(words.code, vec![34..38]);
     }
 
     #[test]
