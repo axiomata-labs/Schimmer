@@ -35,7 +35,7 @@ pub use model::{
     TermInput, TermUpdate, TerminalScreen,
 };
 
-use self::draw::{cells_at, chosen_cols, paint_row, row_of};
+use self::draw::{Faces, cells_at, chosen_cols, paint_row, row_of};
 use self::input::{CONTEXT, CopyChosen, PasteText, wheel_lines};
 use self::model::{
     BLINK, Geometry, Mirror, OnHistory, OnInput, PaintedWith, TakesKey, Wiring, openable,
@@ -44,6 +44,7 @@ use self::select::{Selection, Spot, Unit};
 use self::targets::{Target, line_at, pointed_cols, target_at};
 use super::intercept::intercept_keys;
 use super::space::dressed;
+use crate::font::SYMBOLS;
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, hold_still, letter_on};
 
@@ -550,8 +551,7 @@ impl TerminalScreen {
 /// How a terminal is drawn this frame.
 struct Drawing {
     palette: TermPalette,
-    font: Font,
-    font_size: Pixels,
+    faces: Faces,
     cell: Size<Pixels>,
     reduce_motion: bool,
 }
@@ -620,8 +620,7 @@ impl Drawing {
         };
         let with = PaintedWith {
             palette: self.palette,
-            font: self.font.clone(),
-            font_size: self.font_size,
+            faces: self.faces.clone(),
             hovered: screen.hovered_link,
             pointed: screen.pointed,
         };
@@ -710,15 +709,7 @@ impl Drawing {
         pointed: Option<(u16, u16)>,
         window: &mut Window,
     ) -> draw::Row {
-        row_of(
-            cells,
-            &self.palette,
-            hovered,
-            pointed,
-            &self.font,
-            self.font_size,
-            window,
-        )
+        row_of(cells, &self.palette, hovered, pointed, &self.faces, window)
     }
 
     /// The cursor, where the screen is shown and the cursor is: the shape the program asked for while focused, an
@@ -765,7 +756,7 @@ impl Drawing {
         if let Some(marked) = &screen.marked {
             let run = TextRun {
                 len: marked.len(),
-                font: self.font.clone(),
+                font: self.faces.text.clone(),
                 color: self.palette.foreground,
                 background_color: None,
                 underline: Some(UnderlineStyle {
@@ -777,7 +768,7 @@ impl Drawing {
             };
             let shaped = window.text_system().shape_line(
                 SharedString::from(marked.clone()),
-                self.font_size,
+                self.faces.text_size,
                 &[run],
                 None,
             );
@@ -834,15 +825,7 @@ impl Drawing {
                     foreground: letter_on(colour, ground),
                     ..self.palette
                 };
-                let row = row_of(
-                    &[shown],
-                    &on_cursor,
-                    0,
-                    None,
-                    &self.font,
-                    self.font_size,
-                    window,
-                );
+                let row = row_of(&[shown], &on_cursor, 0, None, &self.faces, window);
                 paint_row(&row, point(place.left(), origin.y), cell, window, cx);
             }
         }
@@ -876,10 +859,23 @@ impl RenderOnce for TerminalView {
             .text_system()
             .advance(font_id, font_size, 'M')
             .map_or(font_size * ADVANCE_GUESS, |advance| advance.width);
+        let symbols = gpui_kit::font(SYMBOLS);
+        let symbols_id = window.text_system().resolve_font(&symbols);
+        // An app's own typeface may be wider or narrower than the symbols': they are drawn as wide as its cell.
+        let symbols_size = window
+            .text_system()
+            .advance(symbols_id, font_size, 'M')
+            .ok()
+            .filter(|advance| advance.width > px(0.))
+            .map_or(font_size, |advance| font_size * (width / advance.width));
         let drawing = Rc::new(Drawing {
             palette,
-            font,
-            font_size,
+            faces: Faces {
+                text: font,
+                text_size: font_size,
+                symbols,
+                symbols_size,
+            },
             cell: size(width, (font_size * LINE_HEIGHT).round()),
             reduce_motion: cx.reduce_motion(),
         });

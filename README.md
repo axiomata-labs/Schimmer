@@ -58,7 +58,7 @@ a key to an editor's surface.
     the cursor, the selection, the current line and the line numbers — in the editor, a block of code and a diff,
     where every colour of the library's on that ground is made to read.
 - **Everything else an app needs**
-  - Inter and JetBrains Mono built in.
+  - Inter and JetBrains Mono built in, and for a terminal the symbols of a Nerd Font.
   - One undo history (⌘Z / ⇧⌘Z).
   - Menus written once: the system's menu bar on macOS, a bar in the window elsewhere.
   - Toolbars: one stop for the Tab key, the arrows from tool to tool, what does not fit in a menu for more; signs,
@@ -234,3 +234,7 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && ca
 The code is licensed under either of [Apache License, Version 2.0](https://github.com/axiomata-labs/Schimmer/blob/main/LICENSE-APACHE) or [MIT license](https://github.com/axiomata-labs/Schimmer/blob/main/LICENSE-MIT),
 at your option. The bundled fonts, Inter and JetBrains Mono, are under the SIL Open Font License 1.1. An app that ships
 Schimmer ships their `OFL.txt` too (`crates/schimmer/fonts/*/OFL.txt`).
+
+With the feature `terminal` comes a third file, JetBrains Mono with the symbols of [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), under the same license.
+The symbols come from 14 sets under licenses of their own, some of which ask that their authors be named: an app with
+that feature ships the three texts beside the file too (`crates/schimmer/fonts/jetbrains-mono-nerd/*.txt`).

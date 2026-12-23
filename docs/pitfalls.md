@@ -235,3 +235,10 @@ red, are kept as the run's artifact.
   padding lies outside them: the light back on the first row of a long list left it at the very edge, 5 px short of the
   top, and the last one short of the end. The list's first and last child carry that room inside them now
   (`overlay::roomed`), and the scroller pads only its sides.
+- **A font given to GPUI from memory is no fallback on macOS, and a font without an "m" is not loaded at all.** A
+  prompt's symbols (powerlevel10k, Nerd Fonts) showed as boxes in the terminal. `Font::fallbacks` names a family that
+  Core Text looks up among the installed fonts only (`gpui-pre-apple` 0.3.16, `open_type.rs`; `gpui-fast` finds the
+  app's own), and "Symbols Nerd Font Mono" has no letters, so macOS and Linux skip it ("has no 'm' character"). The
+  terminal sets each symbol alone at its column anyway: it names the symbols' face itself, a patched JetBrains Mono,
+  scaled to the cell (`parts/terminal/draw.rs`). A Mac with a Nerd Font installed hides the fault: rename the family
+  in a copy of the file to see which one is drawn.

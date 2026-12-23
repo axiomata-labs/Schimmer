@@ -1,7 +1,7 @@
 //! A terminal's rows as they are drawn: grounds, text, and the characters drawn by hand, each at its column. Text
 //! is shaped in stretches of plain ASCII — a monospaced font sets those exactly a cell apart —, and every other
-//! character alone at its own column, so a wide character or one from a fallback font never pushes the rest of its
-//! row off the grid. A screen row's drawing is kept until the row changes.
+//! character alone at its own column, so a wide character, a symbol or one from a fallback font never pushes the rest
+//! of its row off the grid. A screen row's drawing is kept until the row changes.
 
 use gpui_kit::{
     App, Bounds, Font, FontStyle, FontWeight, Hsla, Pixels, Point, ShapedLine, SharedString, Size,
@@ -20,6 +20,17 @@ const DIM: f32 = 0.6;
 pub(crate) const DECORATION: f32 = 1.;
 /// How strongly a link's line shows while the pointer is elsewhere, of its text's colour.
 const QUIET_LINK: f32 = 0.45;
+
+/// The faces a terminal's text is set in, each at its size.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Faces {
+    /// The text's.
+    pub text: Font,
+    pub text_size: Pixels,
+    /// The symbols' ([`glyphs::symbol`]), at the size that makes one a cell wide.
+    pub symbols: Font,
+    pub symbols_size: Pixels,
+}
 
 /// A row as it is drawn.
 #[derive(Default)]
@@ -49,33 +60,33 @@ pub(crate) fn inks(cell: &TermCell, palette: &TermPalette) -> (Hsla, Option<Hsla
     (fg, bg)
 }
 
-/// `cells` laid out to be drawn, in `font` at `font_size`; the cells of link `hovered` underlined, and the columns
-/// `pointed` (first and last) — what a ⌘-click there opens.
+/// `cells` laid out to be drawn, in `faces`; the cells of link `hovered` underlined, and the columns `pointed` (first
+/// and last) — what a ⌘-click there opens.
 pub(crate) fn row_of(
     cells: &[TermCell],
     palette: &TermPalette,
     hovered: u32,
     pointed: Option<(u16, u16)>,
-    font: &Font,
-    font_size: Pixels,
+    faces: &Faces,
     window: &mut Window,
 ) -> Row {
     let mut row = Row::default();
     // The stretch of ASCII being gathered: its first column, its text, its runs.
     let mut stretch: Option<(u16, String, Vec<TextRun>)> = None;
-    let flush = |stretch: &mut Option<(u16, String, Vec<TextRun>)>,
-                 row: &mut Row,
-                 window: &mut Window| {
-        if let Some((col, text, runs)) = stretch.take()
-            && !text.trim_end().is_empty()
-        {
-            let shaped =
-                window
-                    .text_system()
-                    .shape_line(SharedString::from(text), font_size, &runs, None);
-            row.texts.push((col, shaped));
-        }
-    };
+    let flush =
+        |stretch: &mut Option<(u16, String, Vec<TextRun>)>, row: &mut Row, window: &mut Window| {
+            if let Some((col, text, runs)) = stretch.take()
+                && !text.trim_end().is_empty()
+            {
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(text),
+                    faces.text_size,
+                    &runs,
+                    None,
+                );
+                row.texts.push((col, shaped));
+            }
+        };
     for (at, cell) in cells.iter().enumerate() {
         let Ok(col) = u16::try_from(at) else { break };
         if cell.width == CellWidth::Spacer {
@@ -96,21 +107,10 @@ pub(crate) fn row_of(
             row.glyphs.push((col, cell.ch, fg));
             continue;
         }
+        let (font, font_size) = face_of(cell, faces);
         let run = |len: usize| TextRun {
             len,
-            font: Font {
-                weight: if cell.bold {
-                    FontWeight::BOLD
-                } else {
-                    font.weight
-                },
-                style: if cell.italic {
-                    FontStyle::Italic
-                } else {
-                    font.style
-                },
-                ..font.clone()
-            },
+            font: font.clone(),
             color: fg,
             background_color: None,
             underline: underline_of(
@@ -149,6 +149,21 @@ pub(crate) fn row_of(
     }
     flush(&mut stretch, &mut row, window);
     row
+}
+
+/// The face `cell` is set in and its size: a symbol's knows neither bold nor italic.
+fn face_of(cell: &TermCell, faces: &Faces) -> (Font, Pixels) {
+    if glyphs::symbol(cell.ch) {
+        return (faces.symbols.clone(), faces.symbols_size);
+    }
+    let mut font = faces.text.clone();
+    if cell.bold {
+        font.weight = FontWeight::BOLD;
+    }
+    if cell.italic {
+        font.style = FontStyle::Italic;
+    }
+    (font, faces.text_size)
 }
 
 /// How `cell` is underlined, its text in `fg`: as the program asks, and a link always — quietly, fully while the
@@ -240,9 +255,9 @@ pub(crate) fn chosen_cols(
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{Hsla, point, px, size};
+    use gpui_kit::{FontStyle, FontWeight, Hsla, font, point, px, size};
 
-    use super::{cells_at, chosen_cols, inks};
+    use super::{Faces, cells_at, chosen_cols, face_of, inks};
     use crate::parts::terminal::{
         colour::{TermColor, TermPalette},
         model::TermCell,
@@ -269,6 +284,24 @@ mod tests {
         );
         assert_eq!(bg, None);
         assert!(fg.a < 1.);
+    }
+
+    #[test]
+    fn a_symbol_is_set_in_the_symbols_face_however_the_text_is() {
+        let faces = Faces {
+            text: font("Text"),
+            text_size: px(14.),
+            symbols: font("Symbols"),
+            symbols_size: px(12.),
+        };
+        let symbol = TermCell::new('\u{f126}').bold().italic();
+        assert_eq!(face_of(&symbol, &faces), (font("Symbols"), px(12.)));
+        let (text, size) = face_of(&TermCell::new('a').bold().italic(), &faces);
+        assert_eq!((text.family.as_ref(), size), ("Text", px(14.)));
+        assert_eq!(
+            (text.weight, text.style),
+            (FontWeight::BOLD, FontStyle::Italic)
+        );
     }
 
     #[test]

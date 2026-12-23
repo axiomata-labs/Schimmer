@@ -48,7 +48,8 @@ shows every part in its states with its code — each sample's body is the code 
   leave it the keys and the focus — a card beside a list with `SuggestionList::beside`, placed where the window has
   room) — and `parts::page`), `font` (Inter in four fixed
   weights, the library's typeface; an app may `choose` its own. Inter is SIL OFL 1.1: an app ships
-  `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another),
+  `fonts/inter/OFL.txt`; code is set in JetBrains Mono, `fonts/jetbrains-mono/OFL.txt`, `choose_mono` for another; a
+  terminal's symbols come from a Nerd Font, feature `terminal`, whose app ships `fonts/jetbrains-mono-nerd/*.txt`),
   `undo` (the app's one history of steps back and forward: ⌘Z and ⇧⌘Z, bound in the shell's context so a focused field's
   own history comes first; an app calls `undo::init` once), `window` (an app's windows in the floating look —
   `window::open`, and `open_once` for its settings, which comes to the front when asked again; a window's `Place`, told

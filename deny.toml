@@ -13,7 +13,8 @@ allow = [
     "Unicode-3.0", "MPL-2.0", "BSL-1.0", "CC0-1.0", "0BSD",
     # Mozilla's root certificates (webpki-roots, for HTTPS downloads): a permissive licence for data.
     "CDLA-Permissive-2.0",
-    # The typefaces Schimmer carries itself, Inter and JetBrains Mono (`crates/schimmer/fonts/*/OFL.txt`).
+    # The typefaces Schimmer carries itself, Inter and JetBrains Mono, plain and patched with a terminal's symbols
+    # (`crates/schimmer/fonts/*/OFL.txt`).
     "OFL-1.1",
 ]
 confidence-threshold = 0.8

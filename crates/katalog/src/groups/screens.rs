@@ -118,9 +118,9 @@ fn prompt(command: &str) -> Vec<TermCell> {
     line(&[
         (" ✔ ", segment(2)),
         arrow(2, Some(4)),
-        (" ~/Development/Schimmer ", segment(4)),
+        (" \u{f07c} ~/Development/Schimmer ", segment(4)),
         arrow(4, Some(8)),
-        (" main ", segment(8)),
+        (" \u{f126} main ", segment(8)),
         arrow(8, None),
         (" ", PLAIN),
         (command, PLAIN),

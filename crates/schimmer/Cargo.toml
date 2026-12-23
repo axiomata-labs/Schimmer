@@ -4,7 +4,8 @@ version = "0.4.2"
 edition.workspace = true
 rust-version.workspace = true
 description = "A GUI library on GPUI: slabs floating over the desktop, two themes, motion and the parts of a full app"
-# The code, and the two typefaces it carries (`fonts/*/OFL.txt`).
+# The code, and the typefaces it carries (`fonts/*/OFL.txt`). The one for a terminal's symbols is released under the
+# OFL as a whole; the sets its symbols come from have licences of their own (`fonts/jetbrains-mono-nerd/SYMBOLS.txt`).
 license = "(MIT OR Apache-2.0) AND OFL-1.1"
 repository = "https://github.com/axiomata-labs/Schimmer"
 documentation = "https://docs.rs/schimmer"

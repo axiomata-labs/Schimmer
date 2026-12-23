@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::{
     colour::{TermColor, TermPalette},
-    draw::Row,
+    draw::{Faces, Row},
     select::{Selection, Spot},
 };
 
@@ -435,8 +435,7 @@ pub struct TerminalScreen {
 #[derive(Clone, PartialEq)]
 pub(crate) struct PaintedWith {
     pub palette: TermPalette,
-    pub font: gpui_kit::Font,
-    pub font_size: Pixels,
+    pub faces: Faces,
     pub hovered: u32,
     pub pointed: Option<(Spot, Spot)>,
 }

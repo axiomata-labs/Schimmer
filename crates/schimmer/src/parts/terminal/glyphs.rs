@@ -58,6 +58,14 @@ pub(crate) fn drawn_here(ch: char) -> bool {
     matches!(u32::from(ch), 0x2500..=0x259f | 0xe0b0..=0xe0bf)
 }
 
+/// Whether `ch` is a symbol of a prompt or a file list, as a Nerd Font (version 3) has them: from the private use
+/// areas, and the signs for power. It is drawn from [`crate::font::SYMBOLS`], also the few a typeface for text may
+/// have: they look alike then, whichever face an app chose.
+pub(crate) fn symbol(ch: char) -> bool {
+    matches!(u32::from(ch), 0x23fb..=0x23fe | 0x2b58 | 0xe000..=0xf533 | 0xf0001..=0xf1af0)
+        && !drawn_here(ch)
+}
+
 /// Paints `shapes` in `colour`.
 pub(crate) fn paint(shapes: &[Shape], colour: Hsla, window: &mut Window) {
     for shape in shapes {
@@ -378,7 +386,7 @@ fn pt(x: f32, y: f32) -> Point<Pixels> {
 mod tests {
     use gpui_kit::{Bounds, point, px, size};
 
-    use super::{Shape, drawn_here, shapes};
+    use super::{Shape, drawn_here, shapes, symbol};
 
     fn cell(x: f32) -> Bounds<gpui_kit::Pixels> {
         Bounds {
@@ -441,5 +449,18 @@ mod tests {
             2,
             "two quadrants"
         );
+    }
+
+    #[test]
+    fn a_prompts_symbols_are_the_symbol_fonts_and_its_separators_drawn_here() {
+        for ch in ['\u{f179}', '\u{e0a0}', '\u{f0633}', '\u{23fb}'] {
+            assert!(symbol(ch) && !drawn_here(ch), "{ch:?}");
+        }
+        for ch in ['\u{e0b0}', '\u{e0bf}', '─'] {
+            assert!(!symbol(ch) && drawn_here(ch), "{ch:?}");
+        }
+        for ch in ['a', '✔', '説', '😀', '\u{f8ff}'] {
+            assert!(!symbol(ch), "{ch:?}");
+        }
     }
 }
