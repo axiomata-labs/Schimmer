@@ -2,14 +2,16 @@
 //! a choice, a picker. Rows of settings stand one under the other in a card, a divider between them. A long
 //! explanation shows its first sentence; the rest waits behind a round key "i" beside the control and opens under the
 //! row ([`SettingRow::more`]). The explanation is as large as the title — on a wide page a smaller one is hard to
-//! read —, quieter only in its ink.
+//! read —, quieter only in its ink. Where the row grows so narrow that the control would leave its words no readable
+//! width, the control stands under them.
 
 use std::panic::Location;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Key, grown};
+use super::{Key, grown, grown_px};
 use crate::shell::Palette;
 
 /// A setting row's least height, and the room between its words and its control, px.
@@ -19,6 +21,38 @@ const CONTROL_GAP: f32 = 16.;
 const ROW_PAD: f32 = 10.;
 /// The room between the row and the rest of its explanation, opened under it, px.
 const REST_GAP: f32 = 6.;
+/// The least width words are read in, px: with less left beside it, the control stands under them. Words shorter than
+/// that need only their own.
+const WORDS_LEAST: f32 = 168.;
+/// The room between the words and the control under them, px.
+const UNDER_GAP: f32 = 8.;
+
+/// How wide `words` stand on one line, as small as a row's are and in `weight`; the longest of their lines.
+fn width_of(words: &str, weight: FontWeight, window: &Window) -> Pixels {
+    let font = Font {
+        weight,
+        ..window.text_style().font()
+    };
+    // `text_sm`, as the row draws them.
+    let size = rems(0.875).to_pixels(window.rem_size());
+    words
+        .lines()
+        .map(|line| {
+            let run = TextRun {
+                len: line.len(),
+                font: font.clone(),
+                color: black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window
+                .text_system()
+                .shape_line(line.to_owned().into(), size, &[run], None)
+                .width
+        })
+        .fold(px(0.), Pixels::max)
+}
 
 /// A setting's row.
 #[derive(IntoElement)]
@@ -93,6 +127,21 @@ impl RenderOnce for SettingRow {
             }
             None => (None, None),
         };
+        // What the words ask for before the control goes under them. A pixel more than they measure: rounded down,
+        // the last word would wrap.
+        let title = width_of(&self.title, FontWeight::MEDIUM, window);
+        let asked = self.detail.as_ref().map_or(title, |detail| {
+            title.max(width_of(detail, FontWeight::NORMAL, window))
+        });
+        let readable = grown_px(WORDS_LEAST, window);
+        // Never more than the row has, as it was measured last: a row narrower than that keeps its words inside.
+        let has = window.use_keyed_state(
+            (super::made_at(self.at, &self.title), "room"),
+            cx,
+            |_, _| Pixels::MAX,
+        );
+        let least = (asked.ceil() + px(1.)).min(readable).min(*has.read(cx));
+        let has_end = more_key.is_some() || self.control.is_some();
         div()
             .flex()
             .flex_col()
@@ -103,15 +152,42 @@ impl RenderOnce for SettingRow {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .gap(grown(CONTROL_GAP))
+                    .gap_x(grown(CONTROL_GAP))
+                    .gap_y(grown(UNDER_GAP))
+                    .relative()
                     .w_full()
                     .child(
+                        canvas(
+                            move |bounds, _, cx| {
+                                // Only a row too narrow is drawn again for it.
+                                let now = if bounds.size.width < readable {
+                                    bounds.size.width
+                                } else {
+                                    Pixels::MAX
+                                };
+                                if *has.read(cx) != now {
+                                    has.update(cx, |has, cx| {
+                                        *has = now;
+                                        cx.notify();
+                                    });
+                                }
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                    .child(
                         div()
+                            .debug_selector(|| "setting-words".into())
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .min_w_0()
+                            // The line breaks where this does not fit beside the control. Not a basis: a row whose
+                            // width is its words' own would take that for their width.
+                            .min_w(least)
                             .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(
                                 super::words(
                                     super::made_at(self.at, &self.title),
@@ -128,9 +204,125 @@ impl RenderOnce for SettingRow {
                                     ))
                             })),
                     )
-                    .children(more_key.map(|key| div().flex_none().child(key)))
-                    .children(self.control.map(|control| div().flex_none().child(control))),
+                    .when(has_end, |row| {
+                        row.child(
+                            div()
+                                .debug_selector(|| "setting-end".into())
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(grown(CONTROL_GAP))
+                                .children(more_key)
+                                .children(self.control),
+                        )
+                    }),
             )
             .children(rest.map(|rest| div().text_sm().text_color(palette.quiet).child(rest)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Pixels, Render,
+        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+    };
+
+    use gpui_kit::prelude::FluentBuilder as _;
+
+    use super::SettingRow;
+    use crate::testing::Opened as _;
+
+    const LONG: &str = "Speichert jede Unterhaltung auf diesem Gerät, bis sie gelöscht wird.";
+
+    struct Page {
+        /// As wide as its row asks where it is `None`.
+        width: Option<f32>,
+        title: &'static str,
+        detail: Option<&'static str>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = SettingRow::new(self.title).control(div().w(px(200.)).h(px(32.)));
+            let row = match self.detail {
+                Some(detail) => row.detail(detail),
+                None => row,
+            };
+            div().flex().flex_col().items_start().child(
+                div()
+                    .when_some(self.width, |page, width| page.w(px(width)))
+                    .child(row),
+            )
+        }
+    }
+
+    /// Where the words and the control of a row stand.
+    fn stood(page: Page, cx: &mut TestAppContext) -> (Bounds<Pixels>, Bounds<Pixels>) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        (
+            visual
+                .debug_bounds("setting-words")
+                .expect("they are drawn"),
+            visual.debug_bounds("setting-end").expect("it is drawn"),
+        )
+    }
+
+    fn page(
+        width: impl Into<Option<f32>>,
+        title: &'static str,
+        detail: Option<&'static str>,
+    ) -> Page {
+        Page {
+            width: width.into(),
+            title,
+            detail,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_row_as_wide_as_it_asks_holds_its_words_on_one_line(cx: &mut TestAppContext) {
+        let (words, end) = stood(page(None, "Mitschnitt", Some(LONG)), cx);
+        assert!(words.size.width > px(400.), "{words:?}");
+        assert!(end.left() > words.right());
+    }
+
+    #[gpui_kit::test]
+    fn with_room_for_its_words_the_control_stands_at_the_end(cx: &mut TestAppContext) {
+        let (words, end) = stood(page(600., "Mitschnitt", Some(LONG)), cx);
+        assert_eq!(end.right(), px(600.));
+        assert!((words.center().y - end.center().y).abs() <= px(1.));
+        assert_eq!(words.size.width, px(600. - 200. - 16.));
+    }
+
+    #[gpui_kit::test]
+    fn without_it_the_control_stands_under_them(cx: &mut TestAppContext) {
+        let (words, end) = stood(page(360., "Mitschnitt", Some(LONG)), cx);
+        assert!(end.top() >= words.bottom(), "under them");
+        assert_eq!(end.left(), words.left());
+        assert_eq!(words.size.width, px(360.), "the whole row is theirs");
+    }
+
+    #[gpui_kit::test]
+    fn a_short_title_keeps_its_control_beside_it(cx: &mut TestAppContext) {
+        let (words, end) = stood(page(320., "Ton", None), cx);
+        assert_eq!(end.right(), px(320.));
+        assert!(end.left() > words.left() && end.top() < words.bottom());
+    }
+
+    #[gpui_kit::test]
+    fn in_less_than_a_readable_width_the_words_keep_to_the_row(cx: &mut TestAppContext) {
+        let (words, _) = stood(page(120., "Mitschnitt", Some(LONG)), cx);
+        assert_eq!(words.size.width, px(120.));
     }
 }
