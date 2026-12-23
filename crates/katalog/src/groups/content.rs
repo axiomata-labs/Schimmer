@@ -5,13 +5,14 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    BarChart, Carousel, ChatAttachment, ChatInput, ChatLog, ChatMessage, CodeView, CopyKey, Gauge,
-    Heatmap, LineChart, Markdown, MediaNames, MediaPlayer, PieChart, Points, ScatterChart,
-    ScrollArea, Series, Sparkline, grown,
+    BarChart, Carousel, ChatAsk, ChatAttachment, ChatInput, ChatLog, ChatMessage, ChatQueued,
+    ChatSuggestion, CodeView, CopyKey, Gauge, Heatmap, LineChart, Markdown, MediaNames,
+    MediaPlayer, PieChart, Points, ScatterChart, ScrollArea, Series, Sparkline, grown,
+    words as read,
 };
 use schimmer::shell::Palette;
 
-use super::{Ctx, Entry, Group, Media, MediaOf, Store};
+use super::{Ctx, Entry, Group, Media, MediaOf, Said, Store};
 use crate::state;
 
 pub fn group() -> Group {
@@ -30,8 +31,14 @@ pub fn group() -> Group {
                 title: "Chat",
                 about: "Messages from both sides in Markdown, with code and attachments; a reply arrives piece by \
                         piece, and the log follows it while you read at the bottom. Enter sends, ⇧Enter breaks \
-                        the line, the field grows with it; while a reply is being written, the key stops it.",
-                states: vec![state!("History", chat)],
+                        the line, the field grows with it; while a reply is being written, the key stops it, \
+                        Enter speaks into the work and ⇥ queues a message for after it. / and @ offer commands \
+                        and files.",
+                states: vec![
+                    state!("History", chat),
+                    state!("At work", chat_at_work),
+                    state!("Suggestions", chat_suggestions),
+                ],
             },
             Entry {
                 title: "Media player",
@@ -125,10 +132,37 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             .detail("PNG, 240 KB")
             .on_remove("Remove attachment", move |_, cx| remove(index, cx))
     });
+    // Said while the answer is being written, it stands before the answer.
+    let interject = ctx.set(|store, words: SharedString| {
+        let before_answer = store.chat.len().saturating_sub(1);
+        store.chat.insert(
+            before_answer,
+            Said {
+                mine: true,
+                words: words.to_string(),
+                files: Vec::new(),
+            },
+        );
+    });
+    let queue = ctx.set(|store, words| {
+        store.chat_queue.push((store.chat_queued, words));
+        store.chat_queued += 1;
+    });
+    let queued = store.chat_queue.iter().map(|(number, words)| {
+        let number = *number;
+        let leave = ctx.set(|store, number| store.chat_queue.retain(|(own, _)| *own != number));
+        let drop = leave.clone();
+        ChatQueued::new(("queued", number), words.clone())
+            .on_take_back("Take back", move |_, cx| leave(number, cx))
+            .on_remove("Remove", move |_, cx| drop(number, cx))
+    });
     let input = ChatInput::new("message", &store.chat_input, "Message", "Send", "Stop")
         .busy(writing)
         .on_send(move |words, _, cx| super::chat(&send, words, cx))
         .on_stop(move |_, cx| stop((), cx))
+        .on_interject("Say it now", move |words, _, cx| interject(words, cx))
+        .on_queue("Send after this", move |words, _, cx| queue(words, cx))
+        .queued("Waiting", queued)
         .on_attach("Attach file", move |_, cx| attach("Sketch.png", cx));
     div()
         .w(grown(560.))
@@ -143,6 +177,130 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .child(ScrollArea::new("chat", "Chat", log).follow_end("To the latest")),
         )
         .child(waiting.fold(input, ChatInput::attachment))
+        .into_any_element()
+}
+
+fn chat_at_work(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let hear = ctx.set(|store, words| store.work_heard = words);
+    let queue = ctx.set(|store, words| {
+        let number = store.work_queue.last().map_or(0, |(number, _)| number + 1);
+        store.work_queue.push((number, words));
+    });
+    let queued = store.work_queue.iter().map(|(number, words)| {
+        let number = *number;
+        let leave = ctx.set(|store, number| store.work_queue.retain(|(own, _)| *own != number));
+        let drop = leave.clone();
+        ChatQueued::new(("waiting", number), words.clone())
+            .on_take_back("Take back", move |_, cx| leave(number, cx))
+            .on_remove("Remove", move |_, cx| drop(number, cx))
+    });
+    div()
+        .w(grown(560.))
+        .flex()
+        .flex_col()
+        .gap(grown(12.))
+        .child(read(
+            "heard",
+            format!("Said into the work: {}", store.work_heard),
+        ))
+        .child(
+            ChatInput::new("at-work", &store.work_input, "Message", "Send", "Stop")
+                .busy(true)
+                .on_interject("Say it now", move |words, _, cx| hear(words, cx))
+                .on_queue("Send after this", move |words, _, cx| queue(words, cx))
+                .queued("Waiting", queued)
+                .on_stop(|_, _| {}),
+        )
+        .into_any_element()
+}
+
+/// The commands the chat sample knows: its name, what it does, and what it still expects.
+const COMMANDS: [(&str, &str, Option<&str>); 5] = [
+    ("/clear", "Begin a new conversation", None),
+    ("/compact", "Sum up what was said so far", None),
+    ("/help", "What can be done here", None),
+    ("/model", "Choose who answers", Some("<name>")),
+    (
+        "/rename",
+        "Give the conversation a name",
+        Some("<new name>"),
+    ),
+];
+/// The files the chat sample knows.
+const PATHS: [&str; 5] = [
+    "docs/pitfalls.md",
+    "src/parts/chat/input.rs",
+    "src/parts/chat/suggest.rs",
+    "src/shell/paint.rs",
+    "README.md",
+];
+
+/// What the chat sample finds for `ask`: a command only at the very beginning, a file anywhere.
+fn offers(ask: &ChatAsk) -> Vec<ChatSuggestion> {
+    let word = ask.word.to_lowercase();
+    match ask.sign {
+        '/' if ask.at == 0 => COMMANDS
+            .iter()
+            .filter(|(name, ..)| name[1..].starts_with(&word))
+            .map(|&(name, does, expects)| {
+                let command = ChatSuggestion::new(name)
+                    .detail(does)
+                    .icon(IconName::SquareTerminal)
+                    .group("Commands");
+                match expects {
+                    Some(_) => command,
+                    None => command.runs(),
+                }
+            })
+            .collect(),
+        '@' => PATHS
+            .iter()
+            .filter(|path| path.to_lowercase().contains(&word))
+            .map(|path| {
+                ChatSuggestion::new(*path)
+                    .insert(format!("@{path} "))
+                    .icon(IconName::File)
+                    .group("Files")
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn chat_suggestions(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let ask = ctx.set(|store, ask| store.ask = ask);
+    let hear = ctx.set(|store, words| store.work_heard = words);
+    // What a command still expects, while nothing follows it.
+    let written = store.ask_input.read(cx).value();
+    let expects = COMMANDS
+        .iter()
+        .find(|(name, ..)| written.strip_prefix(name) == Some(" "))
+        .and_then(|(_, _, expects)| *expects);
+    let hello = ChatMessage::theirs(
+        "hello",
+        "Aurora",
+        "Type `/` for a command or `@` for a file.",
+    );
+    div()
+        .w(grown(560.))
+        .h(grown(320.))
+        .flex()
+        .flex_col()
+        .justify_between()
+        .child(hello)
+        .child(
+            ChatInput::new("asking", &store.ask_input, "Message", "Send", "Stop")
+                .suggest_for(['/', '@'], move |now, _, cx| ask(now, cx))
+                .suggestions(
+                    "Suggestions",
+                    store.ask.clone(),
+                    store.ask.iter().flat_map(offers),
+                )
+                .hint(expects.unwrap_or_default())
+                .on_send(move |words, _, cx| hear(words, cx)),
+        )
         .into_any_element()
 }
 

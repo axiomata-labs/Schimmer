@@ -18,6 +18,11 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   from its docs in 0.12, but public) lets Enter send and ⇧Enter break the line, and `auto_grow(min, max)` grows it
   with its words; `ChatInput::state` makes such a state. GPUI marks nothing live by itself: gpui-component's
   `LiveRegion` writes AccessKit's `live` on its own node, so a screen reader hears it (`ChatLog::announce`).
+- **A list lit from a field beside it is said, not marked.** GPUI honours `aria_active_descendant` only inside the
+  element that has the focus; the field's suggestions hang beside it, so what is lit goes through a `LiveRegion`.
+- **What an app finds is always for something asked a moment ago**: it is told after the field has changed, answers for
+  the next frame, or after a search. A key pressed meanwhile must not take a row of the old list, so the app says what
+  its rows were found for (`ChatInput::suggestions`), and Enter and ⇥ take only what was found for the word as it stands.
 - **A scroll area follows its end** with `ScrollHandle::scroll_to_bottom`, applied in the same frame's layout. Whether
   the reader stands at the end is read at render from the offset as the reader left it and the end as last laid out,
   so a reader who scrolled away is never pulled back (`ScrollArea::follow_end`).

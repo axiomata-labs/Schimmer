@@ -34,7 +34,9 @@ shows every part in its states with its code — each sample's body is the code 
   2026-11-21 the parts of a full GUI framework: hints, forms, more input, commands and tools, days and times, structure,
   room, colour, Markdown and code, a data grid for many rows, lanes and boards whose items are dragged into order, a
   sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's messages and the
-  field they are written in (`ChatMessage`, `ChatInput`), a media player's controls and a video's surface
+  field they are written in (`ChatMessage`, `ChatInput` — which also speaks into work under way, shows what waits for
+  its end (`ChatQueued`) and lists what the app finds for a word behind a sign, `/` or `@` (`ChatSuggestion`)), a media
+  player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
   finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), a picture to crop
   (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in

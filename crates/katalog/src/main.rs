@@ -5,7 +5,8 @@
 //! `cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom|dock] [--page N]`; a picture without a
 //! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
 //! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
-//! `--contrast`.
+//! `--contrast`; words written in the chat's field that suggests, its list open: `--entry Chat --state Suggestions
+//! --typed /`.
 
 mod groups;
 mod sample;
@@ -622,6 +623,11 @@ fn main() {
         eprintln!("--detail wants the name of a task, and --folding the window it opens in");
         std::process::exit(2);
     }
+    let typed = value("--typed");
+    if flag("--typed") && typed.is_none() {
+        eprintln!("--typed wants the words that stand in the chat's field that suggests");
+        std::process::exit(2);
+    }
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -691,6 +697,7 @@ fn main() {
         second,
         folding,
         detail,
+        typed,
         only,
         only_state,
         desk: shot.is_some(),
@@ -747,6 +754,8 @@ struct Start {
     folding: bool,
     /// The task whose details stand open in that window.
     detail: Option<String>,
+    /// What is written in the chat's field that suggests, the focus in it: the list for it stands open.
+    typed: Option<String>,
     only: Option<String>,
     only_state: Option<String>,
     /// A picture is taken: the painted desktop lies behind the glass.
@@ -767,6 +776,7 @@ impl Start {
             second,
             folding,
             detail,
+            typed,
             only,
             only_state,
             desk,
@@ -827,10 +837,17 @@ impl Start {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
+                let store = Store::new(window, cx);
+                if let Some(typed) = typed {
+                    store.ask_input.update(cx, |input, cx| {
+                        input.insert(typed, window, cx);
+                        input.focus(window, cx);
+                    });
+                }
                 Catalog {
                     sight,
                     page: first_page,
-                    store: Store::new(window, cx),
+                    store,
                     groups: Rc::new(groups::all()),
                     shown: HashMap::new(),
                     trying: Trying::default(),

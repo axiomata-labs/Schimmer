@@ -61,6 +61,8 @@ GALLERY = [
     "calendar",
     "colour",
     "chat",
+    "chat-at-work",
+    "chat-suggestions",
     "graph",
     "network",
     "board",

@@ -25,7 +25,7 @@ use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
-use schimmer::parts::{ChatInput, ColumnLayout, DiffLayout, NaiveDate, Order, SortMove};
+use schimmer::parts::{ChatAsk, ChatInput, ColumnLayout, DiffLayout, NaiveDate, Order, SortMove};
 
 use crate::Catalog;
 
@@ -188,6 +188,16 @@ pub struct Store {
     pub chat_busy: bool,
     pub chat_turn: usize,
     pub chat_said: SharedString,
+    /// The messages that wait until the answer is whole, each under a number of its own, and how many ever waited.
+    pub chat_queue: Vec<(usize, SharedString)>,
+    pub chat_queued: usize,
+    /// The field of the sample at work, what waits there, and what was last handed to the work.
+    pub work_input: Entity<TextareaState>,
+    pub work_queue: Vec<(usize, SharedString)>,
+    pub work_heard: SharedString,
+    /// The field that suggests commands and files, and what is asked for in it.
+    pub ask_input: Entity<TextareaState>,
+    pub ask: Option<ChatAsk>,
     /// The media player samples: a recording and a video, each played by a clock of the catalog's, and the
     /// recording's waveform.
     pub audio: Media,
@@ -432,6 +442,20 @@ impl Store {
             chat_busy: false,
             chat_turn: 0,
             chat_said: SharedString::default(),
+            chat_queue: Vec::new(),
+            chat_queued: 0,
+            work_input: cx.new(|cx| {
+                let mut input = ChatInput::state("Say something meanwhile", window, cx);
+                input.set_value("Take the light theme too", window, cx);
+                input
+            }),
+            work_queue: vec![
+                (0, "Then run the tests".into()),
+                (1, "And write down what changed, in a few words".into()),
+            ],
+            work_heard: "Nothing yet".into(),
+            ask_input: cx.new(|cx| ChatInput::state("Type / or @", window, cx)),
+            ask: None,
             audio: Media::new(AUDIO_LENGTH),
             video: Media::new(VIDEO_LENGTH),
             peaks: made_up_voice().into(),
@@ -505,6 +529,13 @@ pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
                 catalog.store.chat_said =
                     format!("Answer {turn} from Aurora: {ANSWER_SAID}").into();
                 cx.notify();
+                let queue = &mut catalog.store.chat_queue;
+                if queue.is_empty() {
+                    return;
+                }
+                let (_, next) = queue.remove(0);
+                let catalog = cx.weak_entity();
+                cx.defer(move |cx| chat(&catalog, next, cx));
             })
             .ok();
     })
@@ -601,7 +632,10 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// What a part calls with a new value: `change` writes it into the store, and the catalog is drawn again.
-    pub fn set<T: 'static>(&self, change: fn(&mut Store, T)) -> impl Fn(T, &mut App) + 'static {
+    pub fn set<T: 'static>(
+        &self,
+        change: fn(&mut Store, T),
+    ) -> impl Fn(T, &mut App) + Clone + 'static {
         let catalog = self.catalog.clone();
         move |value: T, cx: &mut App| {
             catalog

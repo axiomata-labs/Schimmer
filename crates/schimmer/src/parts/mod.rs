@@ -98,7 +98,10 @@ pub use activity::{ActivityEntry, ActivityFeed};
 pub use alive::Alive;
 pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
-pub use chat::{ChatAttachment, ChatInput, ChatLog, ChatMessage, INPUT_ROWS};
+pub use chat::{
+    ChatAsk, ChatAttachment, ChatInput, ChatLog, ChatMessage, ChatQueued, ChatSuggestion,
+    INPUT_ROWS,
+};
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
 pub use choice::Choice;
