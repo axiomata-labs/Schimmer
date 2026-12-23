@@ -5,12 +5,15 @@
 //! either language does not compile. This module says which of the two to show, and holds the catalog of the words
 //! Schimmer's parts say of their own: "More" on a toolbar, a calendar's months, a key's name ("Strg"), a diff's keys.
 //! An app says its language once with [`set`]; a part takes these words wherever the app gives none of its own, and
-//! every one of them can still be given.
+//! every one of them can still be given. An app that speaks more languages than these two brings its own catalog of
+//! them ([`set_words`]).
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
+
+use crate::formats::DateOrder;
 
 /// A language the texts exist in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,8 @@ const ENGLISH: u8 = 2;
 /// The language the app set, one for the whole process: what a part says is built anew each frame, so a change shows
 /// at once.
 static CHOSEN: AtomicU8 = AtomicU8::new(UNSET);
+/// The words an app brought in a language of its own; none while it speaks one of the library's.
+static OWN: RwLock<Option<&'static Words>> = RwLock::new(None);
 
 /// The app's language from now on: the library's own words are said in it, and gpui-kit's (a field's menu) where it
 /// has them.
@@ -63,6 +68,7 @@ pub fn set(lang: Lang) {
         },
         Ordering::Relaxed,
     );
+    own(None);
     gpui_kit::component::set_locale(match lang {
         Lang::De => "de",
         Lang::En => "en",
@@ -81,9 +87,25 @@ pub fn current() -> Lang {
     }
 }
 
-/// The library's own words in the app's language ([`current`]).
+/// Sets the library's words to the app's own, for a language Schimmer has none in: `locale` is its name ("fr"), for
+/// what gpui-kit still says itself. Like [`set`], before the first window or where the language changes, then every
+/// window drawn again; [`set`] brings the library's words back. [`current`] knows nothing of it.
+///
+/// The app keeps the catalog complete: one that lists every word does not build with a version of Schimmer that has a
+/// new one — such a version comes as a larger step (0.5, not 0.4.8) —, one that ends in `..EN` shows it in English.
+pub fn set_words(words: &'static Words, locale: &str) {
+    own(Some(words));
+    gpui_kit::component::set_locale(locale);
+}
+
+fn own(words: Option<&'static Words>) {
+    *OWN.write().unwrap_or_else(PoisonError::into_inner) = words;
+}
+
+/// The library's own words in the app's language: those it brought ([`set_words`]), or else those of [`current`].
 pub fn words() -> &'static Words {
-    Words::of(current())
+    let own = *OWN.read().unwrap_or_else(PoisonError::into_inner);
+    own.unwrap_or_else(|| Words::of(current()))
 }
 
 /// The words Schimmer's parts say of their own, in one language. A count stands in a text as `{n}`.
@@ -115,6 +137,11 @@ pub struct Words {
     pub weekdays: [&'static str; 7],
     pub month_before: &'static str,
     pub month_after: &'static str,
+    /// A month and its year, a day written out, and a day written out where the region puts the month first:
+    /// `{day}`, `{month}` and `{year}` stand for the day's parts ("{day}. {month} {year}").
+    pub month_written: &'static str,
+    pub day_written: &'static str,
+    pub day_written_month_first: &'static str,
     /// A diff's words: what happened to a line, the word before its number, a fold of lines, its keys.
     pub added: &'static str,
     pub removed: &'static str,
@@ -189,6 +216,25 @@ impl Words {
         }
     }
 
+    /// Day `day` of `month`, named so, in `year`, written out as a region that orders a day by `order` does.
+    pub(crate) fn day(&self, order: DateOrder, day: u32, month: &str, year: i32) -> String {
+        let written = match order {
+            DateOrder::MonthDayYear => self.day_written_month_first,
+            DateOrder::DayMonthYear | DateOrder::YearMonthDay => self.day_written,
+        };
+        written
+            .replace("{day}", &day.to_string())
+            .replace("{month}", month)
+            .replace("{year}", &year.to_string())
+    }
+
+    /// The month named `month` with its `year`.
+    pub(crate) fn month(&self, month: &str, year: i32) -> String {
+        self.month_written
+            .replace("{month}", month)
+            .replace("{year}", &year.to_string())
+    }
+
     /// `one` for a count of one, else `many` with the count in it.
     pub fn counted(one: &str, many: &str, count: u32) -> String {
         if count == 1 {
@@ -229,6 +275,9 @@ pub static DE: Words = Words {
         "Dezember",
     ],
     weekdays: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+    month_written: "{month} {year}",
+    day_written: "{day}. {month} {year}",
+    day_written_month_first: "{day}. {month} {year}",
     month_before: "Voriger Monat",
     month_after: "Nächster Monat",
     added: "hinzugefügt",
@@ -316,6 +365,9 @@ pub static EN: Words = Words {
         "December",
     ],
     weekdays: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    month_written: "{month} {year}",
+    day_written: "{day} {month} {year}",
+    day_written_month_first: "{month} {day}, {year}",
     month_before: "Previous month",
     month_after: "Next month",
     added: "added",
@@ -418,6 +470,16 @@ mod tests {
             Words::counted(de.hidden_one, de.hidden_many, 12),
             "12 Zeilen ausgeblendet"
         );
+    }
+
+    #[test]
+    fn a_day_is_written_out_as_the_language_and_the_region_order_it() {
+        let written = |words: &Words, order| words.day(order, 21, "November", 2026);
+        assert_eq!(written(&DE, DateOrder::DayMonthYear), "21. November 2026");
+        assert_eq!(written(&DE, DateOrder::MonthDayYear), "21. November 2026");
+        assert_eq!(written(&EN, DateOrder::DayMonthYear), "21 November 2026");
+        assert_eq!(written(&EN, DateOrder::MonthDayYear), "November 21, 2026");
+        assert_eq!(EN.month("November", 2026), "November 2026");
     }
 
     #[test]

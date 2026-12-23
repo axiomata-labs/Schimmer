@@ -86,7 +86,8 @@ impl RenderOnce for Facts {
                                     .flex()
                                     .flex_wrap()
                                     .text_color(palette.ink)
-                                    .child(value),
+                                    // Words longer than the room break in it.
+                                    .child(div().min_w_0().child(value)),
                             )
                     }),
             )

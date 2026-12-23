@@ -280,14 +280,7 @@ impl Formats {
             .split_once(self.decimal)
             .map_or(text, |(whole, _)| whole);
         let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
-        let is_group = |c: char| {
-            c == self.group
-                || c.is_whitespace()
-                || c == NARROW_NO_BREAK
-                || c == NO_BREAK
-                || (self.group == '’' && c == TYPED_APOSTROPHE)
-        };
-        let mut groups = whole.split(is_group);
+        let mut groups = whole.split(|sign| self.is_group(sign));
         let first = groups.next().filter(|first| digits(first))?;
         let mut plain = String::from(if negative { "-" } else { "" });
         plain.push_str(first);
@@ -306,6 +299,43 @@ impl Formats {
             plain.push_str(fraction);
         }
         plain.parse().ok()
+    }
+
+    /// Whether `text` may stand in a field while a number is written in it: digits, the marks between their groups, one
+    /// decimal mark, a minus before them. [`Self::parse_number`] says whether it is one yet.
+    pub(crate) fn may_become_number(&self, text: &str) -> bool {
+        let text = text.trim();
+        let text = text.strip_prefix(['-', MINUS]).unwrap_or(text);
+        let (whole, fraction) = text.split_once(self.decimal).unwrap_or((text, ""));
+        whole
+            .chars()
+            .all(|sign| sign.is_ascii_digit() || self.is_group(sign))
+            && fraction.chars().all(|sign| sign.is_ascii_digit())
+    }
+
+    /// The number written in `text` as Rust writes it ("1284.50"), every digit of its fraction kept; none where it is
+    /// no number.
+    pub(crate) fn plain_number(&self, text: &str) -> Option<String> {
+        self.parse_number(text)?;
+        let plain = text.trim().chars().filter(|sign| !self.is_group(*sign));
+        Some(
+            plain
+                .map(|sign| match sign {
+                    MINUS => '-',
+                    sign if sign == self.decimal => '.',
+                    sign => sign,
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether `sign` stands between groups of digits, as someone types it.
+    fn is_group(&self, sign: char) -> bool {
+        sign == self.group
+            || sign.is_whitespace()
+            || sign == NARROW_NO_BREAK
+            || sign == NO_BREAK
+            || (self.group == '’' && sign == TYPED_APOSTROPHE)
     }
 
     /// The order and the mark of a day as a pattern of the system writes it ("dd.MM.yy", "M/d/yy", "y-MM-dd"), where
@@ -527,5 +557,32 @@ mod tests {
         assert_eq!(formats.decimal, ',');
         assert_eq!(formats.hours, Hours::Twelve);
         assert_eq!(from_variables(|_| Some("C".to_owned())), None);
+    }
+
+    #[test]
+    fn a_field_takes_what_may_still_become_a_number_of_the_region() {
+        let de = Formats::of_locale("de-DE");
+        for text in ["", "-", "1", "1,", ",5", "1,5", "1.284,50", "−3"] {
+            assert!(de.may_become_number(text), "{text}");
+        }
+        for text in ["1,5,", "1,2.3", "x", "1-2", "1e3"] {
+            assert!(!de.may_become_number(text), "{text}");
+        }
+        let us = Formats::of_locale("en-US");
+        assert!(us.may_become_number("1,284.50"));
+        assert!(!us.may_become_number("1.2,5"));
+    }
+
+    #[test]
+    fn a_number_of_the_region_is_plain_with_every_digit_of_its_fraction() {
+        let de = Formats::of_locale("de-DE");
+        assert_eq!(de.plain_number("1.284,50").as_deref(), Some("1284.50"));
+        assert_eq!(de.plain_number("−0,25").as_deref(), Some("-0.25"));
+        assert_eq!(de.plain_number("1,"), None);
+        assert_eq!(
+            de.plain_number("1.5"),
+            None,
+            "a group mark before one digit"
+        );
     }
 }

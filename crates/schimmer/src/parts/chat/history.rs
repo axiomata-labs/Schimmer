@@ -19,7 +19,8 @@ use gpui_kit::*;
 use super::message::MESSAGE_GAP;
 use crate::parts::selecting::{Ground, entry, scrolled_area};
 use crate::parts::space::{
-    SCROLL_STEP, Told, at_end, dressed, end_key, offset_showing, seen_well, telling_the_end,
+    SCROLL_STEP, Told, at_end, dressed, end_key, has_room_for_the_end_key, offset_showing,
+    seen_well, telling_the_end,
 };
 use crate::parts::{focus_of, grown, reading};
 use crate::ring::KeyedRing as _;
@@ -35,11 +36,27 @@ const NEIGHBOURS: usize = 2;
 type Draw = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 
 /// What the app asked of the reader's place since the last frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Asked {
     End,
     Start(usize),
     Reach(usize),
+    Spot(ChatSpot),
+    /// So many steps of an arrow key, and so many pages, down where it is more than nothing.
+    Lines(f32),
+    Pages(f32),
+}
+
+/// A place in a conversation, to come back to ([`ChatPlace::spot`]): its end, or so far into one of its entries. The
+/// entry is known by its key, so the place holds while others come and go round it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatSpot(Option<(ElementId, Pixels)>);
+
+impl ChatSpot {
+    /// The key of the entry at the top of the area; none where the reader stood at the end.
+    pub fn entry(&self) -> Option<&ElementId> {
+        self.0.as_ref().map(|(key, _)| key)
+    }
 }
 
 /// What an entry's height depends on beside its content and the width: the words' size and the content's typeface.
@@ -49,8 +66,10 @@ type Words = (Pixels, SharedString);
 struct Kept {
     list: ListState,
     keys: RefCell<Rc<[ElementId]>>,
-    asked: Cell<Option<Asked>>,
+    asked: RefCell<Vec<Asked>>,
     at_end: Cell<bool>,
+    /// Where the reader stood when it was last laid out: the list itself is on loan while its entries are drawn.
+    spot: RefCell<ChatSpot>,
     /// Where the history stands, and the entries in sight in it, as last laid out.
     area: Cell<Bounds<Pixels>>,
     seen: RefCell<Vec<(usize, Bounds<Pixels>)>>,
@@ -76,8 +95,9 @@ impl ChatPlace {
         Self(Rc::new(Kept {
             list: ListState::new(0, ListAlignment::Bottom, px(MEASURED_AROUND)),
             keys: RefCell::new(Rc::new([])),
-            asked: Cell::new(None),
+            asked: RefCell::default(),
             at_end: Cell::new(true),
+            spot: RefCell::new(ChatSpot(None)),
             area: Cell::new(Bounds::default()),
             seen: RefCell::new(Vec::new()),
             words: RefCell::new(None),
@@ -87,24 +107,50 @@ impl ChatPlace {
 
     /// Goes to the end and follows it.
     pub fn go_to_end(&self) {
-        self.0.asked.set(Some(Asked::End));
+        self.ask(Asked::End);
     }
 
     /// Goes to entry `index`, counted as the app hands them next: it begins at the top of the area, or as far up as the
     /// end allows.
     pub fn go_to(&self, index: usize) {
-        self.0.asked.set(Some(Asked::Start(index)));
+        self.ask(Asked::Start(index));
     }
 
     /// Goes to entry `index` where nothing of it is in sight. For a place in it that is told only once it is drawn
     /// ([`crate::parts::Sought::on_place`]), from where [`Self::into_sight`] goes on.
     pub fn reach(&self, index: usize) {
-        self.0.asked.set(Some(Asked::Reach(index)));
+        self.ask(Asked::Reach(index));
+    }
+
+    /// Scrolls by `lines`, each as far as ↑ and ↓ go, down where it is more than nothing: for keys that are heard
+    /// elsewhere, as while a search is typed.
+    pub fn scroll_lines(&self, lines: f32) {
+        self.ask(Asked::Lines(lines));
+    }
+
+    /// Scrolls by `pages`, each as far as Page Up and Page Down go, down where it is more than nothing.
+    pub fn scroll_pages(&self, pages: f32) {
+        self.ask(Asked::Pages(pages));
+    }
+
+    /// Where the reader stood when it was last drawn, to be brought back there by [`Self::return_to`]: after a search,
+    /// say.
+    pub fn spot(&self) -> ChatSpot {
+        self.0.spot.borrow().clone()
+    }
+
+    /// Goes back to `spot`; nowhere where its entry is gone.
+    pub fn return_to(&self, spot: &ChatSpot) {
+        self.ask(Asked::Spot(spot.clone()));
+    }
+
+    fn ask(&self, asked: Asked) {
+        self.0.asked.borrow_mut().push(asked);
     }
 
     /// Brings `place`, given in the window, to the middle of the area, where it is not to be seen well already. Says
-    /// whether it is not; at the beginning and the end there may be no way to go. For a place told while the entries are laid out ([`crate::parts::Sought::on_place`]) or
-    /// from a handler, once for each place an app goes to.
+    /// whether it is not; at the beginning and the end there may be no way to go. For a place told while the entries
+    /// are laid out ([`crate::parts::Sought::on_place`]) or from a handler, once for each place an app goes to.
     pub fn into_sight(&self, place: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> bool {
         // The list is on loan while it is laid out: whether to scroll is told by the areas alone, the rest waits.
         if seen_well(self.0.area.get(), place) {
@@ -224,18 +270,49 @@ impl Kept {
         });
     }
 
-    /// Does what the app asked for since the last frame.
+    /// Does what the app asked for since the last frame, one after the other.
     fn answer(&self) {
-        match self.asked.take() {
-            Some(Asked::End) => self.list.scroll_to_end(),
-            Some(Asked::Start(index)) => self.goes_to(index),
-            Some(Asked::Reach(index))
-                if !self.seen.borrow().iter().any(|(seen, _)| *seen == index) =>
-            {
-                self.goes_to(index);
+        for asked in self.asked.take() {
+            match asked {
+                Asked::End | Asked::Spot(ChatSpot(None)) => self.list.scroll_to_end(),
+                Asked::Start(index) => self.goes_to(index),
+                Asked::Reach(index) => {
+                    if !self.seen.borrow().iter().any(|(seen, _)| *seen == index) {
+                        self.goes_to(index);
+                    }
+                }
+                Asked::Spot(ChatSpot(Some((key, within)))) => {
+                    if let Some(index) = self.keys.borrow().iter().position(|had| *had == key) {
+                        self.list.scroll_to(ListOffset {
+                            item_ix: index,
+                            offset_in_item: within,
+                        });
+                    }
+                }
+                Asked::Lines(lines) => self.moves(px(SCROLL_STEP) * lines),
+                Asked::Pages(pages) => self.moves(self.page() * pages),
             }
-            Some(Asked::Reach(_)) | None => {}
         }
+    }
+
+    /// How far a page goes: never past an entry whose height is a guess.
+    fn page(&self) -> Pixels {
+        self.area.get().size.height.min(px(MEASURED_AROUND))
+    }
+
+    /// Scrolls by `by`, down where it is more than nothing.
+    fn moves(&self, by: Pixels) {
+        let now = if self.follows() {
+            // Where it follows its end there is nothing further down; sent there in this very frame, its offset is
+            // that of what lies beyond the end.
+            if by >= Pixels::ZERO {
+                return;
+            }
+            -self.list.max_offset_for_scrollbar().y
+        } else {
+            self.list.offset().y
+        };
+        self.list.set_offset(point(Pixels::ZERO, now - by));
     }
 
     /// Lets the entries be measured again whose height may be another by now: all of them where the words changed, else
@@ -284,6 +361,9 @@ impl Kept {
             self.list.scroll_to_end();
         }
         self.at_end.set(self.follows());
+        let top = self.list.logical_scroll_top();
+        let key = self.keys.borrow().get(top.item_ix).cloned();
+        *self.spot.borrow_mut() = ChatSpot(key.map(|key| (key, top.offset_in_item)));
         if self.unguessed.get()
             && let Some(height) = self.usual_height()
         {
@@ -294,26 +374,14 @@ impl Kept {
 
     /// Scrolls as `key` asks — ↑ ↓, Page Up, Page Down, Home and End —, and says whether it was one of them.
     fn scrolled_by(&self, key: &str) -> bool {
-        let page = self.area.get().size.height.min(px(MEASURED_AROUND));
-        let by = match key {
-            "up" => -px(SCROLL_STEP),
-            "down" => px(SCROLL_STEP),
-            "pageup" => -page,
-            "pagedown" => page,
-            "home" => {
-                self.goes_to(0);
-                return true;
-            }
-            "end" => {
-                self.list.scroll_to_end();
-                return true;
-            }
+        match key {
+            "up" => self.moves(-px(SCROLL_STEP)),
+            "down" => self.moves(px(SCROLL_STEP)),
+            "pageup" => self.moves(-self.page()),
+            "pagedown" => self.moves(self.page()),
+            "home" => self.goes_to(0),
+            "end" => self.list.scroll_to_end(),
             _ => return false,
-        };
-        // Where it already follows its end there is nothing further down.
-        if by < Pixels::ZERO || !self.follows() {
-            let now = self.list.offset();
-            self.list.set_offset(point(now.x, now.y - by));
         }
         true
     }
@@ -479,7 +547,13 @@ impl RenderOnce for ChatHistory {
         let told = self
             .told
             .map(|told| telling_the_end(&self.id, move || told_of.at_end.get(), told, window, cx));
-        let back = !kept.follows();
+        let away = {
+            let kept = Rc::clone(&kept);
+            move |window: &Window| {
+                !kept.follows() && has_room_for_the_end_key(kept.area.get().size.height, window)
+            }
+        };
+        let back = away(window);
         let brings_back = back.then(|| {
             let kept = Rc::clone(&kept);
             end_key(&self.id, self.end_name, move || kept.list.scroll_to_end())
@@ -525,7 +599,7 @@ impl RenderOnce for ChatHistory {
                             move |_, window, cx| {
                                 after.after();
                                 // The key back stands there, or does not, by what was known before.
-                                if after.follows() == back {
+                                if away(window) != back {
                                     window.defer(cx, |window, _| window.refresh());
                                 }
                                 // What is chosen and was never drawn says its words here: those a choice went over in
@@ -566,7 +640,7 @@ mod tests {
 
     use super::super::message::MESSAGE_GAP;
     use super::{ChatHistory, ChatPlace};
-    use crate::parts::space::END_KEY;
+    use crate::parts::space::{END_KEY, SCROLL_STEP};
     use crate::testing::Opened as _;
 
     /// How high the history and an entry are, and an entry with the room to the next, px.
@@ -579,6 +653,7 @@ mod tests {
         entries: Vec<usize>,
         heights: HashMap<usize, f32>,
         width: f32,
+        height: f32,
         place: ChatPlace,
         told: Rc<RefCell<Vec<bool>>>,
         drawn: Rc<RefCell<Vec<usize>>>,
@@ -609,7 +684,7 @@ mod tests {
             })
             .track(&self.place)
             .on_end(move |at_end, _, _| told.borrow_mut().push(at_end));
-            div().w(px(self.width)).h(px(HIGH)).child(history)
+            div().w(px(self.width)).h(px(self.height)).child(history)
         }
     }
 
@@ -633,6 +708,7 @@ mod tests {
                             entries: (0..count).collect(),
                             heights: HashMap::new(),
                             width: 400.,
+                            height: HIGH,
                             place: ChatPlace::new(),
                             told: Rc::default(),
                             drawn: Rc::default(),
@@ -960,5 +1036,81 @@ mod tests {
         let before = seen.top(190).expect("it is in sight");
         seen.press("up");
         assert_eq!(seen.top(190), Some(before + super::SCROLL_STEP));
+    }
+
+    #[gpui_kit::test]
+    fn the_reader_is_brought_back_where_they_were_though_others_came(cx: &mut TestAppContext) {
+        let mut seen = Seen::opened(40, cx);
+        assert_eq!(seen.place.spot().entry(), None, "at the end");
+        seen.place.go_to(20);
+        seen.again();
+        seen.wheel(-20.);
+        let (spot, top) = (seen.place.spot(), seen.top(20));
+        assert_eq!(top, Some(-20.));
+        assert_eq!(spot.entry(), Some(&ElementId::from(20_usize)));
+        // A search goes elsewhere, and earlier messages are loaded meanwhile.
+        seen.place.go_to_end();
+        seen.change(|page| page.entries.splice(0..0, 100..120).for_each(drop));
+        assert!(seen.place.is_at_end());
+        seen.place.return_to(&spot);
+        seen.again();
+        assert_eq!(seen.top(20), top);
+        // Where its entry is gone, the reader stays.
+        seen.place.go_to(5);
+        seen.change(|page| page.entries.retain(|key| *key != 20));
+        let before = seen.place.spot();
+        seen.place.return_to(&spot);
+        seen.again();
+        assert_eq!(seen.place.spot(), before);
+        // The end is a place as well, wherever it is by then.
+        seen.place.go_to_end();
+        seen.again();
+        let end = seen.place.spot();
+        seen.place.go_to(3);
+        seen.change(|page| page.entries.push(200));
+        seen.place.return_to(&end);
+        seen.again();
+        assert!(seen.place.is_at_end());
+    }
+
+    #[gpui_kit::test]
+    fn the_app_scrolls_it_as_its_keys_do(cx: &mut TestAppContext) {
+        let mut seen = Seen::opened(40, cx);
+        seen.place.go_to(10);
+        seen.again();
+        // Both in one frame, one after the other.
+        seen.place.scroll_lines(2.);
+        seen.place.scroll_lines(1.);
+        seen.again();
+        assert_eq!(seen.top(11), Some(STEP - 3. * SCROLL_STEP));
+        seen.place.scroll_pages(-1.);
+        seen.again();
+        assert_eq!(seen.top(11), Some(STEP - 3. * SCROLL_STEP + HIGH));
+        seen.place.scroll_pages(100.);
+        seen.again();
+        assert!(seen.place.is_at_end(), "no further than its end");
+        // From the end up, asked for together with the way there.
+        seen.place.go_to(10);
+        seen.again();
+        seen.place.go_to_end();
+        seen.place.scroll_lines(-2.);
+        seen.again();
+        assert!(!seen.place.is_at_end());
+        assert_eq!(
+            seen.top(37),
+            Some(HIGH - ENTRY - 2. * STEP + 2. * SCROLL_STEP)
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_very_low_one_shows_no_key_over_its_words(cx: &mut TestAppContext) {
+        let mut seen = Seen::opened(40, cx);
+        seen.place.go_to(10);
+        seen.again();
+        assert!(seen.visual.debug_bounds(END_KEY).is_some());
+        seen.change(|page| page.height = 60.);
+        assert!(seen.visual.debug_bounds(END_KEY).is_none());
+        seen.change(|page| page.height = HIGH);
+        assert!(seen.visual.debug_bounds(END_KEY).is_some());
     }
 }

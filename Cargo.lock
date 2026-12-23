@@ -6382,6 +6382,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "gpui-kit",
+ "icu_normalizer",
  "markdown",
  "objc2 0.6.5",
  "objc2-core-foundation",

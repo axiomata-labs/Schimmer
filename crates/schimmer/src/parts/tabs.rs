@@ -2,7 +2,8 @@
 //! the quieter one for a slab's head, or pills with the chosen one in the ink ([`TabsLook::Pills`]). A tab may carry a
 //! count ("Entwürfe 3"). The ink glides to the chosen tab like a drop. Keyboard: the Tab key reaches the chosen tab,
 //! ← → step to a neighbour and choose it; a screen reader hears a list of tabs, which is chosen, and where each
-//! stands. Tabs wider than their room scroll across, and the chosen one is brought into view.
+//! stands. Tabs wider than their room scroll across, the chosen one is brought into view, and the others grow fainter
+//! towards a side where more follow.
 
 use std::rc::Rc;
 
@@ -10,6 +11,7 @@ use gpui_kit::base::{Tab, spring};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::edge::{Fading, PEEK};
 use super::marker::{Spots, Way};
 use super::{CONTROL_HEIGHT, DISABLED, focus_of, grown, grown_px, mix, roving, stepped};
 use crate::motion::LIGHT_UP;
@@ -141,22 +143,23 @@ impl RenderOnce for Tabs {
             scroll: ScrollHandle::new(),
             shown: None,
         });
-        let ring_room = grown_px(RING_ROOM, window);
+        let peek = grown_px(PEEK, window);
         let scroll = row.update(cx, |row, _| {
             if row.shown != chosen {
-                row.shown = chosen;
-                if let Some(chosen) = chosen {
-                    // The marker's place is the row's first child; the tabs follow it.
-                    let item = chosen + 1;
-                    // Into view with room for its ring, where the row has been laid out; before that GPUI brings it
-                    // to the row's edge.
-                    if !bring_into_view(&row.scroll, item, ring_room) {
+                // The marker's place is the row's first child; the tabs follow it.
+                let item = chosen.map(|chosen| chosen + 1);
+                match item {
+                    // Before the row is laid out GPUI brings it to the row's edge; the next frame does the rest.
+                    Some(item) if !bring_into_view(&row.scroll, item, peek, Axis::Horizontal) => {
                         row.scroll.scroll_to_item(item);
                     }
+                    _ => row.shown = chosen,
                 }
             }
             row.scroll.clone()
         });
+        // The marker's place comes before the tabs.
+        let fading = Fading::of(&scroll, Axis::Horizontal, 1..=count, window);
         let ids: Vec<ElementId> = (0..count)
             .map(|index| ElementId::from((self.id.clone(), SharedString::from(index.to_string()))))
             .collect();
@@ -174,6 +177,7 @@ impl RenderOnce for Tabs {
             .map(|(index, (name, figure))| {
                 let here = chosen == Some(index);
                 let focused = focuses[index].is_focused(window);
+                let keyed = focused && window.last_input_was_keyboard();
                 let usable = !disabled && self.pick.is_some();
                 let (on_click, on_key) = (self.pick.clone(), self.pick.clone());
                 let neighbours = Rc::clone(&focuses);
@@ -254,6 +258,12 @@ impl RenderOnce for Tabs {
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colour)
+                    // The chosen one's ground is the marker, which is not faint; nor is the ring of the one with the
+                    // keys.
+                    .when(!here && !keyed && fading.strength(index) < 1., |tab| {
+                        tab.debug_selector(move || format!("faint-tab:{index}"))
+                            .opacity(fading.strength(index))
+                    })
                     .map(|tab| match look {
                         TabsLook::Line => tab.h(grown(LINE_TAB)).px(grown(LINE_PAD)),
                         TabsLook::Pills => tab
@@ -315,6 +325,7 @@ impl RenderOnce for Tabs {
                 .max_w_full()
                 .items_center()
                 .child(tabs)
+                .child(fading.settling())
                 .into_any_element(),
             TabsLook::Line => div()
                 .flex()
@@ -323,38 +334,44 @@ impl RenderOnce for Tabs {
                 .border_b_1()
                 .border_color(palette.ink.opacity(palette.edge))
                 .child(tabs)
+                .child(fading.settling())
                 .into_any_element(),
         }
     }
 }
 
-/// Scrolls `scroll` so its child `item` is seen whole, `room` from the row's sides, as the row was last laid out:
-/// false where it has not been yet.
-pub(super) fn bring_into_view(scroll: &ScrollHandle, item: usize, room: Pixels) -> bool {
-    let Some(tab) = scroll.bounds_for_item(item) else {
+/// Scrolls `scroll` along `axis` so its child `item` is seen whole, `room` from the row's ends, as the row was last
+/// laid out: false where it has not been yet.
+pub(crate) fn bring_into_view(
+    scroll: &ScrollHandle,
+    item: usize,
+    room: Pixels,
+    axis: Axis,
+) -> bool {
+    let Some(item) = scroll.bounds_for_item(item) else {
         return false;
     };
-    let view = scroll.bounds();
-    let mut offset = scroll.offset();
+    let ends = |bounds: Bounds<Pixels>| {
+        let start = bounds.origin.along(axis);
+        (start, start + bounds.size.along(axis))
+    };
+    let ((start, end), (from, to)) = (ends(scroll.bounds()), ends(item));
+    let offset = scroll.offset();
     // A child's bounds are where it was laid out; it is seen moved by the offset.
-    let to = across_to_show(
-        offset.x,
-        view.left(),
-        view.right(),
-        tab.left(),
-        tab.right(),
-        room,
-    );
-    if to != offset.x {
-        offset.x = to;
-        scroll.set_offset(offset);
+    let now = offset.along(axis);
+    // No further than the row goes: before the first item and after the last there is nothing to show.
+    let shown = offset_to_show(now, start, end, from, to, room)
+        .min(px(0.))
+        .max(-scroll.max_offset().along(axis));
+    if shown != now {
+        scroll.set_offset(offset.apply_along(axis, |_| shown));
     }
     true
 }
 
-/// The offset across at which a tab laid out from `left` to `right` is seen whole inside a row from `start` to `end`,
-/// `room` from its sides, moving the row no more than it must; scrolled `offset` now.
-fn across_to_show(
+/// The offset at which an item laid out from `left` to `right` is seen whole inside a row from `start` to `end`,
+/// `room` from its ends, moving the row no more than it must; scrolled `offset` now.
+fn offset_to_show(
     offset: Pixels,
     start: Pixels,
     end: Pixels,
@@ -378,11 +395,11 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::{
-        AppContext as _, Context, IntoElement, Render, TestAppContext, VisualTestContext, Window,
-        WindowOptions, px,
+        AppContext as _, Context, IntoElement, ParentElement as _, Render, Styled as _,
+        TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
     };
 
-    use super::{Tabs, across_to_show};
+    use super::{Tabs, TabsLook, offset_to_show};
     use crate::testing::Opened as _;
 
     struct Page {
@@ -436,23 +453,85 @@ mod tests {
         let (start, end, room) = (px(0.), px(100.), px(4.));
         // Seen whole: nothing moves.
         assert_eq!(
-            across_to_show(px(0.), start, end, px(10.), px(50.), room),
+            offset_to_show(px(0.), start, end, px(10.), px(50.), room),
             px(0.)
         );
         // Beyond the right end: its right side comes to the end, less the ring's room.
         assert_eq!(
-            across_to_show(px(0.), start, end, px(150.), px(190.), room),
+            offset_to_show(px(0.), start, end, px(150.), px(190.), room),
             px(-94.)
         );
         // Scrolled past on the left: its left side comes to the start.
         assert_eq!(
-            across_to_show(px(-120.), start, end, px(50.), px(90.), room),
+            offset_to_show(px(-120.), start, end, px(50.), px(90.), room),
             px(-46.)
         );
         // Wider than the row: its start is seen.
         assert_eq!(
-            across_to_show(px(0.), start, end, px(200.), px(400.), room),
+            offset_to_show(px(0.), start, end, px(200.), px(400.), room),
             px(-196.)
         );
+    }
+
+    /// Many tabs in a narrow room.
+    struct Many(usize);
+
+    const NAMES: [&str; 8] = [
+        "Übersicht",
+        "Sitzungen",
+        "Aufgaben",
+        "Notizen",
+        "Verlauf",
+        "Dateien",
+        "Regeln",
+        "Personen",
+    ];
+
+    impl Render for Many {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let tabs = Tabs::new("many", NAMES)
+                .look(TabsLook::Pills)
+                .chosen(self.0);
+            div().w(px(300.)).child(tabs)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn tabs_grow_fainter_only_where_more_follow(cx: &mut TestAppContext) {
+        for (chosen, faint, whole) in [(0, 7, 0), (7, 0, 7)] {
+            let window = cx
+                .update(|cx| {
+                    gpui_kit::init(cx);
+                    crate::theme::install(cx);
+                    gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                        cx.new(|_| Many(chosen))
+                    })
+                })
+                .opened(cx)
+                .0;
+            let mut visual = VisualTestContext::from_window(window, cx);
+            visual.run_until_parked();
+            let mut is_faint = |index: usize| {
+                let name: &'static str = Box::leak(format!("faint-tab:{index}").into_boxed_str());
+                visual.debug_bounds(name).is_some()
+            };
+            assert!(is_faint(faint), "with {chosen} chosen");
+            assert!(!is_faint(whole), "with {chosen} chosen");
+            // The neighbour of the chosen one at the closed side stands well away from the open one.
+            assert!(!is_faint(if chosen == 0 { 1 } else { 6 }));
+        }
+        // One in the middle leaves a piece of its neighbours in sight, from the first look on.
+        let window = cx
+            .update(|cx| {
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Many(4))
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let next = visual.debug_bounds("faint-tab:5").expect("it is faint");
+        assert!(next.left() < px(300. - 8.), "{next:?}");
     }
 }

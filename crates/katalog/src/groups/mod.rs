@@ -162,6 +162,8 @@ pub struct Store {
     pub command: Entity<InputState>,
     pub finder: Entity<InputState>,
     pub city: Entity<InputState>,
+    /// A weight in kilograms, as the region writes it.
+    pub weight: Entity<InputState>,
     pub tag: Entity<InputState>,
     pub password: Entity<InputState>,
     pub code: Entity<OtpState>,
@@ -431,6 +433,10 @@ impl Store {
             form_mail: cx.new(|cx| InputState::new(window, cx).default_value("ada@example")),
             command: cx.new(|cx| InputState::new(window, cx).placeholder("Search commands")),
             finder: cx.new(|cx| InputState::new(window, cx).placeholder("Search files by name")),
+            weight: cx.new(|cx| {
+                let weight = schimmer::formats::current().figure(1.5);
+                InputState::new(window, cx).default_value(weight)
+            }),
             city: cx.new(|cx| InputState::new(window, cx).placeholder("City")),
             tag: cx.new(|cx| InputState::new(window, cx).placeholder("Tag and Enter")),
             password: cx.new(|cx| {

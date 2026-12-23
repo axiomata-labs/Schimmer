@@ -8,9 +8,13 @@ use std::ops::Range;
 use std::panic::Location;
 
 use gpui_kit::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, Role,
-    SharedString, Text, Window, accesskit,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
+    LayoutId, Pixels, Role, SharedString, Text, Window, accesskit,
 };
+
+use super::selecting::Piece;
+use super::sought::{Sought, chosen_words, with_marks};
+use crate::shell::Palette;
 
 /// Joins what stands on both sides of it.
 const JOINS: char = '\u{2060}';
@@ -98,6 +102,8 @@ fn broken_well(text: SharedString) -> SharedString {
 pub struct Words {
     drawn: Text,
     said: SharedString,
+    selectable: bool,
+    sought: Option<Sought>,
 }
 
 impl Words {
@@ -105,13 +111,57 @@ impl Words {
         Self {
             drawn: Text::new(id, broken_well(words.clone())),
             said: words,
+            selectable: false,
+            sought: None,
         }
+    }
+
+    /// They can be chosen with the pointer and copied, with what stands round them, where they stand in a
+    /// [`super::Selectable`], a [`super::ChatLog`] or a [`super::ChatHistory`]: a command's output, a note. Elsewhere
+    /// it changes nothing.
+    pub fn selectable(mut self) -> Self {
+        self.selectable = true;
+        self
+    }
+
+    /// Marks what is looked for in them; an app counts the places with [`super::hits_in`].
+    pub fn found(mut self, sought: Sought) -> Self {
+        self.sought = Some(sought);
+        self
+    }
+
+    /// The words where GPUI's own text does not do.
+    fn set(&self, cx: &App) -> Option<AnyElement> {
+        if !self.selectable && self.sought.is_none() {
+            return None;
+        }
+        let marks = self
+            .sought
+            .as_ref()
+            .map(|sought| sought.hits(&self.said, 0))
+            .unwrap_or_default();
+        let palette = Palette::of(cx);
+        Some(if self.selectable {
+            let piece = Piece {
+                text: self.said.clone(),
+                ..Piece::default()
+            };
+            chosen_words(piece, marks, &palette).into_any_element()
+        } else {
+            with_marks(&self.said, marks, &palette).into_any_element()
+        })
     }
 }
 
+/// What [`Words`] keep from their layout on: the element that draws them.
+pub enum Laid {
+    Plain(<Text as Element>::RequestLayoutState),
+    Set(AnyElement),
+}
+
 impl Element for Words {
-    type RequestLayoutState = <Text as Element>::RequestLayoutState;
-    type PrepaintState = <Text as Element>::PrepaintState;
+    type RequestLayoutState = Laid;
+    type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
         Element::id(&self.drawn)
@@ -136,7 +186,11 @@ impl Element for Words {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        self.drawn.request_layout(id, inspected, window, cx)
+        if let Some(mut words) = self.set(cx) {
+            return (words.request_layout(window, cx), Laid::Set(words));
+        }
+        let (layout, laid) = self.drawn.request_layout(id, inspected, window, cx);
+        (layout, Laid::Plain(laid))
     }
 
     fn prepaint(
@@ -144,12 +198,16 @@ impl Element for Words {
         id: Option<&GlobalElementId>,
         inspected: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        laid_out: &mut Self::RequestLayoutState,
+        laid: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        self.drawn
-            .prepaint(id, inspected, bounds, laid_out, window, cx)
+        match laid {
+            Laid::Plain(laid) => self.drawn.prepaint(id, inspected, bounds, laid, window, cx),
+            Laid::Set(words) => {
+                words.prepaint(window, cx);
+            }
+        }
     }
 
     fn paint(
@@ -157,13 +215,17 @@ impl Element for Words {
         id: Option<&GlobalElementId>,
         inspected: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        laid_out: &mut Self::RequestLayoutState,
+        laid: &mut Self::RequestLayoutState,
         prepainted: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.drawn
-            .paint(id, inspected, bounds, laid_out, prepainted, window, cx);
+        match laid {
+            Laid::Plain(laid) => self
+                .drawn
+                .paint(id, inspected, bounds, laid, prepainted, window, cx),
+            Laid::Set(words) => words.paint(window, cx),
+        }
     }
 }
 

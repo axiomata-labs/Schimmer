@@ -2,14 +2,17 @@
 //! code ([`super::CodeView::found`]) and in a conversation's message ([`super::ChatMessage::found`]). Every place wears
 //! a faint ground of the ink, the one the reader is at the colours of what is chosen — never the accent.
 //!
-//! One rule finds what is counted and what is marked: letter for letter in any case, and room between two words stands
-//! for any room there. [`hits_in`] gives the places in a plain text, [`super::Markdown::hits_in`] counts those in
-//! Markdown in the order they are drawn, so an app can say "3 von 7" and tell which one is the third.
+//! One rule finds what is counted and what is marked: letter for letter in any case, an accent with its letter or after
+//! it, and room between two words stands for any room there. [`hits_in`] gives the places in a plain text,
+//! [`super::Markdown::hits_in`] counts those in Markdown in the order they are drawn, so an app can say "3 von 7" and
+//! tell which one is the third.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
 use gpui_kit::*;
+use icu_normalizer::DecomposingNormalizerBorrowed;
+use icu_normalizer::properties::CanonicalCombiningClassMapBorrowed;
 
 use super::breaks::Breaks;
 use super::selecting::{Piece, choosable};
@@ -221,19 +224,24 @@ pub(super) fn marked_words(
     palette: &Palette,
 ) -> AnyElement {
     let text = piece.text.clone();
-    let (styled, breaks, telling) = set(&text, marks, palette);
-    let layout = styled.layout().clone();
-    div()
-        .relative()
+    chosen_words(piece, marks, palette)
         .id(id)
         .role(Role::Label)
         .aria_value(text)
-        .child(choosable(styled, &layout, breaks, piece))
-        .children(telling)
         .into_any_element()
 }
 
 /// [`marked_words`] in a part that says itself what stands in it.
+pub(super) fn chosen_words(piece: Piece, marks: Hits, palette: &Palette) -> Div {
+    let (styled, breaks, telling) = set(&piece.text, marks, palette);
+    let layout = styled.layout().clone();
+    div()
+        .relative()
+        .child(choosable(styled, &layout, breaks, piece))
+        .children(telling)
+}
+
+/// [`chosen_words`] that cannot be chosen.
 pub(super) fn with_marks(text: &str, marks: Hits, palette: &Palette) -> Div {
     let (styled, _, telling) = set(text, marks, palette);
     div().relative().child(styled).children(telling)
@@ -250,48 +258,100 @@ fn set(text: &str, marks: Hits, palette: &Palette) -> (StyledText, Breaks, Optio
 }
 
 /// Where `words` stand in `text`, in bytes, one after the other and none over another: letter for letter in any case,
-/// room between two words standing for any room there — a line's end, too. None where `words` are nothing but room.
+/// an accent written with its letter or after it — as macOS names its files —, room between two words standing for any
+/// room there — a line's end, too. None where `words` are nothing but room.
 ///
 /// ```
 /// use schimmer::parts::hits_in;
 ///
 /// assert_eq!(hits_in("The Retry; the\n  retry", "the retry"), [0..9, 11..22]);
+/// assert_eq!(hits_in("u\u{308}ber", "über"), [0..6]);
 /// ```
 pub fn hits_in(text: &str, words: &str) -> Vec<Range<usize>> {
+    let letters = Letters::new();
     let words: Vec<&str> = words.split_whitespace().collect();
-    let sought: Vec<char> = words.join(" ").chars().map(lower).collect();
+    let sought: Vec<char> = letters.apart(&words.join(" ")).collect();
     if sought.is_empty() {
         return Vec::new();
     }
     let mut hits = Vec::new();
     let mut from = 0;
-    while let Some(letter) = text[from..].chars().next() {
-        match reaches(&sought, &text[from..]) {
+    while from < text.len() {
+        match letters.reaches(&sought, &text[from..]) {
             Some(length) => {
                 hits.push(from..from + length);
                 from += length;
             }
-            None => from += letter.len_utf8(),
+            None => from += letters.first(&text[from..]).len(),
         }
     }
     hits
 }
 
-/// How far `sought` reaches into `text` where it begins there.
-fn reaches(sought: &[char], text: &str) -> Option<usize> {
-    let mut letters = text.char_indices().peekable();
-    for wanted in sought {
-        let (_, letter) = letters.next()?;
-        if *wanted == ' ' {
-            if !letter.is_whitespace() {
-                return None;
-            }
-            while letters.next_if(|(_, next)| next.is_whitespace()).is_some() {}
-        } else if lower(letter) != *wanted {
-            return None;
+/// The first sign that may belong to the letter before it: nothing in Latin, Greek or Cyrillic letters stands above it.
+const FIRST_ACCENT: char = '\u{300}';
+/// The vowels and last consonants of Korean syllables written apart: each belongs to the consonant before it.
+const HANGUL_PARTS: RangeInclusive<char> = '\u{1160}'..='\u{11ff}';
+
+/// Reads a text letter by letter, each with its accents, however they are written.
+struct Letters {
+    apart: DecomposingNormalizerBorrowed<'static>,
+    classes: CanonicalCombiningClassMapBorrowed<'static>,
+}
+
+impl Letters {
+    fn new() -> Self {
+        Self {
+            apart: DecomposingNormalizerBorrowed::new_nfd(),
+            classes: CanonicalCombiningClassMapBorrowed::new(),
         }
     }
-    Some(letters.peek().map_or(text.len(), |(at, _)| *at))
+
+    /// The letter `text` begins with, its accents with it.
+    fn first<'a>(&self, text: &'a str) -> &'a str {
+        let belongs = |sign: char| {
+            sign >= FIRST_ACCENT && (self.classes.get_u8(sign) != 0 || HANGUL_PARTS.contains(&sign))
+        };
+        let end = text
+            .char_indices()
+            .skip(1)
+            .find(|(_, sign)| !belongs(*sign))
+            .map_or(text.len(), |(at, _)| at);
+        &text[..end]
+    }
+
+    /// The signs of `text` in small letters, every accent after its letter and in one order.
+    fn apart<'a>(&'a self, text: &'a str) -> impl Iterator<Item = char> + 'a {
+        self.apart.normalize_iter(text.chars()).map(lower)
+    }
+
+    /// How far `sought` reaches into `text` where it begins there: whole letters only, so "u" is not found in "ü".
+    fn reaches(&self, sought: &[char], text: &str) -> Option<usize> {
+        let mut rest = text;
+        let mut wanted = 0;
+        while let Some(next) = sought.get(wanted) {
+            if *next == ' ' {
+                let after = rest.trim_start();
+                if after.len() == rest.len() {
+                    return None;
+                }
+                (rest, wanted) = (after, wanted + 1);
+                continue;
+            }
+            let letter = self.first(rest);
+            if letter.is_empty() {
+                return None;
+            }
+            for sign in self.apart(letter) {
+                if sought.get(wanted) != Some(&sign) {
+                    return None;
+                }
+                wanted += 1;
+            }
+            rest = &rest[letter.len()..];
+        }
+        Some(text.len() - rest.len())
+    }
 }
 
 /// The small letter of `letter`; itself where that would be more than one.
@@ -328,6 +388,36 @@ mod tests {
         // A letter whose small one is two keeps its own place.
         assert_eq!(found("x", "İİx"), ["x"]);
         assert_eq!(found(" \n", "a b"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_letter_is_found_however_its_accents_are_written() {
+        let apart = "u\u{308}ber U\u{308}bung, über";
+        assert_eq!(
+            found("über", apart),
+            ["u\u{308}ber", "über"],
+            "apart in the text, or as one"
+        );
+        assert_eq!(
+            found("u\u{308}b", apart).len(),
+            3,
+            "apart in what is sought"
+        );
+        assert_eq!(found("ub", apart), Vec::<&str>::new(), "u is not ü");
+        assert_eq!(
+            found("u", "u\u{308} ü u"),
+            ["u"],
+            "nor where nothing follows"
+        );
+        // Two accents on one letter, in either order.
+        assert_eq!(found("\u{1ed9}", "o\u{302}\u{323}").len(), 1);
+        assert_eq!(found("\u{1ed9}", "o\u{323}\u{302}").len(), 1);
+        // A Korean syllable, as one sign and in its parts.
+        assert_eq!(
+            found("한글", "\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af}").len(),
+            1
+        );
+        assert_eq!(found("하", "\u{1112}\u{1161}\u{11ab}").len(), 0);
     }
 
     #[test]

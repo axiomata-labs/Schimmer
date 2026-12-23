@@ -19,15 +19,17 @@ a key to an editor's surface.
 ## What is in it
 
 - **The shell**
-  - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top.
+  - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top. In a low window
+    the folded rail shows its signs alone, and the page chosen is always in sight.
   - Slabs give way as drawers when the window narrows, or fold out of the row by hand behind a tab on their
     neighbour's edge, and floats lie over the window or over one slab, which they follow (`Float::over_slab`).
   - The system's blur is masked to the slabs.
   - A margin around them resizes the window, with its own frame on Linux.
 - **The parts a full GUI framework needs**
-  - Keys, switches, choices, tabs, sliders and fields.
+  - Keys, switches, choices, sliders and fields — a number with its fraction as the region writes it
+    (`NumberField::regional`) —, and tabs that grow fainter towards the side where more follow.
   - Forms, menus, a command palette and a finder whose rows the app finds (`Finder`, as on ⌘P), popovers, dialogs
-    and toasts.
+    and toasts, of which a named one takes the place of the last (`Toast::named`).
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.
@@ -35,7 +37,9 @@ a key to an editor's surface.
   - A chat: messages in Markdown, an answer streaming in, and a field that offers commands and files as they are
     written (`/`, `@`), speaks into work under way and queues messages for after it.
   - Long conversations (`ChatHistory`): only what is in sight is drawn, and the place you read stays where it is.
-    Text is chosen over as many messages as you like and copied as it is read (`Selectable` elsewhere).
+    An app reads that place and gives it back (`ChatPlace::spot`), and scrolls by lines and pages with its own keys.
+    Text is chosen over as many messages as you like and copied as it is read (`Selectable` elsewhere; an app's own
+    plain words with `words(…).selectable()`). A search finds "ü" however it is written.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
     the board sideways; a card follows the pointer whole, a lane may refuse it, lanes move by their heads; a card at
     work glows (`Alive`); a key of the app's own acts on the lane that holds the focus (`SortLane::on_key`).
@@ -74,7 +78,8 @@ a key to an editor's surface.
   - A window that opens again where it was left, on its screen (`window::keep_place`, `Opening::at`); where the place
     is kept is the app's.
   - The system's file dialogs.
-  - Two languages for an app's texts, and the parts' own words in both: "Mehr", a calendar's months, "Strg".
+  - Two languages for an app's texts, and the parts' own words in both: "Mehr", a calendar's months, "Strg". For any
+    other language an app brings those words itself (`lang::set_words`).
   - Numbers, days and times as the system's region writes them — 1.284,5, 21.11.2026, 14:05 —, with the owner's own
     settings on macOS (the 24-hour switch, the first day of the week) and Linux's `LC_TIME` and `LC_NUMERIC`.
 
@@ -87,7 +92,7 @@ The parts most windows are made of, in Graphit and Papier.
 | ![Keys: plain, primary in orange, quiet, destructive, icon only and disabled](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-key.png) | ![A choice of day, week and month, enabled and disabled](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-choice.png) |
 | ![A checkbox and a group of radios, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-check.png) | ![Two switches, on and disabled, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-switch.png) |
 | ![Text fields: plain, with an error, a search and a password](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-field.png) | ![Two selects, one chosen and one empty](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-select.png) |
-| ![Tabs as a line with a count and as pills, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-slider.png) |
+| ![Tabs as a line with a count, as pills, and more than there is room for, the last of them faint, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-tabs.png) | ![A slider and a range with two handles, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-slider.png) |
 | ![A form with labels beside the fields, a required mark, an error and a menu key](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-form.png) | ![A setting's row: its title, a sentence, an info key and a switch](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-setting.png) |
 | ![Notices in four tones, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-notice.png) | ![Chips to filter, one with a cross, badges, and labels in hues with one due tomorrow, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-chips.png) |
 | ![A table with a chosen row](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-table.png) | ![Progress: measured, unmeasured and a spinner](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/part-progress.png) |

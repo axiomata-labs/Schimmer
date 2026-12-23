@@ -46,7 +46,7 @@ use gpui_kit::{App, ElementId, ScrollHandle, Window};
 
 pub use attachment::ChatAttachment;
 pub use files::ChatFile;
-pub use history::{ChatHistory, ChatPlace};
+pub use history::{ChatHistory, ChatPlace, ChatSpot};
 pub use input::{ChatInput, INPUT_ROWS};
 pub use message::{ChatLog, ChatMessage, ChatWriting};
 pub use queue::ChatQueued;

@@ -15,7 +15,8 @@ shows every part in its states with its code — each sample's body is the code 
 
 - `crates/schimmer` — `theme` (Graphit and Papier, the appearance and the glass the owner picks), `lang` (which of an
   app's two catalogs of texts to show, set once with `lang::set`, and the library's own words in German and English —
-  `lang::words()`, which a part takes wherever the app gives none: "Mehr", a calendar's months, "Strg"), `formats` (how
+  `lang::words()`, which a part takes wherever the app gives none: "Mehr", a calendar's months, "Strg"; for another
+  language an app gives its own whole `Words`, `lang::set_words`), `formats` (how
   numbers, days and times are written: by the system's region apart from its language, with the owner's own settings on
   macOS — `shell/native.rs` — and Linux's `LC_TIME`/`LC_NUMERIC`; `formats::set` for an app's own), `audio` (a waveform,
   a level meter), `look` (a painted desktop behind the glass and the window drawn into a picture, feature `shots`),
@@ -89,6 +90,8 @@ time to find out. Measurements and pitfalls go to `docs/`.
   after one, build and test every app that wears Schimmer before it is merged.
 - **A change here shows in every app at its next build** (path dependencies): when a public item changes, run the
   apps' gates too, and say in the commit what they must change.
+- **A new word in `lang::Words` is a larger version step** (0.5, not 0.4.8; owner 2026-12-23): an app that
+  lists words of its own does not build until it has it.
 - **Orange only where something lives or for the one primary action.** A selection is neutral glass, never orange.
 - **One recipe per surface** (`shell/paint.rs`): no part mixes its own fills, edges or shadows.
 - **Every part is whole**: it takes focus, answers Enter and Space, has a name a screen reader can say, is there at

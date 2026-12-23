@@ -33,6 +33,12 @@ pub fn group() -> Group {
                 ],
             },
             Entry {
+                title: "Plain words",
+                about: "Words as they are, in the typeface, size and colour round them. Where the app wants it, they \
+                        are chosen and copied like Markdown, and what is looked for in them is marked.",
+                states: vec![state!("A command's output", plain_words)],
+            },
+            Entry {
                 title: "Reading",
                 about: "What is read in a typeface and a size of its own, whatever the interface has. A menu that \
                         opens out of it is the interface's.",
@@ -121,6 +127,17 @@ fn markdown_to_choose(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .w(grown(520.))
         .child(Selectable::new("choosing", words))
         .into_any_element()
+}
+
+fn plain_words(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let output = "Compiling palette v0.4.7\nFinished in 2.31 s\nRunning 451 tests of the palette";
+    let palette = Sought::new("palette").current(0);
+    let said = div()
+        .w(grown(420.))
+        .font_family(schimmer::font::JETBRAINS_MONO)
+        .text_sm()
+        .child(read("output", output).selectable().found(palette));
+    Selectable::new("choosing-output", said).into_any_element()
 }
 
 fn reading(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

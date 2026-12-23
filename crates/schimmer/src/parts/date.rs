@@ -23,8 +23,7 @@ use super::{
     CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, Key, Popover, bounds, bounds_hovered,
     focus_of, grown,
 };
-use crate::formats::{DateOrder, Hours};
-use crate::lang::Lang;
+use crate::formats::Hours;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -98,19 +97,18 @@ impl CalendarNames {
 
     /// The name of `day`'s month and its year ("November 2026").
     fn month_of(&self, day: NaiveDate) -> SharedString {
-        format!("{} {}", self.months[day.month0() as usize], day.year()).into()
+        let month = &self.months[day.month0() as usize];
+        crate::lang::words().month(month, day.year()).into()
     }
 
     /// `day` as a screen reader says it, in the app's language and as its region orders a day: "21. November 2026",
     /// "21 November 2026", "November 21, 2026".
     fn day(&self, day: NaiveDate) -> SharedString {
         let month = &self.months[day.month0() as usize];
-        match (crate::lang::current(), crate::formats::current().order) {
-            (Lang::De, _) => format!("{}. {month} {}", day.day(), day.year()),
-            (Lang::En, DateOrder::MonthDayYear) => format!("{month} {}, {}", day.day(), day.year()),
-            (Lang::En, _) => format!("{} {month} {}", day.day(), day.year()),
-        }
-        .into()
+        let order = crate::formats::current().order;
+        crate::lang::words()
+            .day(order, day.day(), month, day.year())
+            .into()
     }
 }
 

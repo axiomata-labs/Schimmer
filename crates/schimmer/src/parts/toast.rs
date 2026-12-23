@@ -1,8 +1,10 @@
 //! Toasts: a short word that something happened ("Stimme gespeichert."), at the top of the window over the slabs, as a
-//! float; it goes again by itself, or carries a key to undo or to see. Any part of an app shows one with [`show`];
-//! the shell holds them ([`ToastHost`]). A screen reader hears each as it comes. It comes down a little and fades in,
-//! and fades as it goes — at once under less motion. It keeps clear of the floats: where one stands in its way at the
-//! window's top — a switch over a page's head — the toasts stand below it.
+//! float; it goes again by itself, or carries a key to undo or to see. One that is [named](Toast::named) takes the
+//! place of the one before it. Any part of an app shows one with [`show`]; the shell holds them ([`ToastHost`]). A
+//! screen reader hears each as it comes, in the window at hand. It comes down a little and fades in, and fades as it
+//! goes — at once under less motion.
+//! It keeps clear of the floats: where one stands in its way at the window's top — a switch over a page's head — the
+//! toasts stand below it.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -10,6 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Button as BaseButton;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -47,6 +50,7 @@ pub struct Toast {
     grave: bool,
     key: Option<(SharedString, Acted)>,
     dismiss: SharedString,
+    name: Option<SharedString>,
 }
 
 impl Toast {
@@ -57,7 +61,15 @@ impl Toast {
             grave: false,
             key: None,
             dismiss: dismiss.into(),
+            name: None,
         }
+    }
+
+    /// What it is about, by a name nobody sees ("export"): where a toast of the same name still stands, this one takes
+    /// its place — "Lädt …" becomes "Fertig." — and its time begins anew.
+    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     /// Something failed: its sign wears the colour of danger.
@@ -87,12 +99,29 @@ struct Toasts {
     focused: Option<u64>,
     /// How far each toast has come, or gone: one that goes stays drawn until it is gone.
     turning: HashMap<u64, Turning>,
+    /// How often a toast's words were taken for others: only the time of the last runs out.
+    turns: HashMap<u64, u32>,
 }
 
 impl Toasts {
     /// Whether toast `id` is being read or reached: then its time does not run out.
     fn held(&self, id: u64) -> bool {
         self.hovered.contains(&id) || self.focused == Some(id)
+    }
+
+    /// The toast standing that is about `name`, unless it is on its way out.
+    fn about(&self, name: &SharedString) -> Option<u64> {
+        self.standing
+            .iter()
+            .find(|(id, toast)| toast.name.as_ref() == Some(name) && !self.going(*id))
+            .map(|(id, _)| *id)
+    }
+
+    /// Forgets all of toast `id` but the toast itself.
+    fn forget(&mut self, id: u64) {
+        self.hovered.remove(&id);
+        self.turning.remove(&id);
+        self.turns.remove(&id);
     }
 
     /// Whether toast `id` is on its way out.
@@ -129,8 +158,7 @@ fn gone(id: u64, cx: &mut App) {
     let toasts = cx.default_global::<Toasts>();
     let before = toasts.standing.len();
     toasts.standing.retain(|(at, _)| *at != id);
-    toasts.hovered.remove(&id);
-    toasts.turning.remove(&id);
+    toasts.forget(id);
     if toasts.standing.len() != before {
         cx.refresh_windows();
     }
@@ -144,17 +172,30 @@ pub fn show(toast: Toast, cx: &mut App) {
         STAYS
     };
     let toasts = cx.default_global::<Toasts>();
-    let id = toasts.next;
-    toasts.next += 1;
-    toasts.standing.push((id, toast));
-    let mut coming = Turning::default();
-    coming.turn(true);
-    toasts.turning.insert(id, coming);
+    let stands = toast.name.as_ref().and_then(|name| toasts.about(name));
+    let id = if let Some(id) = stands {
+        // It keeps its number, and with it the pointer or the focus that rests on it.
+        if let Some((_, had)) = toasts.standing.iter_mut().find(|(at, _)| *at == id) {
+            *had = toast;
+        }
+        id
+    } else {
+        let id = toasts.next;
+        toasts.next += 1;
+        toasts.standing.push((id, toast));
+        let mut coming = Turning::default();
+        coming.turn(true);
+        toasts.turning.insert(id, coming);
+        id
+    };
+    let turns = toasts.turns.entry(id).or_default();
+    *turns += 1;
+    let turn = *turns;
     // The oldest make room at once: what comes is to be watched, not what it pushes out.
     let over = toasts.standing.len().saturating_sub(AT_ONCE);
-    for (old, _) in toasts.standing.drain(..over) {
-        toasts.turning.remove(&old);
-        toasts.hovered.remove(&old);
+    let old: Vec<u64> = toasts.standing.drain(..over).map(|(old, _)| old).collect();
+    for old in old {
+        toasts.forget(old);
     }
     cx.refresh_windows();
     cx.spawn(async move |cx| {
@@ -162,9 +203,13 @@ pub fn show(toast: Toast, cx: &mut App) {
         loop {
             cx.background_executor().timer(stays).await;
             let gone = cx.update(|cx| {
-                let held = cx
-                    .try_global::<Toasts>()
-                    .is_some_and(|toasts| toasts.held(id));
+                let (held, last) = cx.try_global::<Toasts>().map_or((false, false), |toasts| {
+                    (toasts.held(id), toasts.turns.get(&id) == Some(&turn))
+                });
+                // Another took its place: that one's time counts.
+                if !last {
+                    return true;
+                }
                 if !held {
                     dismiss(id, cx);
                 }
@@ -196,6 +241,8 @@ impl RenderOnce for ToastHost {
             .map(|toasts| toasts.standing.clone())
             .unwrap_or_default();
         let still = cx.reduce_motion();
+        // Every window shows the toasts; heard in each of them they would be said more than once.
+        let heard = window.is_window_active();
         let toasts: Vec<AnyElement> = standing
             .into_iter()
             .map(|(id, toast)| {
@@ -207,6 +254,20 @@ impl RenderOnce for ToastHost {
                 if moving {
                     window.request_animation_frame();
                 }
+                // Another in its place is another to say, though the words be the same.
+                let turn = cx
+                    .try_global::<Toasts>()
+                    .and_then(|toasts| toasts.turns.get(&id).copied())
+                    .unwrap_or_default();
+                let says = if heard {
+                    let said = SharedString::from(format!("toast-{id}-says-{turn}"));
+                    let said = LiveRegion::new(said, toast.says.clone());
+                    let said = if toast.grave { said.assertive() } else { said };
+                    said.flex_1().min_w_0().truncate().into_any_element()
+                } else {
+                    let says = div().flex_1().min_w_0().truncate();
+                    says.child(toast.says.clone()).into_any_element()
+                };
                 let dismiss_id = ElementId::from(("toast-dismiss", id));
                 let focus = focus_of(&dismiss_id, window, cx);
                 let focused = focus.is_focused(window);
@@ -231,9 +292,10 @@ impl RenderOnce for ToastHost {
                 });
                 div()
                     .id(SharedString::from(format!("toast-{id}")))
-                    // A screen reader says it as it comes, whatever has the focus.
-                    .role(Role::Alert)
-                    .aria_label(toast.says.clone())
+                    // An alert's role alone is not said on macOS: the words are a live region, or else its name.
+                    .when(!heard, |alert| {
+                        alert.role(Role::Alert).aria_label(toast.says.clone())
+                    })
                     .occlude()
                     .opacity(FAINTEST + (1. - FAINTEST) * shown)
                     .mt(grown(-RISE * (1. - shown)))
@@ -275,7 +337,7 @@ impl RenderOnce for ToastHost {
                                 ),
                         )
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(toast.says))
+                    .child(says)
                     .child(OnCard::new(
                         div().flex().items_center().children(key).child(
                             BaseButton::new(dismiss_id)
@@ -363,7 +425,7 @@ impl Column {
 mod tests {
     use gpui_kit::{Bounds, Pixels, TestAppContext, point, px, size};
 
-    use super::{Column, GOES, Toast, Toasts, dismiss, show};
+    use super::{Column, GOES, STAYS, Toast, Toasts, dismiss, show};
 
     /// The column of one toast in a window 1000 px wide: 480 px round its middle, from 24 px down, 40 px tall.
     fn one_toast() -> Column {
@@ -436,5 +498,46 @@ mod tests {
         };
         cx.update(|cx| dismiss(id, cx));
         assert_eq!(standing(cx).0, 0, "under less motion it goes at once");
+    }
+
+    #[gpui_kit::test]
+    fn a_toast_takes_the_place_of_the_one_with_its_name_and_its_time_begins_anew(
+        cx: &mut TestAppContext,
+    ) {
+        let said = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                let toasts = &cx.default_global::<Toasts>().standing;
+                toasts
+                    .iter()
+                    .map(|(_, toast)| toast.says.to_string())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let shows = |says: &'static str, name: &'static str, cx: &mut TestAppContext| {
+            cx.update(|cx| show(Toast::new(says, "Close").named(name), cx));
+        };
+        shows("Exporting …", "export", cx);
+        shows("Saved.", "save", cx);
+        let (_, newest) = standing(cx);
+        cx.executor().advance_clock(STAYS - GOES);
+        shows("Exported.", "export", cx);
+        assert_eq!(said(cx), ["Exported.", "Saved."], "where the first stood");
+        assert_eq!(standing(cx).1, newest, "it is no new one");
+        // The first one's time is up, and the other's with it; the new words stay for theirs.
+        cx.executor().advance_clock(GOES);
+        cx.run_until_parked();
+        cx.executor().advance_clock(GOES);
+        cx.run_until_parked();
+        assert_eq!(said(cx), ["Exported."]);
+        // On its way out it is not taken up again.
+        cx.executor().advance_clock(STAYS - GOES - GOES);
+        cx.run_until_parked();
+        shows("Exporting …", "export", cx);
+        assert_eq!(said(cx), ["Exported.", "Exporting …"]);
+        cx.executor().advance_clock(STAYS + GOES);
+        cx.run_until_parked();
+        cx.executor().advance_clock(GOES);
+        cx.run_until_parked();
+        assert_eq!(standing(cx).0, 0);
     }
 }

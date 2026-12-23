@@ -29,7 +29,7 @@ mod paint;
 mod seam;
 mod veil;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -51,7 +51,11 @@ pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground
 pub(crate) use veil::{floats_dimmed, floats_of};
 
 use crate::motion::{FOLDS, Turning};
-use crate::parts::{DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, grown, veiled};
+use crate::parts::edge::{Fading, PEEK};
+use crate::parts::tabs::bring_into_view;
+use crate::parts::{
+    DISABLED, HOVER_VEIL, LABEL_LINE, PRESS_VEIL, grown, grown_px, veiled, words_scale,
+};
 use crate::ring::KeyedRing as _;
 use crate::theme::{Appearance, Glass};
 use layout::{Edge, Want, arrange, fold_wanted};
@@ -83,6 +87,18 @@ pub const RAIL_LYING: f32 = 60.;
 const LYING_PAGE: f32 = 150.;
 /// The height of a page's row in the open rail, and the side of a page's key in a folded lying rail, px.
 const ROW: f32 = 38.;
+/// The room inside the rail's edge, between what stands in it, and under a folded rail's fold key, px.
+const RAIL_PAD: f32 = 10.;
+const RAIL_GAP: f32 = 4.;
+const FOLD_KEY_BELOW: f32 = 8.;
+/// How thick the line round the rail is, px.
+const RAIL_LINE: f32 = 1.;
+/// A page of a folded standing rail: the room above and below it, between its sign and its name, and the name's size
+/// and line, px.
+const UNDER_PAD: f32 = 6.;
+const UNDER_GAP: f32 = 4.;
+const UNDER_NAME: f32 = 10.;
+const UNDER_PAGE: f32 = 2. * UNDER_PAD + SIGN + UNDER_GAP + UNDER_NAME * LABEL_LINE;
 /// The room a page's focus ring takes round it, kept free inside the scroller of a standing rail's pages, px.
 const PAGE_RING_ROOM: f32 = 4.;
 /// The circle round a page's icon, px.
@@ -681,6 +697,8 @@ struct State {
     fold: Turning,
     /// The room the row was shared in last frame: the same room, a fold is the owner's.
     fold_room: Option<f32>,
+    /// How a standing rail's pages are scrolled.
+    rail_pages: Rc<RailPages>,
     /// What the dock measured and the stop its arrows reached.
     dock: dock::Held,
     /// Each slab's fold by hand on its way, by its id (open = folded).
@@ -688,6 +706,63 @@ struct State {
     /// The slabs of the row last frame, by their ids, and those that came into it since and glide in.
     known: Vec<SharedString>,
     slab_comes: HashMap<SharedString, Turning>,
+}
+
+/// What a standing rail keeps of its pages from frame to frame.
+#[derive(Default)]
+struct RailPages {
+    scroll: ScrollHandle,
+    /// How high the rail was last laid out.
+    height: Cell<Option<Pixels>>,
+    shown: Cell<Option<Brought>>,
+}
+
+/// The page last brought into view, the rail's height, and the pages' look and the words' size then: where one of them
+/// is another, it is to be brought there again.
+#[derive(Clone, Copy, PartialEq)]
+struct Brought {
+    child: Option<usize>,
+    height: Pixels,
+    look: PageLook,
+    words: Pixels,
+}
+
+impl RailPages {
+    /// After the rail was laid out `height` high: brings its row's child `child` into view where that is another page or
+    /// the room is another, and says whether it had to scroll for it.
+    fn shows(&self, child: Option<usize>, height: Pixels, look: PageLook, window: &Window) -> bool {
+        let now = Some(Brought {
+            child,
+            height,
+            look,
+            words: window.rem_size(),
+        });
+        if self.shown.replace(now) == now {
+            return false;
+        }
+        let before = self.scroll.offset();
+        if let Some(child) = child {
+            let room = grown_px(PEEK, window);
+            bring_into_view(&self.scroll, child, room, Axis::Vertical);
+        }
+        self.scroll.offset() != before
+    }
+}
+
+/// Whether a folded standing rail `height` high, px at the words' own size, has room for all its pages with their names
+/// under their signs — `pages` of them and perhaps one `apart` —, below its `keys` keys.
+fn names_fit_under(height: f32, keys: usize, pages: usize, apart: bool) -> bool {
+    let column = |count: usize, each: f32, gap: f32| {
+        let count = count as f32;
+        count * each + (count - 1.).max(0.) * gap
+    };
+    let head = HEAD + RAIL_GAP + FOLD_KEY + FOLD_KEY_BELOW + RAIL_GAP;
+    let keys = match keys {
+        0 => 0.,
+        keys => column(keys, ROW, KEYS_GAP) + KEYS_BELOW + RAIL_GAP,
+    };
+    let apart = if apart { RAIL_GAP + UNDER_PAGE } else { 0. };
+    2. * RAIL_PAD + head + keys + column(pages, UNDER_PAGE, RAIL_GAP) + apart <= height
 }
 
 /// Turns the standing rail's fold to `folded`: gliding where the row is shared in the room it had last frame — the
@@ -2224,13 +2299,33 @@ fn rail_view(
     };
     // The fold key goes by the fold asked for; the pages, while a standing rail glides, by how far it has come.
     let folded = if lying { folded } else { fold >= HALF_FOLDED };
-    let look = if folded && !lying {
+    let kept = Rc::clone(&state.read(cx).rail_pages);
+    let (key_count, has_apart) = (rail.keys.len(), rail.apart.is_some());
+    // In a low window the names go first, as a lying rail's do in a narrow one.
+    let named = move |height: Pixels, window: &Window| {
+        let inside = f32::from(height) - 2. * RAIL_LINE;
+        names_fit_under(inside / words_scale(window), key_count, count, has_apart)
+    };
+    let height = kept.height.get().unwrap_or_else(|| {
+        // Before it is laid out: as high as the window leaves it.
+        window.viewport_size().height - px(2. * MARGIN)
+    });
+    let names = named(height, window);
+    let look = if folded && !lying && names {
         PageLook::Under
     } else if folded {
         PageLook::Round
     } else {
         PageLook::Row { fills: !lying }
     };
+    // The page a key brought the focus to: seen like the chosen one. A press moves nothing under the pointer.
+    let keyed = window
+        .last_input_was_keyboard()
+        .then(|| {
+            (0..count)
+                .find(|index| focus_of(&page_id("rail", *index), window, cx).is_focused(window))
+        })
+        .flatten();
     let mut row = |index: usize, page: Page| -> AnyElement {
         let at = PageAt {
             kind: "rail",
@@ -2243,6 +2338,7 @@ fn rail_view(
     };
 
     let mut pages: Vec<AnyElement> = Vec::new();
+    let (mut chosen_child, mut keyed_child) = (None, None);
     for (index, page) in rail.pages.into_iter().enumerate() {
         if !lying
             && !folded
@@ -2258,6 +2354,12 @@ fn rail_view(
                     .child(heading.clone())
                     .into_any_element(),
             );
+        }
+        if index == chosen {
+            chosen_child = Some(pages.len());
+        }
+        if Some(index) == keyed {
+            keyed_child = Some(pages.len());
         }
         pages.push(row(index, page));
     }
@@ -2289,9 +2391,9 @@ fn rail_view(
         } else {
             palette.slab_shadow()
         })
-        .p(grown(10.))
+        .p(grown(RAIL_PAD))
         .flex()
-        .gap(grown(4.))
+        .gap(grown(RAIL_GAP))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -2316,9 +2418,15 @@ fn rail_view(
             .flex_col()
             .items_center()
             .child(head.w_full().h(grown(HEAD)))
-            .child(div().pb(grown(8.)).child(fold_key))
+            .child(div().pb(grown(FOLD_KEY_BELOW)).child(fold_key))
             .when_some(keys, |rail, keys| rail.child(keys.pb(grown(KEYS_BELOW))))
-            .child(standing_pages(pages, true))
+            .child(standing_pages(
+                pages,
+                [chosen_child, keyed_child],
+                true,
+                &kept.scroll,
+                window,
+            ))
             .children(apart)
     } else {
         surface
@@ -2331,7 +2439,13 @@ fn rail_view(
                     .child(fold_key),
             )
             .when_some(keys, |rail, keys| rail.child(keys.pb(grown(KEYS_BELOW))))
-            .child(standing_pages(pages, false))
+            .child(standing_pages(
+                pages,
+                [chosen_child, keyed_child],
+                false,
+                &kept.scroll,
+                window,
+            ))
             .children(apart)
     };
     // Standing, it is as wide as its fold has come: its pages show folded from halfway, so a name never stands cut.
@@ -2345,6 +2459,21 @@ fn rail_view(
         SLAB_RADIUS,
     )
     .child(surface)
+    .when(!lying, |rail| {
+        // Laid out after the pages: they are known where they stand.
+        let measures = canvas(
+            move |bounds, window, cx| {
+                let height = bounds.size.height;
+                kept.height.set(Some(height));
+                let scrolled = kept.shows(keyed_child.or(chosen_child), height, look, window);
+                if scrolled || named(height, window) != names {
+                    window.defer(cx, |window, _| window.refresh());
+                }
+            },
+            |_, (), _, _| {},
+        );
+        rail.child(measures.absolute().top_0().left_0().size_full())
+    })
     .into_any_element()
 }
 
@@ -2355,7 +2484,8 @@ enum PageLook {
     Row { fills: bool },
     /// Its sign, its name small under it: a folded standing rail.
     Under,
-    /// Its sign alone in a round key, its name in its tooltip: a folded lying rail, a dock whose names do not fit.
+    /// Its sign alone in a round key, its name in its tooltip: a folded lying rail, a folded standing one in a low
+    /// window, a dock whose names do not fit.
     Round,
 }
 
@@ -2380,6 +2510,11 @@ fn live_dot(palette: &Palette) -> Div {
         .bg(palette.accent)
 }
 
+/// The id of page `index` of the navigation `kind`, by which its focus is known.
+fn page_id(kind: &str, index: usize) -> ElementId {
+    ElementId::Name(SharedString::from(format!("{kind}-page:{index}")))
+}
+
 /// A page's key: its sign in a circle — the chosen one's neutral, never the accent —, with a dot of the accent while
 /// something lives there and the count of what waits; its name beside it, under it, or in its tooltip.
 fn page_view(
@@ -2397,7 +2532,7 @@ fn page_view(
         look,
     } = at;
     let pick = page.pick;
-    let id = ElementId::Name(SharedString::from(format!("{kind}-page:{index}")));
+    let id = page_id(kind, index);
     let focus = focus_of(&id, window, cx);
     let focused = focus.is_focused(window);
     // What a screen reader hears: its name, what lives there, what waits.
@@ -2458,6 +2593,7 @@ fn page_view(
         (tip, _) => tip,
     };
     let base = BaseButton::new(id)
+        .debug_selector(move || format!("{kind}-page:{index}"))
         .selected(here)
         .track_focus(&focus)
         .tab_stop(tab_stop)
@@ -2493,16 +2629,17 @@ fn page_view(
     match look {
         PageLook::Under => base
             .w_full()
-            .py(grown(6.))
+            .py(grown(UNDER_PAD))
             .flex_col()
             .justify_center()
-            .gap(grown(4.))
+            .gap(grown(UNDER_GAP))
             .rounded(grown(14.))
             .hover(|row| row.bg(palette.rail_wash))
             .child(signed(sign, count))
             .child(
                 div()
-                    .text_size(grown(10.))
+                    .debug_selector(move || format!("{kind}-name:{index}"))
+                    .text_size(grown(UNDER_NAME))
                     .line_height(relative(LABEL_LINE))
                     .max_w(grown(RAIL_FOLDED - FOLDED_NAME_INSET))
                     .truncate()
@@ -2545,9 +2682,37 @@ fn page_view(
 }
 
 /// The pages of a standing rail, filling the room between its keys and the page apart: they scroll where a short
-/// window — or words grown large — leaves them less room than they take.
-fn standing_pages(pages: Vec<AnyElement>, folded: bool) -> impl IntoElement {
-    div()
+/// window — or words grown large — leaves them less room than they take, and grow fainter towards where more follow.
+/// Their children `whole` stay as they are: the page shown, and the one the keys are at.
+fn standing_pages(
+    pages: Vec<AnyElement>,
+    whole: [Option<usize>; 2],
+    folded: bool,
+    scroll: &ScrollHandle,
+    window: &Window,
+) -> impl IntoElement {
+    let fading = Fading::of(scroll, Axis::Vertical, 0..pages.len(), window);
+    let pages: Vec<AnyElement> = pages
+        .into_iter()
+        .enumerate()
+        .map(|(child, page)| {
+            let strength = if whole.contains(&Some(child)) {
+                1.
+            } else {
+                fading.strength(child)
+            };
+            // As high as it is: in a low rail the pages scroll, they are not pressed together.
+            div()
+                .flex_none()
+                .w_full()
+                .flex()
+                .when(folded, |page| page.justify_center())
+                .opacity(strength)
+                .child(page)
+                .into_any_element()
+        })
+        .collect();
+    let row = div()
         .id("rail-pages")
         .flex_1()
         .min_h_0()
@@ -2556,12 +2721,21 @@ fn standing_pages(pages: Vec<AnyElement>, folded: bool) -> impl IntoElement {
         .self_stretch()
         .p(grown(PAGE_RING_ROOM))
         .m(grown(-PAGE_RING_ROOM))
+        .debug_selector(|| "rail-pages".into())
         .overflow_y_scroll()
+        .track_scroll(scroll)
         .flex()
         .flex_col()
-        .when(folded, |column| column.items_center())
-        .gap(grown(4.))
-        .children(pages)
+        .gap(grown(RAIL_GAP))
+        .children(pages);
+    div()
+        .flex_1()
+        .min_h_0()
+        .self_stretch()
+        .flex()
+        .flex_col()
+        .child(row)
+        .child(fading.settling())
 }
 
 /// The rail's keys in a row — or a column in a folded standing rail —: `None` where it has none. Folded or lying,
@@ -2668,15 +2842,17 @@ fn rail_keys(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::rc::Rc;
 
     use gpui_kit::assets::IconName;
     use gpui_kit::{
-        AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, Pixels, Render,
-        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+        AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement, Pixels,
+        Render, Styled as _, TestAppContext, VisualTestContext, Window, WindowBounds,
+        WindowOptions, div, point, px, size,
     };
 
-    use super::{Anchor, Float, Page, Rail, Shell, Slab, fold_to};
+    use super::{Anchor, Float, Page, Rail, Shell, Slab, fold_to, names_fit_under};
     use crate::motion::Turning;
     use crate::testing::Opened as _;
 
@@ -2802,5 +2978,188 @@ mod tests {
             "the label's box ({:?}) clips what rises above a {font:?} capital",
             label.size.height,
         );
+    }
+
+    /// A window with a rail of `pages` pages and one apart, folded or not.
+    struct Low {
+        pages: usize,
+        chosen: usize,
+        folded: bool,
+    }
+
+    impl Render for Low {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let page = |name: String| Page::new(IconName::Inbox, name, Rc::new(|_, _| {}));
+            let pages = (0..self.pages).map(|index| page(format!("Seite {index}")));
+            let rail = Rail::new()
+                .pages(pages)
+                .apart(page("Einstellungen".into()))
+                .chosen(self.chosen)
+                .folded(Some(self.folded));
+            Shell::new("low").rail(rail).slab(Slab::new("only", div()))
+        }
+    }
+
+    /// `low` in a window `width` by `height` px, its words `scale` times as large.
+    fn low_window(
+        low: Low,
+        (width, height, scale): (f32, f32, f32),
+        cx: &mut TestAppContext,
+    ) -> (VisualTestContext, Entity<Low>) {
+        let made: Rc<RefCell<Option<Entity<Low>>>> = Rc::default();
+        let making = Rc::clone(&made);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::component::Theme::update(cx, |theme| {
+                    theme.font_size = px(crate::parts::WORDS * scale);
+                });
+                let options = WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds {
+                        origin: point(px(0.), px(0.)),
+                        size: size(px(width), px(height)),
+                    })),
+                    ..WindowOptions::default()
+                };
+                gpui_kit::open_window(options, cx, move |_, cx| {
+                    let page = cx.new(|_| low);
+                    *making.borrow_mut() = Some(page.clone());
+                    page
+                })
+            })
+            .opened(cx)
+            .0;
+        let visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        (visual, made.take().expect("the page is made"))
+    }
+
+    /// Whether page `index` is seen whole among the rail's pages.
+    fn page_is_seen(visual: &mut VisualTestContext, index: usize) -> bool {
+        let name: &'static str = Box::leak(format!("rail-page:{index}").into_boxed_str());
+        let page = visual.debug_bounds(name).expect("the page is laid out");
+        let pages = visual
+            .debug_bounds("rail-pages")
+            .expect("the pages are drawn");
+        page.top() >= pages.top() && page.bottom() <= pages.bottom()
+    }
+
+    #[gpui_kit::test]
+    fn a_folded_rail_shows_its_signs_alone_where_a_low_window_has_no_room_for_the_names(
+        cx: &mut TestAppContext,
+    ) {
+        let four = |chosen| Low {
+            pages: 4,
+            chosen,
+            folded: true,
+        };
+        let (mut high, _) = low_window(four(3), (480., 520., 1.), cx);
+        assert!(high.debug_bounds("rail-name:0").is_some());
+        assert!(page_is_seen(&mut high, 3));
+        let (mut low, _) = low_window(four(3), (480., 390., 1.), cx);
+        assert!(low.debug_bounds("rail-name:0").is_none());
+        for index in 0..4 {
+            assert!(page_is_seen(&mut low, index), "page {index}");
+        }
+        assert!(low.debug_bounds("rail-page:4").is_some(), "the page apart");
+    }
+
+    #[gpui_kit::test]
+    fn the_page_shown_comes_into_sight_where_not_all_have_room(cx: &mut TestAppContext) {
+        // Grown words: the signs alone are a little too high.
+        let low = Low {
+            pages: 4,
+            chosen: 3,
+            folded: true,
+        };
+        let (mut visual, _) = low_window(low, (700., 500., 1.5), cx);
+        assert!(visual.debug_bounds("rail-name:0").is_none());
+        assert!(page_is_seen(&mut visual, 3));
+
+        for folded in [true, false] {
+            let low = Low {
+                pages: 20,
+                chosen: 0,
+                folded,
+            };
+            let (mut visual, page) = low_window(low, (900., 400., 1.), cx);
+            assert!(page_is_seen(&mut visual, 0));
+            for chosen in [15, 2] {
+                visual.update(|_, cx| {
+                    page.update(cx, |page, cx| {
+                        page.chosen = chosen;
+                        cx.notify();
+                    })
+                });
+                visual.run_until_parked();
+                assert!(
+                    page_is_seen(&mut visual, chosen),
+                    "page {chosen}, folded: {folded}"
+                );
+            }
+            // In the middle of many, a piece of the next one is seen as well.
+            visual.update(|_, cx| page.update(cx, |page, _| page.chosen = 10));
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            let next = visual.debug_bounds("rail-page:11").expect("laid out");
+            let pages = visual.debug_bounds("rail-pages").expect("drawn");
+            assert!(next.top() < pages.bottom() - px(8.), "folded: {folded}");
+            visual.update(|_, cx| page.update(cx, |page, _| page.chosen = 2));
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            // Words grown larger push it down; it is brought back.
+            visual.update(|_, cx| {
+                page.update(cx, |page, _| page.chosen = 6);
+                gpui_kit::component::Theme::update(cx, |theme| {
+                    theme.font_size = px(crate::parts::WORDS * 1.5);
+                });
+            });
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            assert!(page_is_seen(&mut visual, 6), "grown, folded: {folded}");
+            visual.update(|_, cx| {
+                page.update(cx, |page, _| page.chosen = 2);
+                gpui_kit::component::Theme::update(cx, |theme| {
+                    theme.font_size = px(crate::parts::WORDS);
+                });
+            });
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            // The page apart is always in sight: nothing scrolls for it.
+            visual.update(|_, cx| page.update(cx, |page, _| page.chosen = 20));
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            assert!(page_is_seen(&mut visual, 2));
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_page_the_tab_key_reaches_comes_into_sight(cx: &mut TestAppContext) {
+        let low = Low {
+            pages: 20,
+            chosen: 0,
+            folded: true,
+        };
+        let (mut visual, _) = low_window(low, (900., 400., 1.), cx);
+        // The fold key, then page after page.
+        for _ in 0..13 {
+            visual.simulate_keystrokes("tab");
+            visual.run_until_parked();
+        }
+        assert!(page_is_seen(&mut visual, 11) || page_is_seen(&mut visual, 12));
+        assert!(!page_is_seen(&mut visual, 0));
+    }
+
+    #[test]
+    fn the_names_stand_under_the_signs_while_all_of_them_have_room() {
+        // Head 44, fold key 26 and 8 below it, the rail's own room 20, three gaps of 4; each page 56.5.
+        let taken = 44. + 34. + 20. + 3. * 4. + 5. * 56.5 + 3. * 4.;
+        assert!(names_fit_under(taken, 0, 4, true));
+        assert!(!names_fit_under(taken - 1., 0, 4, true));
+        // Two keys above the pages: 38 each, 6 between them, 10 below and the gap.
+        assert!(names_fit_under(taken + 96., 2, 4, true));
+        assert!(!names_fit_under(taken + 95., 2, 4, true));
+        assert!(names_fit_under(taken - 60.5, 0, 4, false));
     }
 }

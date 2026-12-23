@@ -53,8 +53,13 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Tabs",
-                about: "Pages of an area, as a line or as pills, with a number if wanted.",
-                states: vec![state!("Line", tabs_line), state!("Pills", tabs_pills)],
+                about: "Pages of an area, as a line or as pills, with a number if wanted. Where they do not all fit, \
+                        they scroll across and grow fainter towards the side where more follow.",
+                states: vec![
+                    state!("Line", tabs_line),
+                    state!("Pills", tabs_pills),
+                    state!("Many", tabs_many),
+                ],
             },
             Entry {
                 title: "Slider",
@@ -198,6 +203,22 @@ fn tabs_pills(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .look(TabsLook::Pills)
         .chosen(ctx.store.tab)
         .on_pick(move |tab, _, cx| set(tab, cx))
+        .into_any_element()
+}
+
+fn tabs_many(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, tab| store.tab = tab);
+    let names = [
+        "Overview", "Drafts", "History", "Voices", "Takes", "Files", "People",
+    ];
+    div()
+        .w(grown(320.))
+        .child(
+            Tabs::new("tabs-many", names)
+                .name("Areas")
+                .chosen(ctx.store.tab)
+                .on_pick(move |tab, _, cx| set(tab, cx)),
+        )
         .into_any_element()
 }
 

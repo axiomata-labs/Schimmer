@@ -24,6 +24,9 @@ chrono = { version = "0.4.38", default-features = false, features = ["std"] }
 # Markdown read into a tree Schimmer draws itself (`parts::Markdown`): the version gpui-base already brings, GFM
 # included, without its serde.
 markdown = { version = "1.0.0", default-features = false }
+# Letters with their accents apart or as one, as macOS and everybody else write them, found alike (`parts::hits_in`):
+# the version GPUI already brings, with the data it brings.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 # The system's language for an app's texts, also when started from the Finder (no LANG there).
 sys-locale = "0.3"
 # Characters as a reader sees them (an accent with its letter), each at its cell of an editor's row.

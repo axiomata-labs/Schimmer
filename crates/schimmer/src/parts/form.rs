@@ -116,8 +116,9 @@ impl RenderOnce for FormField {
                     .gap(grown(LABEL_GAP))
                     .text_xs()
                     .text_color(palette.danger)
-                    .child(Icon::new(IconName::TriangleAlert).xsmall())
-                    .child(super::words("text", fault))
+                    .child(Icon::new(IconName::TriangleAlert).xsmall().flex_none())
+                    // As wide as is left, so a long one breaks: words alone are never narrower than their line.
+                    .child(div().min_w_0().child(super::words("text", fault)))
                     .into_any_element(),
             ),
             (None, Some(help)) => Some(
@@ -250,7 +251,72 @@ impl RenderOnce for Form {
 
 #[cfg(test)]
 mod tests {
-    use super::{COLUMN_GAP, FIELDS_MIN, Place, place};
+    use gpui_kit::{
+        AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+        Render, SharedString, Styled as _, TestAppContext, VisualTestContext, Window,
+        WindowOptions, div, px,
+    };
+
+    use super::{COLUMN_GAP, FIELDS_MIN, FormField, Place, place};
+    use crate::parts::{Check, Facts, Radio, Radios};
+    use crate::testing::Opened as _;
+
+    /// Parts with words beside something, each in 200 px.
+    struct Narrow(SharedString);
+
+    const PARTS: [&str; 4] = ["fault", "fact", "check", "radio"];
+
+    impl Render for Narrow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let said = &self.0;
+            let radio = Radios::new("radios", "Wahl", [Radio::new(said.clone())]);
+            let parts = [
+                FormField::new("Name", div())
+                    .fault(said.clone())
+                    .into_any_element(),
+                Facts::new("facts")
+                    .column(60.)
+                    .fact("Pfad", said.clone())
+                    .into_any_element(),
+                Check::new("check", said.clone()).into_any_element(),
+                radio.into_any_element(),
+            ];
+            div().w(px(200.)).flex().flex_col().children(
+                PARTS
+                    .into_iter()
+                    .zip(parts)
+                    .map(|(name, part)| div().debug_selector(move || name.into()).child(part)),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn words_longer_than_the_room_break_in_it(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            crate::parts::words_at_own_size(cx);
+        });
+        let heights = |said: &'static str| -> [Pixels; 4] {
+            let window = cx
+                .update(|cx| {
+                    gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                        cx.new(|_| Narrow(said.into()))
+                    })
+                })
+                .opened(cx)
+                .0;
+            let mut visual = VisualTestContext::from_window(window, cx);
+            visual.run_until_parked();
+            PARTS.map(|name| visual.debug_bounds(name).expect("it is drawn").size.height)
+        };
+        let short = heights("Kurz.");
+        let long =
+            heights("Ein Satz, der in zweihundert Pixeln ganz sicher nicht auf eine Zeile passt.");
+        for ((name, short), long) in PARTS.into_iter().zip(short).zip(long) {
+            assert!(long > short + px(10.), "{name}: {long:?} after {short:?}");
+        }
+    }
 
     #[test]
     fn labels_stand_beside_only_where_asked_and_where_there_is_room() {

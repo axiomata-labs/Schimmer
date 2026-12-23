@@ -4,14 +4,18 @@
 //! the palette's ink, so an app's own colours (Q22) reach them too.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::input::MaskPattern;
 use gpui_kit::base::input::{InputBaseState, InputEditorStyle, InputModeKind};
-use gpui_kit::base::{Button as BaseButton, NumberInput as BaseNumberInput};
+use gpui_kit::base::{
+    Button as BaseButton, NumberInput as BaseNumberInput, StepAction, step_value,
+};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::{Icon, Sizable as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CONTROL_HEIGHT, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, bounds, grown};
+use crate::formats::{self, Formats};
 use crate::shell::{Palette, hold_still};
 
 /// The room between the well's edge and what it holds, px.
@@ -371,14 +375,38 @@ impl RenderOnce for TextArea {
     }
 }
 
+/// How a number written as the region writes it is stepped.
+#[derive(Clone, Copy)]
+struct Steps {
+    step: f64,
+    least: Option<f64>,
+    most: Option<f64>,
+}
+
+impl Steps {
+    /// What stands in the field after a step from `text`; none where it goes no further that way.
+    fn after(&self, text: &str, action: StepAction, formats: &Formats) -> Option<String> {
+        let plain = if text.is_empty() {
+            String::new()
+        } else {
+            // What is no number yet stays as it was typed; only a fraction just begun is none.
+            formats.plain_number(text.strip_suffix(formats.decimal).unwrap_or(text))?
+        };
+        let next = step_value(&plain, action, self.step, self.least, self.most)?;
+        Some(next.replace('.', &formats.decimal.to_string()))
+    }
+}
+
 /// A field for a number, with − and + beside it; ↑ and ↓ step it too. Its state says the step and the bounds
-/// (`InputState::step`, `min`, `max`); its owner listens to the state's input events.
+/// (`InputState::step`, `min`, `max`); its owner listens to the state's input events. A fraction stands after a full
+/// stop, wherever the owner lives, and is read so by `str::parse`; [`Self::regional`] takes it as they write it.
 #[derive(IntoElement)]
 pub struct NumberField {
     state: Entity<InputState>,
     name: SharedString,
     steps: (SharedString, SharedString),
     disabled: bool,
+    regional: Option<Steps>,
 }
 
 impl NumberField {
@@ -389,7 +417,18 @@ impl NumberField {
             name: name.into(),
             steps: ("−".into(), "+".into()),
             disabled: false,
+            regional: None,
         }
+    }
+
+    /// The number stands in it as the owner's region writes numbers ([`crate::formats`]): "1,5" in Germany, "1.5" in
+    /// the United States, its groups marked or not. The app writes and reads its text with
+    /// [`crate::formats::Formats::figure`] and [`crate::formats::Formats::parse_number`] — not `str::parse` —, and
+    /// says here how far a step goes and how far steps go at all, in place of the state's own step and bounds. The
+    /// state's mask and validator are the field's then.
+    pub fn regional(mut self, step: f64, least: Option<f64>, most: Option<f64>) -> Self {
+        self.regional = Some(Steps { step, least, most });
+        self
     }
 
     /// What a screen reader calls its − and + keys ("Weniger", "Mehr"); without them, the signs themselves.
@@ -429,12 +468,42 @@ fn step_key(
         .child(Icon::new(icon).small())
 }
 
+/// Lets `state` take a number as the owner's region writes it, once: gpui-kit's own mask knows only the full stop.
+fn takes_regional_numbers(state: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let told = window.use_keyed_state(("regional-number", state.entity_id()), cx, |_, _| false);
+    if told.read(cx) == &true {
+        return;
+    }
+    told.update(cx, |told, _| *told = true);
+    state.update(cx, |state, cx| {
+        state.set_mask_pattern(MaskPattern::None, window, cx);
+        state.set_validator(|text, _| formats::current().may_become_number(text), cx);
+    });
+}
+
 impl RenderOnce for NumberField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let focused = self.state.focus_handle(cx).is_focused(window);
         let usable = !self.disabled;
         let (less, more) = self.steps;
+        if self.regional.is_some() {
+            takes_regional_numbers(&self.state, window, cx);
+        }
+        let step = self.regional.map(|steps| {
+            let state = self.state.clone();
+            move |action, window: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.focus(window, cx);
+                    let text = state.value();
+                    if let Some(next) = steps.after(&text, action, &formats::current()) {
+                        // As if it was typed: the app hears of it, and ⌘Z takes it back.
+                        let all = 0..text.encode_utf16().count();
+                        state.replace_text_in_range(Some(all), &next, window, cx);
+                    }
+                });
+            }
+        });
         well(palette, focused, self.disabled, false, window, cx)
             .flex_none()
             .w(grown(NUMBER_WIDTH))
@@ -443,6 +512,7 @@ impl RenderOnce for NumberField {
                 BaseNumberInput::new(&self.state)
                     .disabled(self.disabled)
                     .accessibility_label(self.name)
+                    .when_some(step, |field, step| field.on_step(step))
                     .size_full()
                     .decrement_button(move |key| {
                         step_key(key, IconName::Minus, less, palette, usable)

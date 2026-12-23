@@ -991,7 +991,7 @@ impl Drawing {
             .update(cx, |(scroll, shown), _| {
                 if *shown != Some(chosen) && count > 0 {
                     *shown = Some(chosen);
-                    if !bring_into_view(scroll, chosen, px(0.)) {
+                    if !bring_into_view(scroll, chosen, px(0.), Axis::Horizontal) {
                         scroll.scroll_to_item(chosen);
                     }
                 }

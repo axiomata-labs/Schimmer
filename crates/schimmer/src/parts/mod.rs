@@ -43,6 +43,7 @@ mod diff;
 mod disclosure;
 mod drop;
 mod dropdown;
+pub(crate) mod edge;
 #[cfg(feature = "editor")]
 pub mod editor;
 mod facts;
@@ -91,7 +92,7 @@ mod steps;
 mod structure;
 mod switch;
 mod table;
-mod tabs;
+pub(crate) mod tabs;
 mod tags;
 #[cfg(feature = "terminal")]
 pub mod terminal;
@@ -107,7 +108,7 @@ pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
 pub use chat::{
     ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput, ChatLog, ChatMessage, ChatPlace,
-    ChatQueued, ChatSuggestion, ChatWriting, INPUT_ROWS,
+    ChatQueued, ChatSpot, ChatSuggestion, ChatWriting, INPUT_ROWS,
 };
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};

@@ -1,7 +1,7 @@
 //! What lies over the page, and what opens: popover, dialog, toast, context menu, disclosures, the tooltip, a split.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use schimmer::parts::{
     Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, TextField, Tip,
@@ -29,8 +29,12 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Toast",
-                about: "A short sentence at the top that goes by itself; with a key if wanted.",
-                states: vec![state!("Toast", toast)],
+                about: "A short sentence at the top that goes by itself; with a key if wanted. One with a name takes \
+                        the place of the last of that name and stays its full time again.",
+                states: vec![
+                    state!("Toast", toast),
+                    state!("In place of the last", toast_named),
+                ],
             },
             Entry {
                 title: "Context menu",
@@ -131,6 +135,18 @@ fn naming(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
 fn toast(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Key::new("toast-key", "Show toast")
         .on_click(|_, _, cx| show_toast(Toast::new("Saved.", "Close toast"), cx))
+        .into_any_element()
+}
+
+fn toast_named(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    h_flex()
+        .gap(grown(8.))
+        .children(["Compact", "Roomy"].map(|density| {
+            Key::new(density, density).on_click(move |_, _, cx| {
+                let said = format!("The list is {} now.", density.to_lowercase());
+                show_toast(Toast::new(said, "Close toast").named("density"), cx);
+            })
+        }))
         .into_any_element()
 }
 

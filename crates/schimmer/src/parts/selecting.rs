@@ -823,7 +823,7 @@ mod tests {
 
     use super::{AT_BITS, PIECE_BITS, key_of, place_in};
     use crate::parts::{
-        ChatHistory, ChatLog, ChatMessage, ChatPlace, Dialog, Markdown, Selectable, Sheet,
+        ChatHistory, ChatLog, ChatMessage, ChatPlace, Dialog, Markdown, Selectable, Sheet, Sought,
     };
     use crate::shell::{Shell, Slab};
     use crate::testing::Opened as _;
@@ -1251,5 +1251,41 @@ mod tests {
             chooses_all_words(&mut visual);
         }
         assert_eq!(closed.get(), 0);
+    }
+
+    #[gpui_kit::test]
+    fn plain_words_are_chosen_where_the_app_lets_them(cx: &mut TestAppContext) {
+        let mut visual = opened(
+            || {
+                let place = ChatPlace::new();
+                let keys: Vec<ElementId> = vec!["first".into(), "second".into(), "third".into()];
+                ChatHistory::new("log", "Verlauf", "Zum Neuesten", keys, |index, _, _| {
+                    // A command's output in a typeface, a size and a colour of its own.
+                    let own = div()
+                        .font_family("Menlo")
+                        .text_xs()
+                        .text_color(gpui_kit::red());
+                    match index {
+                        0 => named(
+                            "m0".into(),
+                            own.child(super::super::words("w", "run --all").selectable()),
+                        ),
+                        1 => named("m1".into(), own.child(super::super::words("w", "never"))),
+                        _ => {
+                            let sought = Sought::new("über").current(0);
+                            let text = "u\u{308}ber alles";
+                            let said = super::super::words("w", text).found(sought).selectable();
+                            named("m2".into(), own.child(said))
+                        }
+                    }
+                })
+                .track(&place)
+                .into_any_element()
+            },
+            cx,
+        );
+        let (from, to) = (start(&mut visual, "m0"), end(&mut visual, "m2"));
+        drags(&mut visual, from, to);
+        assert_eq!(copied(&mut visual), "run --all\n\nu\u{308}ber alles");
     }
 }

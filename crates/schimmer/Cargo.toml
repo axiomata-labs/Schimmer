@@ -29,6 +29,7 @@ editor = ["dep:unicode-segmentation"]
 anyhow.workspace = true
 chrono.workspace = true
 gpui-kit.workspace = true
+icu_normalizer.workspace = true
 markdown.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -130,7 +130,8 @@ impl RenderOnce for Check {
                         mark.map(|mark| Icon::new(mark).size_3().text_color(palette.chosen_ink)),
                     ),
             )
-            .child(self.label)
+            // As wide as is left, so a long one breaks.
+            .child(div().min_w_0().child(self.label))
     }
 }
 
@@ -288,7 +289,7 @@ impl RenderOnce for Radios {
                                 )
                             }),
                     )
-                    .child(radio.label)
+                    .child(div().min_w_0().child(radio.label))
                     .into_any_element()
             })
             .collect();

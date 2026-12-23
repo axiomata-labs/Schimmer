@@ -4,8 +4,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use schimmer::parts::{
-    Combobox, DropTakes, DropZone, DropdownKey, Form, FormField, Link, MenuItem, OtpField,
-    PasswordField, SearchField, SettingRow, ShortcutField, Switch, Tags, TextField, grown,
+    Combobox, DropTakes, DropZone, DropdownKey, Form, FormField, Link, MenuItem, NumberField,
+    OtpField, PasswordField, SearchField, SettingRow, ShortcutField, Switch, Tags, TextField,
+    grown,
 };
 
 use super::{Ctx, Entry, Group};
@@ -27,6 +28,12 @@ pub fn group() -> Group {
                     state!("Search", search_field),
                     state!("Password", password),
                 ],
+            },
+            Entry {
+                title: "Number",
+                about: "A number with its steps, − and + or ↓ and ↑. Its fraction stands after the mark the region \
+                        uses: 1,5 in Germany, 1.5 in the United States.",
+                states: vec![state!("As the region writes it", number)],
             },
             Entry {
                 title: "Form",
@@ -104,6 +111,15 @@ fn password(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             "Show password",
             "Hide password",
         ))
+        .into_any_element()
+}
+
+fn number(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let weight = NumberField::new(&ctx.store.weight, "Weight");
+    div()
+        .w(grown(180.))
+        // Half a kilogram a step, between nothing and twenty.
+        .child(weight.regional(0.5, Some(0.), Some(20.)))
         .into_any_element()
 }
 

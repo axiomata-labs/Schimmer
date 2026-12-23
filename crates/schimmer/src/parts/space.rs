@@ -17,7 +17,7 @@ use gpui_kit::base::{Scrollbar, ScrollbarMode};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Key, grown};
+use super::{CONTROL_HEIGHT, Key, grown, grown_px};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -34,6 +34,8 @@ pub(super) const SCROLL_STEP: f32 = 40.;
 const END_SLACK: f32 = 1.;
 /// How far over the bottom the key that brings the end back stands, px.
 const END_KEY_INSET: f32 = 12.;
+/// The least height of an area that shows that key: the key and as much again to read, px.
+const END_KEY_LEAST: f32 = 2. * (CONTROL_HEIGHT + END_KEY_INSET);
 /// How far from an area's edges a place is seen well, of its height.
 const SIGHT_SHARE: f32 = 0.125;
 
@@ -234,6 +236,12 @@ pub(super) fn offset_showing(
 /// The name a test finds the key by that brings the end back.
 pub(super) const END_KEY: &str = "to-the-end";
 
+/// Whether an area `height` high has room for the key that brings its end back: in a lower one it would lie over most
+/// of what there is to read.
+pub(super) fn has_room_for_the_end_key(height: Pixels, window: &Window) -> bool {
+    height >= grown_px(END_KEY_LEAST, window)
+}
+
 /// The key over the bottom of the area `id`, named `name`, that brings its end back as `goes` does.
 pub(super) fn end_key(id: &ElementId, name: SharedString, goes: impl Fn() + 'static) -> AnyElement {
     div()
@@ -319,6 +327,23 @@ impl RenderOnce for ScrollArea {
         // out. Content added since is beyond that end, so a reader there is taken along to the new one, before this
         // frame's layout.
         let follow_end = self.follow_end.filter(|_| !self.across);
+        let height = handle.bounds().size.height;
+        let roomy = has_room_for_the_end_key(height, window);
+        // The key goes by the height the area had: another one asks for another look.
+        let settling = follow_end.is_some().then(|| {
+            let handle = handle.clone();
+            canvas(
+                move |_, window, cx| {
+                    let height = handle.bounds().size.height;
+                    if has_room_for_the_end_key(height, window) != roomy {
+                        window.defer(cx, |window, _| window.refresh());
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .size_0()
+        });
         let away = follow_end.and_then(|end_name| {
             if at_end(handle.offset().y, handle.max_offset().y) {
                 handle.scroll_to_bottom();
@@ -327,6 +352,7 @@ impl RenderOnce for ScrollArea {
                 Some(end_name)
             }
         });
+        let away = away.filter(|_| roomy);
         let end_key = away.map(|end_name| {
             let back = handle.clone();
             end_key(&self.id, end_name, move || back.scroll_to_bottom())
@@ -373,6 +399,7 @@ impl RenderOnce for ScrollArea {
                     .child(self.content),
             )
             .children(told)
+            .children(settling)
             .child(div().absolute().inset_0().child(bar))
             .children(end_key)
     }

@@ -18,6 +18,8 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   from its docs in 0.12, but public) lets Enter send and ⇧Enter break the line, and `auto_grow(min, max)` grows it
   with its words; `ChatInput::state` makes such a state. GPUI marks nothing live by itself: gpui-component's
   `LiveRegion` writes AccessKit's `live` on its own node, so a screen reader hears it (`ChatLog::announce`).
+  `Role::Alert` alone is said by nobody on macOS, where only what is live is announced: a toast's words are such a
+  region, in the window at hand only — each window shows the toasts, and they would be said once for each.
 - **A list lit from a field beside it is said, not marked.** GPUI honours `aria_active_descendant` only inside the
   element that has the focus; the field's suggestions hang beside it, so what is lit goes through a `LiveRegion`.
 - **What an app finds is always for something asked a moment ago**: it is told after the field has changed, answers for
@@ -44,14 +46,20 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   macOS's reduced motion, more contrast and less transparency, GNOME's animations and high contrast reach no app by
   themselves. The shell reads them (`shell/needs.rs`) when it is dressed and every three seconds after. GNOME's text
   scaling comes as `App::text_scale_factor` and is applied to nothing: the shell sets the window's rem by it.
+- **Words in a row break only in a box that may shrink.** A flex item is at least as wide as its longest line, so a
+  sentence beside a sign or a label runs out of the room: the words need `div().min_w_0()` round them.
+- **Nothing fades a row at its edge.** GPUI has no mask with a gradient, and a part does not know its ground — over
+  glass a shade would show. `parts/edge.rs` dims each item by where it stands, one frame after the row was laid out.
 - **The rem is set anew in every frame.** gpui-component's root sets each window's rem from the theme's font size as it
   draws, so a rem set once is gone in the next frame: the shell sets it in its own render, after the root. A test
   window without the shell draws at GPUI's 16 px, not the look's 14, and every `grown` length 8/7 as large; a test
   that measures one sets the theme's size first (`parts::words_at_own_size`). Pixels a part counts with — a long
   list's rows, a drag's steps — are `grown_px`, measured from the rem now, never the constant alone.
-- **A number field keeps the point.** gpui-base's `NumberInput` reads its text with Rust's `parse::<f64>` and writes
-  a step with `format!`, and has no place to write it otherwise: Schimmer's `NumberField` shows "1.5" in German too.
-  An app reading what someone typed in its own field reads it with `formats::current().parse_number`. gpui-component's
+- **A number field keeps the point unless told.** gpui-base's `NumberInput` reads its text with Rust's `parse::<f64>`
+  and writes a step with `format!`, and has no place to write it otherwise: Schimmer's `NumberField` shows "1.5" in
+  German too. With `regional` it steps the text itself and takes the state's mask off; two things stay with gpui-base
+  and are lost there: − is not dimmed at the least, and a screen reader is told the text, not a number. An app reading
+  what someone typed reads it with `formats::current().parse_number`. gpui-component's
   own words (a field's menu: Cut, Copy, Paste) have no German yet; `lang::set` sets its locale, so they follow once it
   has.
 
