@@ -7,7 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::*;
 
-use super::Act;
+use super::{Act, scrolled_to_newest};
 use crate::lang;
 use crate::parts::{Key, grown};
 use crate::shell::Palette;
@@ -98,12 +98,6 @@ fn row_name(words: &SharedString) -> SharedString {
     }
 }
 
-/// What the list keeps from frame to frame: where it is scrolled, and how many waited when last drawn.
-struct Kept {
-    scroll: ScrollHandle,
-    count: usize,
-}
-
 /// The list `name` of the messages that wait, oldest first; nothing where none do.
 pub(super) fn waiting(
     id: ElementId,
@@ -114,18 +108,7 @@ pub(super) fn waiting(
     cx: &mut App,
 ) -> Option<AnyElement> {
     let count = queued.len();
-    let kept = window.use_keyed_state((id.clone(), "kept"), cx, |_, _| Kept {
-        scroll: ScrollHandle::new(),
-        count: 0,
-    });
-    let scroll = kept.update(cx, |kept, _| {
-        // One more waits: it comes into view, below the others.
-        if count > kept.count {
-            kept.scroll.scroll_to_bottom();
-        }
-        kept.count = count;
-        kept.scroll.clone()
-    });
+    let scroll = scrolled_to_newest(&id, count, window, cx);
     if queued.is_empty() {
         return None;
     }

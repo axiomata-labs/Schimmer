@@ -7,7 +7,7 @@ use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     Modifiers, ParentElement as _, Pixels, Render, SharedString, Styled as _, TestAppContext,
-    VisualTestContext, Window, WindowOptions, div, px,
+    VisualTestContext, Window, WindowOptions, div, px, size,
 };
 
 use super::{ChatAsk, ChatAttachment, ChatInput, ChatQueued, ChatSuggestion};
@@ -64,8 +64,8 @@ struct Room {
     looking: bool,
     disabled: bool,
     hint: SharedString,
-    /// Whether a file waits to be sent.
-    file: bool,
+    /// How many files wait to be sent.
+    files: usize,
     told: Rc<RefCell<Vec<Told>>>,
 }
 
@@ -100,8 +100,8 @@ impl Render for Room {
             .on_send(tell(Told::Sent))
             .on_stop(move |_, _| stopped.borrow_mut().push(Told::Stopped))
             .queued("Wartet", waiting);
-        if self.file {
-            input = input.attachment(ChatAttachment::new("bild", "Bild.png"));
+        for file in 0..self.files {
+            input = input.attachment(ChatAttachment::new(("bild", file), "Bild.png"));
         }
         if self.listens {
             input = input
@@ -175,7 +175,7 @@ impl Stage {
                         looking: false,
                         disabled: false,
                         hint: SharedString::default(),
-                        file: false,
+                        files: 0,
                         told: kept,
                     });
                     *making.borrow_mut() = Some(room.clone());
@@ -321,7 +321,7 @@ fn a_file_goes_without_words_and_only_while_it_waits(cx: &mut TestAppContext) {
     stage.keys("enter");
     assert_eq!(stage.told(), [], "nothing is there to send");
 
-    stage.change(|room| room.file = true);
+    stage.change(|room| room.files = 1);
     stage.keys("enter");
     assert_eq!(stage.told(), [Told::Sent(String::new())]);
     stage.clicks("chat-key:send");
@@ -337,11 +337,33 @@ fn a_file_goes_without_words_and_only_while_it_waits(cx: &mut TestAppContext) {
     assert_eq!(stage.told(), [Told::Queued(String::new())]);
 
     // Taken away, the field is as empty as before: the Tab key goes on to the next stop.
-    stage.change(|room| room.file = false);
+    stage.change(|room| room.files = 0);
     assert_eq!(stage.at("chat-key:queue"), None);
     stage.keys("enter");
     stage.keys("tab");
     assert_eq!(stage.told(), []);
+}
+
+#[gpui_kit::test]
+fn in_a_low_window_many_files_and_lines_leave_the_send_key_in_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(false, true, cx);
+    let window = size(px(480.), px(360.));
+    stage.visual.simulate_resize(window);
+    stage.change(|room| room.files = 1);
+    let one = stage.at("chat-files").expect("it is drawn");
+    stage.change(|room| room.files = 9);
+    let input = stage.input();
+    stage.visual.update(|window, cx| {
+        input.update(cx, |input, cx| {
+            input.set_value("1\n2\n3\n4\n5\n6\n7\n8\n9", window, cx)
+        })
+    });
+    stage.visual.run_until_parked();
+    let files = stage.at("chat-files").expect("it is drawn");
+    assert!(files.size.height > one.size.height, "more than a row shows");
+    assert!(files.top() >= px(0.), "{files:?}");
+    let send = stage.at("chat-key:send").expect("it is drawn");
+    assert!(send.bottom() <= window.height && send.top() >= files.bottom());
 }
 
 #[gpui_kit::test]

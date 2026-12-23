@@ -15,7 +15,7 @@ use crate::parts::marker::{Spots, Way};
 use crate::parts::overlay::{
     HANG, ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, roomed, sheet,
 };
-use crate::parts::{grown, grown_px};
+use crate::parts::{draw_again, grown, grown_px};
 use crate::shell::Palette;
 
 /// How many suggestions show before the list scrolls.
@@ -397,17 +397,17 @@ impl Suggestions {
             .unwrap_or_default()
     }
 
-    /// Where the field stands, noted while it is laid out.
-    pub(super) fn measure(&self) -> impl IntoElement + use<> {
+    /// Where the field stands, noted while it is laid out; `hangs` says that a list hangs from it now.
+    pub(super) fn measure(&self, hangs: bool) -> impl IntoElement + use<> {
         let kept = self.kept.clone();
         canvas(
-            move |bounds, _, cx| {
+            move |bounds, window, cx| {
                 // The list hangs from where the field stands now: a field that moved draws it anew.
                 if kept.read(cx).at != bounds {
-                    kept.update(cx, |kept, cx| {
-                        kept.at = bounds;
-                        cx.notify();
-                    });
+                    kept.update(cx, |kept, _| kept.at = bounds);
+                    if hangs {
+                        draw_again(&kept, window, cx);
+                    }
                 }
             },
             |_, (), _, _| {},

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{focus_of, line};
+use super::{draw_again, focus_of, line};
 use crate::formats::Formats;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
@@ -340,15 +340,14 @@ impl RenderOnce for Plane {
         let (dragged, drag_viewed, drag_selected) =
             (state.clone(), viewed.clone(), selected.clone());
         let ground = canvas(
-            move |bounds, _, cx| {
+            move |bounds, window, cx| {
                 // The rulers are laid out from the room: a new size draws them again.
                 if measured.read(cx).bounds != bounds {
-                    measured.update(cx, |seen, cx| {
-                        if seen.bounds.size != bounds.size {
-                            cx.notify();
-                        }
-                        seen.bounds = bounds;
-                    });
+                    let resized = measured.read(cx).bounds.size != bounds.size;
+                    measured.update(cx, |seen, _| seen.bounds = bounds);
+                    if resized {
+                        draw_again(&measured, window, cx);
+                    }
                 }
                 bounds
             },

@@ -7,13 +7,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::base::FocusTrapElement as _;
+use gpui_kit::base::{FocusTrapElement as _, Scrollbar};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::grown;
 use super::overlay::{HANG, SHEET_CORNER, WINDOW_ROOM, sheet};
 use super::reading::interface;
+use super::space::{dressed, scrolled_by};
+use super::{draw_again, grown, grown_px};
 use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
@@ -24,6 +25,12 @@ const DIALOG_PAD: f32 = 24.;
 const DIALOG_WIDTH: f32 = 420.;
 const DIALOG_GAP: f32 = 16.;
 const KEYS_GAP: f32 = 8.;
+/// The least of a dialog's content that is seen where the window is too low for all of it, px: about two lines. Below
+/// that the whole dialog scrolls.
+const BODY_LEAST: f32 = 48.;
+/// The room kept over and under a dialog's content for a focus ring, inside what scrolls it and given back outside:
+/// it clips there, px. At the sides the dialog's own padding serves.
+const BODY_RING: f32 = 4.;
 
 type Closed = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -271,6 +278,77 @@ impl Dialog {
     }
 }
 
+/// What a dialog's content keeps while the dialog is shown: where it is scrolled, and how high it is, measured.
+#[derive(Default)]
+struct BodyState {
+    scroll: ScrollHandle,
+    height: Pixels,
+}
+
+/// Scrolls the first of `areas` that `key` moves; whether one of them did.
+fn first_scrolled(areas: &[ScrollHandle], key: &str) -> bool {
+    areas.iter().any(|area| {
+        let before = area.offset();
+        scrolled_by(area, false, key) && area.offset() != before
+    })
+}
+
+/// A dialog's content: as high as it is, and where the window has less room, it scrolls between the title and the
+/// keys, which stay.
+fn scrolling(
+    body: AnyElement,
+    state: &Entity<BodyState>,
+    palette: &Palette,
+    id: ElementId,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let (scroll, height) = (state.read(cx).scroll.clone(), state.read(cx).height);
+    let measured = state.clone();
+    let bar = dressed(Scrollbar::vertical(&scroll), palette).id((id.clone(), "bar"));
+    div()
+        .debug_selector(|| "dialog-body".into())
+        .relative()
+        .flex()
+        .flex_col()
+        .min_h(grown_px(BODY_LEAST, window).min(height))
+        // As wide as the dialog: its bar stands at the dialog's edge, and a ring at the content's side is whole.
+        .mx(grown(-DIALOG_PAD))
+        .my(grown(-BODY_RING))
+        .child(
+            div()
+                .id(id)
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .child(
+                    div()
+                        .relative()
+                        .px(grown(DIALOG_PAD))
+                        .py(grown(BODY_RING))
+                        .text_sm()
+                        .text_color(palette.card_quiet)
+                        .child(body)
+                        .child(
+                            canvas(
+                                move |bounds, window, cx| {
+                                    if measured.read(cx).height != bounds.size.height {
+                                        measured.update(cx, |state, _| {
+                                            state.height = bounds.size.height;
+                                        });
+                                        draw_again(&measured, window, cx);
+                                    }
+                                },
+                                |_, (), _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        ),
+                ),
+        )
+        .child(div().absolute().inset_0().child(bar))
+}
+
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
@@ -284,6 +362,23 @@ impl RenderOnce for Dialog {
         let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
         let (on_scrim, escape) = (Rc::clone(&close), close);
         let title = self.title;
+        // Kept only while it is shown: opened again, it starts at its top.
+        // Kept only while it is shown: opened again, it starts at its top.
+        let content = self.body.filter(|_| shows).map(|body| {
+            let id = ElementId::from((self.id.clone(), "body"));
+            let state = window.use_keyed_state(id.clone(), cx, |_, _| BodyState::default());
+            let scroll = state.read(cx).scroll.clone();
+            (scrolling(body, &state, &palette, id, window, cx), scroll)
+        });
+        let (body, within) = content.unzip();
+        let whole = shows.then(|| {
+            window
+                .use_keyed_state((self.id.clone(), "whole"), cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone()
+        });
+        // What the keys scroll: the content, and past its end the whole dialog, where that scrolls.
+        let areas: Vec<ScrollHandle> = within.into_iter().chain(whole.clone()).collect();
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div().absolute().size_0().children(shows.then(|| {
             deferred(interface(
@@ -323,9 +418,11 @@ impl RenderOnce for Dialog {
                                 .gap(grown(DIALOG_GAP))
                                 .w(grown(DIALOG_WIDTH))
                                 .max_w(viewport.width - px(2. * (MARGIN + WINDOW_ROOM)))
-                                // Taller than the window, it scrolls rather than leaving it.
+                                // Taller than the window, its content scrolls between the title and the keys; where
+                                // not even they have room, all of it does.
                                 .max_h(viewport.height - px(2. * MARGIN))
                                 .overflow_y_scroll()
+                                .when_some(whole, |dialog, whole| dialog.track_scroll(&whole))
                                 .p(grown(DIALOG_PAD))
                                 .rounded(grown(SHEET_CORNER))
                                 .opacity(shown)
@@ -333,38 +430,40 @@ impl RenderOnce for Dialog {
                                 // A press on the dialog is the dialog's: the page behind it is not pressed.
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_key_down(move |event, window, cx| {
-                                    if open && event.keystroke.key == "escape" {
+                                    if !open {
+                                        return;
+                                    }
+                                    let key = event.keystroke.key.as_str();
+                                    if key == "escape" {
                                         cx.stop_propagation();
                                         escape(window, cx);
+                                    } else if !event.keystroke.modifiers.modified()
+                                        && first_scrolled(&areas, key)
+                                    {
+                                        cx.stop_propagation();
+                                        window.refresh();
                                     }
                                 })
                                 .child(OnCard::new(
                                     div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(grown(DIALOG_GAP))
-                                        .child(
-                                            div()
-                                                .text_lg()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .child(title),
-                                        )
-                                        .children(self.body.map(|body| {
-                                            div()
-                                                .text_sm()
-                                                .text_color(palette.card_quiet)
-                                                .child(body)
-                                        }))
-                                        .when(!self.keys.is_empty(), |dialog| {
-                                            dialog.child(
-                                                div()
-                                                    .flex()
-                                                    .justify_end()
-                                                    .gap(grown(KEYS_GAP))
-                                                    .children(self.keys),
-                                            )
-                                        }),
+                                        .flex_none()
+                                        .text_lg()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(title),
                                 ))
+                                .children(body.map(OnCard::new))
+                                .when(!self.keys.is_empty(), |dialog| {
+                                    dialog.child(OnCard::new(
+                                        div()
+                                            .debug_selector(|| "dialog-keys".into())
+                                            .flex()
+                                            .flex_none()
+                                            .flex_wrap()
+                                            .justify_end()
+                                            .gap(grown(KEYS_GAP))
+                                            .children(self.keys),
+                                    ))
+                                })
                                 // The Tab key goes round inside it: the page behind is out of reach while it stands.
                                 .focus_trap((self.id.clone(), "trap"), &focus),
                         ),
@@ -372,5 +471,176 @@ impl RenderOnce for Dialog {
             ))
             .with_priority(2)
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui_kit::{
+        AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+        Pixels, Render, Size, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+        size,
+    };
+
+    use super::Dialog;
+    use crate::parts::Key;
+    use crate::testing::Opened as _;
+
+    struct Page {
+        lines: usize,
+        open: bool,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            Dialog::new("dialog", "Wirklich löschen?")
+                .body(div().children((0..self.lines).map(|line| {
+                    div()
+                        .debug_selector(move || format!("line-{line}"))
+                        .child(format!("Zeile {line}"))
+                })))
+                .key(Key::new("keep", "Behalten"))
+                .key(Key::new("delete", "Löschen").primary())
+                .open(self.open)
+        }
+    }
+
+    fn opened(
+        lines: usize,
+        room: Size<Pixels>,
+        words: f32,
+        cx: &mut TestAppContext,
+    ) -> (VisualTestContext, Entity<Page>) {
+        let made: Rc<RefCell<Option<Entity<Page>>>> = Rc::default();
+        let making = Rc::clone(&made);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                // There and gone at once: it comes and goes by the real clock.
+                cx.set_reduce_motion(true);
+                gpui_kit::component::Theme::update(cx, |theme| theme.font_size = px(16. * words));
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    let page = cx.new(|_| Page { lines, open: true });
+                    *making.borrow_mut() = Some(page.clone());
+                    page
+                })
+            })
+            .opened(cx)
+            .0;
+        let visual = VisualTestContext::from_window(window, cx);
+        visual.simulate_resize(room);
+        visual.run_until_parked();
+        (visual, made.take().expect("the page is made"))
+    }
+
+    /// Asserts that a dialog with more to say than a window of `room` holds keeps its keys, and some of its content,
+    /// in it, the words `words` times their own size.
+    fn keeps_its_keys(room: Size<Pixels>, words: f32, cx: &mut TestAppContext) {
+        let (mut visual, _) = opened(60, room, words, cx);
+        let body = visual.debug_bounds("dialog-body").expect("it is drawn");
+        let keys = visual.debug_bounds("dialog-keys").expect("they are drawn");
+        assert!(
+            keys.size.height >= px(36. * words),
+            "the words are as large as asked"
+        );
+        assert!(keys.bottom() <= room.height, "{keys:?}");
+        assert!(keys.top() >= body.bottom(), "{body:?} {keys:?}");
+        assert!(
+            body.size.height >= px(48. * words),
+            "something of it is read"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn too_high_for_a_window_its_content_scrolls_and_the_keys_stay(cx: &mut TestAppContext) {
+        keeps_its_keys(size(px(480.), px(360.)), 1., cx);
+    }
+
+    #[gpui_kit::test]
+    fn with_large_words_the_keys_stay_too(cx: &mut TestAppContext) {
+        keeps_its_keys(size(px(760.), px(640.)), 2., cx);
+    }
+
+    #[gpui_kit::test]
+    fn where_not_even_the_keys_have_room_the_whole_dialog_scrolls_to_them(cx: &mut TestAppContext) {
+        let room = size(px(480.), px(360.));
+        let (mut visual, _) = opened(60, room, 2., cx);
+        let below = visual.debug_bounds("dialog-keys").expect("they are drawn");
+        assert!(
+            below.bottom() > room.height,
+            "two rows of large keys: {below:?}"
+        );
+        // The content to its end, then the dialog to its own.
+        visual.simulate_keystrokes("end end");
+        visual.run_until_parked();
+        let keys = visual.debug_bounds("dialog-keys").expect("they are drawn");
+        assert!(keys.bottom() <= room.height, "{keys:?}");
+    }
+
+    /// Opens or closes the dialog of `page`.
+    fn turn(visual: &mut VisualTestContext, page: &Entity<Page>, open: bool) {
+        visual.update(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.open = open;
+                cx.notify();
+            })
+        });
+        visual.run_until_parked();
+    }
+
+    #[gpui_kit::test]
+    fn opened_again_it_starts_at_its_top(cx: &mut TestAppContext) {
+        let (mut visual, page) = opened(60, size(px(480.), px(360.)), 2., cx);
+        let first = visual.debug_bounds("line-0").expect("it is drawn");
+        visual.simulate_keystrokes("end end");
+        turn(&mut visual, &page, false);
+        assert_eq!(visual.debug_bounds("dialog-body"), None, "it is gone");
+        turn(&mut visual, &page, true);
+        let again = visual.debug_bounds("line-0").expect("it is drawn");
+        assert!(
+            (again.top() - first.top()).abs() <= px(1.),
+            "{again:?} {first:?}"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn the_keys_scroll_what_does_not_fit(cx: &mut TestAppContext) {
+        let (mut visual, _) = opened(60, size(px(480.), px(360.)), 1., cx);
+        let first = visual.debug_bounds("line-0").expect("it is drawn");
+        visual.simulate_keystrokes("end");
+        visual.run_until_parked();
+        let body = visual.debug_bounds("dialog-body").expect("it is drawn");
+        let last = visual.debug_bounds("line-59").expect("it is drawn");
+        assert!(last.bottom() <= body.bottom(), "{last:?} {body:?}");
+        visual.simulate_keystrokes("home");
+        visual.run_until_parked();
+        let again = visual.debug_bounds("line-0").expect("it is drawn");
+        // The layout rounds to half pixels as it scrolls.
+        assert!(
+            (again.top() - first.top()).abs() <= px(1.),
+            "{again:?} {first:?}"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn with_room_it_is_as_high_as_what_it_says(cx: &mut TestAppContext) {
+        let room = size(px(760.), px(640.));
+        let one = opened(1, room, 1., cx)
+            .0
+            .debug_bounds("dialog-body")
+            .expect("it is drawn");
+        let three = opened(3, room, 1., cx)
+            .0
+            .debug_bounds("dialog-body")
+            .expect("it is drawn");
+        let line = (three.size.height - one.size.height) / 2.;
+        assert!(
+            line > px(10.) && one.size.height < line * 2.,
+            "{one:?} {three:?}"
+        );
     }
 }

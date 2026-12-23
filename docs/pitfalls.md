@@ -259,3 +259,7 @@ red, are kept as the run's artifact.
   belongs to (`get_font_for_id`) does. It panics where none of GPUI's own fallbacks is installed. Trying all of them
   takes 0.1 to 0.4 s and 5 MB, so it is done once, beside the app (`font::families`, 2026-12-23). GPUI writes a warning
   to the log for each it cannot load.
+- **A `cx.notify()` made while the window is drawn is dropped.** GPUI marks the view but asks for no new frame, except
+  in the first one, where the state is still new to the window — so a test that opens a window at the size it checks
+  sees nothing wrong. A part that measures itself in a `canvas` and is laid out by it asks with `parts::draw_again`,
+  which waits until the frame is done; its test changes the size after the first frame.

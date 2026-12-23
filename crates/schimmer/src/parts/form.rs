@@ -12,7 +12,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{grown, words_scale};
+use super::{draw_again, grown, words_scale};
 use crate::shell::Palette;
 
 /// The room between a label, its control and the words under it, px.
@@ -232,13 +232,11 @@ impl RenderOnce for Form {
             .when(self.beside.is_some(), |form| {
                 form.child(
                     canvas(
-                        move |bounds, _, cx| {
+                        move |bounds, window, cx| {
                             let now = f32::from(bounds.size.width);
                             if (*width.read(cx) - now).abs() >= REMEASURE {
-                                width.update(cx, |width, cx| {
-                                    *width = now;
-                                    cx.notify();
-                                });
+                                width.update(cx, |width, _| *width = now);
+                                draw_again(&width, window, cx);
                             }
                         },
                         |_, (), _, _| {},

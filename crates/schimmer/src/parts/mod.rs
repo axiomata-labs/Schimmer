@@ -205,6 +205,16 @@ pub fn grown_px(value: f32, window: &Window) -> Pixels {
     window.rem_size() * (value / WORDS)
 }
 
+/// Draws the view that shows `state` again once this frame is done: for a part that measured, while it was laid out,
+/// something other than it was drawn with. A plain `cx.notify()` is lost there: GPUI drops one made while it draws.
+pub(crate) fn draw_again<T: 'static>(state: &gpui_kit::Entity<T>, window: &Window, cx: &mut App) {
+    let state = state.downgrade();
+    window.defer(cx, move |_, cx| {
+        // Gone with its part by then: nothing to draw.
+        state.update(cx, |_, cx| cx.notify()).ok();
+    });
+}
+
 /// Sets the words to the look's own size ([`WORDS`]) in a test's windows, as the shell's dress does in an app's: the
 /// theme's root sets every window's rem from it in each frame.
 #[cfg(test)]

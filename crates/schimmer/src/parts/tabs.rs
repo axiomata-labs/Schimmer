@@ -58,7 +58,8 @@ struct Row {
 pub struct Tabs {
     id: ElementId,
     tabs: Vec<(SharedString, Option<SharedString>)>,
-    chosen: usize,
+    /// `None`: none of them.
+    chosen: Option<usize>,
     look: TabsLook,
     disabled: bool,
     pick: Option<Picked>,
@@ -74,7 +75,7 @@ impl Tabs {
         Self {
             id: id.into(),
             tabs: names.into_iter().map(|name| (name.into(), None)).collect(),
-            chosen: 0,
+            chosen: Some(0),
             look: TabsLook::default(),
             disabled: false,
             pick: None,
@@ -97,9 +98,15 @@ impl Tabs {
         self
     }
 
-    /// The tab chosen.
+    /// The tab chosen; one beyond the last is none ([`Self::none_chosen`]).
     pub fn chosen(mut self, chosen: usize) -> Self {
-        self.chosen = chosen;
+        self.chosen = Some(chosen);
+        self
+    }
+
+    /// None of them is chosen: what is shown belongs to no tab.
+    pub fn none_chosen(mut self) -> Self {
+        self.chosen = None;
         self
     }
 
@@ -126,8 +133,9 @@ impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let spots = Spots::keyed((self.id.clone(), "spots"), window, cx);
-        let (chosen, disabled, look) = (self.chosen, self.disabled, self.look);
+        let (disabled, look) = (self.disabled, self.look);
         let count = self.tabs.len();
+        let chosen = self.chosen.filter(|chosen| *chosen < count);
         // Tabs wider than their room scroll across; a newly chosen tab is brought into view.
         let row = window.use_keyed_state((self.id.clone(), "row"), cx, |_, _| Row {
             scroll: ScrollHandle::new(),
@@ -135,14 +143,16 @@ impl RenderOnce for Tabs {
         });
         let ring_room = grown_px(RING_ROOM, window);
         let scroll = row.update(cx, |row, _| {
-            if row.shown != Some(chosen) {
-                row.shown = Some(chosen);
-                // The marker is the row's first child; the tabs follow it.
-                let item = chosen + 1;
-                // Into view with room for its ring, where the row has been laid out; before that GPUI brings it to
-                // the row's edge.
-                if !bring_into_view(&row.scroll, item, ring_room) {
-                    row.scroll.scroll_to_item(item);
+            if row.shown != chosen {
+                row.shown = chosen;
+                if let Some(chosen) = chosen {
+                    // The marker's place is the row's first child; the tabs follow it.
+                    let item = chosen + 1;
+                    // Into view with room for its ring, where the row has been laid out; before that GPUI brings it
+                    // to the row's edge.
+                    if !bring_into_view(&row.scroll, item, ring_room) {
+                        row.scroll.scroll_to_item(item);
+                    }
                 }
             }
             row.scroll.clone()
@@ -150,17 +160,11 @@ impl RenderOnce for Tabs {
         let ids: Vec<ElementId> = (0..count)
             .map(|index| ElementId::from((self.id.clone(), SharedString::from(index.to_string()))))
             .collect();
-        // One stop for the Tab key — the chosen tab —, the arrows go on from there.
+        // One stop for the Tab key — the chosen tab, the first where none is —, the arrows go on from there.
         let focuses: Rc<Vec<FocusHandle>> = Rc::new(
             ids.iter()
                 .enumerate()
-                .map(|(index, id)| {
-                    roving(
-                        &focus_of(id, window, cx),
-                        index,
-                        chosen.min(count.saturating_sub(1)),
-                    )
-                })
+                .map(|(index, id)| roving(&focus_of(id, window, cx), index, chosen.unwrap_or(0)))
                 .collect(),
         );
         let tabs: Vec<AnyElement> = self
@@ -168,7 +172,7 @@ impl RenderOnce for Tabs {
             .into_iter()
             .enumerate()
             .map(|(index, (name, figure))| {
-                let here = index == chosen;
+                let here = chosen == Some(index);
                 let focused = focuses[index].is_focused(window);
                 let usable = !disabled && self.pick.is_some();
                 let (on_click, on_key) = (self.pick.clone(), self.pick.clone());
@@ -295,7 +299,13 @@ impl RenderOnce for Tabs {
             .p(grown(RING_ROOM))
             .m(grown(-RING_ROOM))
             .when(disabled, |tabs| tabs.opacity(DISABLED))
-            .child(spots.marker(chosen, Way::Across, palette.chosen, radius))
+            // Its place stays where no tab is chosen: the tabs are counted from it.
+            .child(match chosen {
+                Some(chosen) => spots
+                    .marker(chosen, Way::Across, palette.chosen, radius)
+                    .into_any_element(),
+                None => div().absolute().into_any_element(),
+            })
             .children(tabs);
         // Pills are as wide as they are, at most as wide as their room; a line runs under the whole width it is given.
         match look {
@@ -364,9 +374,62 @@ fn across_to_show(
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::px;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
-    use super::across_to_show;
+    use gpui_kit::{
+        AppContext as _, Context, IntoElement, Render, TestAppContext, VisualTestContext, Window,
+        WindowOptions, px,
+    };
+
+    use super::{Tabs, across_to_show};
+    use crate::testing::Opened as _;
+
+    struct Page {
+        chosen: Option<usize>,
+        picked: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = Rc::clone(&self.picked);
+            let tabs = Tabs::new("tabs", ["Eins", "Zwei", "Drei"])
+                .on_pick(move |index, _, _| picked.borrow_mut().push(index));
+            match self.chosen {
+                Some(chosen) => tabs.chosen(chosen),
+                None => tabs.none_chosen(),
+            }
+        }
+    }
+
+    #[gpui_kit::test]
+    fn with_none_chosen_the_tab_key_reaches_the_first_and_the_arrows_go_on(
+        cx: &mut TestAppContext,
+    ) {
+        // One beyond the last is none, too, however far beyond.
+        for chosen in [None, Some(3), Some(usize::MAX)] {
+            let picked: Rc<RefCell<Vec<usize>>> = Rc::default();
+            let kept = Rc::clone(&picked);
+            let window = cx
+                .update(|cx| {
+                    gpui_kit::init(cx);
+                    crate::theme::install(cx);
+                    gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                        cx.new(|_| Page {
+                            chosen,
+                            picked: kept,
+                        })
+                    })
+                })
+                .opened(cx)
+                .0;
+            let mut visual = VisualTestContext::from_window(window, cx);
+            visual.run_until_parked();
+            visual.simulate_keystrokes("tab");
+            visual.simulate_keystrokes("right");
+            assert_eq!(*picked.borrow(), [1], "{chosen:?}");
+        }
+    }
 
     #[test]
     fn a_tab_out_of_view_is_scrolled_in_with_room_for_its_ring_and_a_seen_one_stays() {

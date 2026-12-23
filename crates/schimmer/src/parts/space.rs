@@ -116,6 +116,39 @@ pub(super) fn dressed(bar: Scrollbar, palette: &Palette) -> Scrollbar {
     })
 }
 
+/// Scrolls `area` as `key` asks — ↑ ↓ (← → where it goes `across`), Page Up, Page Down, Home and End —, and says
+/// whether it was one of them.
+pub(super) fn scrolled_by(area: &ScrollHandle, across: bool, key: &str) -> bool {
+    let (offset, most) = (area.offset(), area.max_offset());
+    let page = area.bounds().size;
+    let (now, end, page) = if across {
+        (-offset.x, most.x, page.width)
+    } else {
+        (-offset.y, most.y, page.height)
+    };
+    let (back, on) = if across {
+        ("left", "right")
+    } else {
+        ("up", "down")
+    };
+    let to = match key {
+        _ if key == back => now - px(SCROLL_STEP),
+        _ if key == on => now + px(SCROLL_STEP),
+        "pageup" => now - page,
+        "pagedown" => now + page,
+        "home" => Pixels::ZERO,
+        "end" => end,
+        _ => return false,
+    };
+    let to = -to.clamp(Pixels::ZERO, end);
+    area.set_offset(if across {
+        point(to, offset.y)
+    } else {
+        point(offset.x, to)
+    });
+    true
+}
+
 impl RenderOnce for ScrollArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
@@ -182,36 +215,10 @@ impl RenderOnce for ScrollArea {
                         if event.keystroke.modifiers.modified() {
                             return;
                         }
-                        let (offset, most) = (scrolled.offset(), scrolled.max_offset());
-                        let page = scrolled.bounds().size;
-                        let (now, end, page) = if across {
-                            (-offset.x, most.x, page.width)
-                        } else {
-                            (-offset.y, most.y, page.height)
-                        };
-                        let (back, on) = if across {
-                            ("left", "right")
-                        } else {
-                            ("up", "down")
-                        };
-                        let key = event.keystroke.key.as_str();
-                        let to = match key {
-                            _ if key == back => now - px(SCROLL_STEP),
-                            _ if key == on => now + px(SCROLL_STEP),
-                            "pageup" => now - page,
-                            "pagedown" => now + page,
-                            "home" => Pixels::ZERO,
-                            "end" => end,
-                            _ => return,
-                        };
-                        cx.stop_propagation();
-                        let to = -to.clamp(Pixels::ZERO, end);
-                        scrolled.set_offset(if across {
-                            point(to, offset.y)
-                        } else {
-                            point(offset.x, to)
-                        });
-                        window.refresh();
+                        if scrolled_by(&scrolled, across, event.keystroke.key.as_str()) {
+                            cx.stop_propagation();
+                            window.refresh();
+                        }
                     })
                     .keyed_ring(focused, window, cx)
                     .size_full()

@@ -28,7 +28,7 @@ mod tests;
 
 use std::rc::Rc;
 
-use gpui_kit::{App, Window};
+use gpui_kit::{App, ElementId, ScrollHandle, Window};
 
 pub use attachment::ChatAttachment;
 pub use input::{ChatInput, INPUT_ROWS};
@@ -40,3 +40,27 @@ pub use suggest::{ChatAsk, ChatSuggestion};
 const PIECE_GAP: f32 = 6.;
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// What a list over the field keeps from frame to frame: where it is scrolled, and how many it held when last drawn.
+#[derive(Default)]
+struct Kept {
+    scroll: ScrollHandle,
+    count: usize,
+}
+
+/// Where the list `id` of `count` things over the field is scrolled: one more comes into view, below the others.
+fn scrolled_to_newest(
+    id: &ElementId,
+    count: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> ScrollHandle {
+    let kept = window.use_keyed_state((id.clone(), "kept"), cx, |_, _| Kept::default());
+    kept.update(cx, |kept, _| {
+        if count > kept.count {
+            kept.scroll.scroll_to_bottom();
+        }
+        kept.count = count;
+        kept.scroll.clone()
+    })
+}

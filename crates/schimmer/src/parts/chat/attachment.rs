@@ -14,7 +14,7 @@ use crate::shell::Palette;
 
 /// A file's well: its height, the room inside it, its corner, its widest, and the side and corner of its sign or
 /// picture, px.
-const FILE_HEIGHT: f32 = 44.;
+pub(super) const FILE_HEIGHT: f32 = 44.;
 const FILE_PAD: f32 = 8.;
 const FILE_CORNER: f32 = 12.;
 const FILE_WIDEST: f32 = 260.;

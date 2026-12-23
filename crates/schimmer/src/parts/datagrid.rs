@@ -28,7 +28,7 @@ use gpui_kit::*;
 use super::field::inked;
 use super::intercept::intercept_keys;
 use super::table::Order;
-use super::{DISABLED, EDGE, LABEL_LINE, focus_of, grown, words_scale};
+use super::{DISABLED, EDGE, LABEL_LINE, draw_again, focus_of, grown, words_scale};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -1193,11 +1193,11 @@ impl RenderOnce for DataGrid {
                     (state.room, state.start)
                 };
                 if (was_room - room).abs() >= REMEASURE || (was_start - start).abs() >= REMEASURE {
-                    measured.update(cx, |state, cx| {
+                    measured.update(cx, |state, _| {
                         state.room = room;
                         state.start = start;
-                        cx.notify();
                     });
+                    draw_again(&measured, window, cx);
                 }
                 bounds
             },

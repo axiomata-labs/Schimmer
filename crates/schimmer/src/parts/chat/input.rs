@@ -10,13 +10,17 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::attachment::FILE_HEIGHT;
 use super::hint::hinted;
 use super::suggest::{Asked, Given, Suggested, Suggestions, suggestions};
-use super::{Act, ChatAsk, ChatAttachment, ChatQueued, ChatSuggestion, PIECE_GAP, queue};
+use super::{
+    Act, ChatAsk, ChatAttachment, ChatQueued, ChatSuggestion, PIECE_GAP, queue, scrolled_to_newest,
+};
 use crate::motion;
 use crate::parts::field::inked;
 use crate::parts::intercept::intercept_keys;
-use crate::parts::{DISABLED, Inert as _, Key, PRIMARY_HEIGHT, bounds, grown};
+use crate::parts::space::scrolled_by;
+use crate::parts::{DISABLED, Inert as _, Key, PRIMARY_HEIGHT, bounds, grown, grown_px};
 use crate::shell::{Palette, hold_still};
 
 /// The most lines the field grows to before it scrolls.
@@ -24,6 +28,10 @@ pub const INPUT_ROWS: usize = 8;
 /// The field's corner, the room inside it and between its pieces, px.
 const INPUT_CORNER: f32 = 20.;
 const INPUT_INSET: f32 = 4.;
+/// How high the files over the field stand before they scroll: at most two and a half rows — the half one says that
+/// there is more —, in a low window no more than this share of it, and never less than one row.
+const FILES_ROWS: f32 = 2.5;
+const FILES_SHARE: f32 = 0.2;
 const INPUT_GAP: f32 = 4.;
 /// The keys that queue what is written while the work goes on, and those that hand it to the work, as a binding is
 /// written.
@@ -347,6 +355,44 @@ fn listening(
     })
 }
 
+/// How high files in rows of `row` stand in a window `window` high, all lengths in its pixels ([`FILES_ROWS`]).
+fn files_most(row: Pixels, window: Pixels) -> Pixels {
+    (row * FILES_ROWS).min(window * FILES_SHARE).max(row)
+}
+
+/// The files that wait to be sent, over the field: many scroll, so that the keys under them stay in the window.
+fn waiting_files(
+    id: ElementId,
+    files: Vec<ChatAttachment>,
+    scroll: ScrollHandle,
+    window: &Window,
+) -> Stateful<Div> {
+    let row = grown_px(FILE_HEIGHT + 2. * INPUT_INSET, window);
+    let keys = scroll.clone();
+    div()
+        .id(id)
+        .debug_selector(|| "chat-files".into())
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .gap(grown(PIECE_GAP))
+        .p(grown(INPUT_INSET))
+        .max_h(files_most(row, crate::shell::room(window).size.height))
+        .overflow_y_scroll()
+        .track_scroll(&scroll)
+        // From a file's key ↑ ↓ and the page keys scroll the others into view.
+        .on_key_down(move |event, window, cx| {
+            if !event.keystroke.modifiers.modified()
+                && keys.max_offset().y > Pixels::ZERO
+                && scrolled_by(&keys, false, event.keystroke.key.as_str())
+            {
+                cx.stop_propagation();
+                window.refresh();
+            }
+        })
+        .children(files)
+}
+
 /// The key `what` of the field, which does `act`; it cannot be pressed without one.
 fn acting(what: &'static str, key: Key, act: Option<Act>) -> Div {
     let key = key.disabled(act.is_none()).when_some(act, |key, act| {
@@ -560,14 +606,11 @@ impl RenderOnce for ChatInput {
                     attach(window, cx);
                 })
         });
-        let files = with_files.then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(grown(PIECE_GAP))
-                .p(grown(INPUT_INSET))
-                .children(self.files)
-        });
+        let files = {
+            let id = ElementId::from((id.clone(), "files"));
+            let scroll = scrolled_to_newest(&id, self.files.len(), window, cx);
+            with_files.then(|| waiting_files(id, self.files, scroll, window))
+        };
         let waiting = queued.and_then(|(name, queued)| {
             queue::waiting(
                 (id.clone(), "queued").into(),
@@ -655,7 +698,7 @@ impl RenderOnce for ChatInput {
                     .relative()
                     .w_full()
                     .child(well)
-                    .children(suggesting.map(|suggesting| suggesting.measure()))
+                    .children(suggesting.map(|suggesting| suggesting.measure(list.is_some())))
                     .children(list)
                     .children(said),
             )
@@ -664,7 +707,16 @@ impl RenderOnce for ChatInput {
 
 #[cfg(test)]
 mod tests {
-    use super::to_send;
+    use gpui_kit::px;
+
+    use super::{files_most, to_send};
+
+    #[test]
+    fn files_take_a_share_of_a_low_window_but_never_less_than_a_row() {
+        assert_eq!(files_most(px(50.), px(1000.)), px(125.));
+        assert_eq!(files_most(px(50.), px(360.)), px(72.));
+        assert_eq!(files_most(px(100.), px(360.)), px(100.));
+    }
 
     #[test]
     fn what_is_sent_is_the_words_without_the_room_round_them_and_nothing_is_never_sent() {

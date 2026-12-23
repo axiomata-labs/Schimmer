@@ -11,7 +11,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Key, grown, grown_px};
+use super::{Key, draw_again, grown, grown_px};
 use crate::shell::Palette;
 
 /// A setting row's least height, and the room between its words and its control, px.
@@ -160,7 +160,7 @@ impl RenderOnce for SettingRow {
                     .w_full()
                     .child(
                         canvas(
-                            move |bounds, _, cx| {
+                            move |bounds, window, cx| {
                                 // Only a row too narrow is drawn again for it.
                                 let now = if bounds.size.width < readable {
                                     bounds.size.width
@@ -168,10 +168,8 @@ impl RenderOnce for SettingRow {
                                     Pixels::MAX
                                 };
                                 if *has.read(cx) != now {
-                                    has.update(cx, |has, cx| {
-                                        *has = now;
-                                        cx.notify();
-                                    });
+                                    has.update(cx, |has, _| *has = now);
+                                    draw_again(&has, window, cx);
                                 }
                             },
                             |_, (), _, _| {},
@@ -223,8 +221,11 @@ impl RenderOnce for SettingRow {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use gpui_kit::{
-        AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Pixels, Render,
+        AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Pixels, Render,
         Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
     };
 
@@ -323,6 +324,39 @@ mod tests {
     #[gpui_kit::test]
     fn in_less_than_a_readable_width_the_words_keep_to_the_row(cx: &mut TestAppContext) {
         let (words, _) = stood(page(120., "Mitschnitt", Some(LONG)), cx);
+        assert_eq!(words.size.width, px(120.));
+    }
+
+    #[gpui_kit::test]
+    fn a_row_that_grows_too_narrow_later_keeps_its_words_inside(cx: &mut TestAppContext) {
+        let made: Rc<RefCell<Option<Entity<Page>>>> = Rc::default();
+        let making = Rc::clone(&made);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    let page = cx.new(|_| page(400., "Mitschnitt", Some(LONG)));
+                    *making.borrow_mut() = Some(page.clone());
+                    page
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let page = made.take().expect("the page is made");
+        visual.update(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.width = Some(120.);
+                cx.notify();
+            })
+        });
+        visual.run_until_parked();
+        let words = visual
+            .debug_bounds("setting-words")
+            .expect("they are drawn");
         assert_eq!(words.size.width, px(120.));
     }
 }

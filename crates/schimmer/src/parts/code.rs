@@ -17,7 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::lines::Token;
-use super::{Key, grown};
+use super::{CONTROL_HEIGHT, Key, grown};
 use crate::shell::{OnCode, Palette};
 
 /// How long a copy key shows its tick.
@@ -397,6 +397,11 @@ impl RenderOnce for CodeView {
                     .id((self.id, "lines"))
                     .overflow_x_scroll()
                     .when(!self.flat, |lines| lines.p(grown(CODE_PAD)))
+                    // A long line ends before the copy key and scrolls there, rather than running under it.
+                    .when(copy.is_some(), |lines| {
+                        lines.mr(grown(CONTROL_HEIGHT + COPY_INSET))
+                    })
+                    .debug_selector(|| "code-lines".into())
                     .font_family(mono)
                     .text_sm()
                     .flex()
@@ -410,6 +415,7 @@ impl RenderOnce for CodeView {
                         .absolute()
                         .top(grown(COPY_INSET))
                         .right(grown(COPY_INSET))
+                        .debug_selector(|| "code-copy".into())
                         .child(copy),
                 )
             });
@@ -424,7 +430,40 @@ impl RenderOnce for CodeView {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, tokens};
+    use gpui_kit::{
+        AppContext as _, Context, IntoElement, ParentElement as _, Render, Styled as _,
+        TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+    };
+
+    use super::{CodeView, Kind, tokens};
+    use crate::testing::Opened as _;
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let code = CodeView::new("code", "lang ".repeat(80)).copy("Kopieren", "Kopiert");
+            div().w(px(300.)).child(code)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_long_line_ends_before_the_copy_key(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Page))
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let lines = visual.debug_bounds("code-lines").expect("they are drawn");
+        let copy = visual.debug_bounds("code-copy").expect("it is drawn");
+        assert!(lines.right() <= copy.left(), "{lines:?} {copy:?}");
+        assert!(copy.right() <= px(300.));
+    }
 
     fn kinds<'a>(code: &'a str, language: &str) -> Vec<(&'a str, Kind)> {
         tokens(code, language)

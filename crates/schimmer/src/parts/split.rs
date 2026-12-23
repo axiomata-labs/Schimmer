@@ -13,7 +13,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{focus_of, line};
+use super::{draw_again, focus_of, line};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -385,7 +385,7 @@ impl RenderOnce for Split {
             // The room it is laid out in, kept for the keys and the clamps of the next frame.
             .child(
                 canvas(
-                    move |bounds, _, cx| {
+                    move |bounds, window, cx| {
                         let room = f32::from(if across {
                             bounds.size.width
                         } else {
@@ -393,10 +393,8 @@ impl RenderOnce for Split {
                         });
                         // Measured anew only when it changed, so the next frame it asks for is the last one.
                         if (measured.read(cx).room - room).abs() >= REMEASURE {
-                            measured.update(cx, |seam, cx| {
-                                seam.room = room;
-                                cx.notify();
-                            });
+                            measured.update(cx, |seam, _| seam.room = room);
+                            draw_again(&measured, window, cx);
                         }
                     },
                     |_, (), _, _| {},

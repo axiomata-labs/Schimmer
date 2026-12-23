@@ -16,7 +16,7 @@ use super::intercept::intercept_keys;
 use super::marker::Spots;
 use super::overlay::{HANG, MenuItem, SHEET_INSET, WINDOW_ROOM, items, menu_height, sheet};
 use super::reading::interface;
-use super::{TextField, grown};
+use super::{TextField, draw_again, grown};
 use crate::shell::Palette;
 
 /// The most options the list shows at once; more wait for more letters.
@@ -273,7 +273,7 @@ impl RenderOnce for Combobox {
             .with_priority(1)
         });
 
-        let measured = combo.state.clone();
+        let (measured, hangs) = (combo.state.clone(), sheet_view.is_some());
         div()
             .id(self.id.clone())
             .role(Role::ComboBox)
@@ -288,13 +288,13 @@ impl RenderOnce for Combobox {
             )
             .child(
                 canvas(
-                    move |bounds, _, cx| {
-                        // The list hangs from where the field stands now: a field that moved draws it anew.
+                    move |bounds, window, cx| {
+                        // An open list hangs from where the field stands now: a field that moved draws it anew.
                         if measured.read(cx).at != bounds {
-                            measured.update(cx, |combo, cx| {
-                                combo.at = bounds;
-                                cx.notify();
-                            });
+                            measured.update(cx, |combo, _| combo.at = bounds);
+                            if hangs {
+                                draw_again(&measured, window, cx);
+                            }
                         }
                     },
                     |_, (), _, _| {},
