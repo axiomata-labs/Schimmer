@@ -67,6 +67,7 @@ GALLERY = [
     "network",
     "board",
     "panes",
+    "reading",
 ]
 
 

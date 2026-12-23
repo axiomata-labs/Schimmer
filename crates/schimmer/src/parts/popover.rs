@@ -13,6 +13,7 @@ use gpui_kit::*;
 
 use super::grown;
 use super::overlay::{HANG, SHEET_CORNER, WINDOW_ROOM, sheet};
+use super::reading::interface;
 use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
@@ -173,7 +174,7 @@ impl RenderOnce for Popover {
         let sheet = (open || shown > 0.).then(|| {
             let held = at.get();
             let (out, escape) = (Rc::clone(&close), close);
-            deferred(
+            deferred(interface(
                 anchored()
                     .position(point(held.left(), held.bottom() + px(HANG)))
                     .snap_to_window_with_margin(px(WINDOW_ROOM))
@@ -202,7 +203,7 @@ impl RenderOnce for Popover {
                             })
                             .child(OnCard::new(self.content)),
                     ),
-            )
+            ))
             .with_priority(1)
         });
         super::own_width(
@@ -285,7 +286,7 @@ impl RenderOnce for Dialog {
         let title = self.title;
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div().absolute().size_0().children(shows.then(|| {
-            deferred(
+            deferred(interface(
                 anchored().position(room.origin).child(
                     div()
                         .id((self.id.clone(), "scrim"))
@@ -368,7 +369,7 @@ impl RenderOnce for Dialog {
                                 .focus_trap((self.id.clone(), "trap"), &focus),
                         ),
                 ),
-            )
+            ))
             .with_priority(2)
         }))
     }

@@ -47,6 +47,8 @@ a key to an editor's surface.
     runs: edges and quiet words grow stronger, the slabs turn solid.
   - The words scale with GNOME's text size, or with an app's own setting (`shell::set_text_scale`), up to twice
     their size; every part grows with them (`parts::grown`).
+  - What is read — a conversation, a diff, a page of Markdown — may have a typeface and a size of its own
+    (`Reading`), chosen from every typeface there is (`FontPicker`); a menu that opens out of it stays the interface's.
 - **Tools for developers**
   - A file's changes (`DiffView`), a graph of steps (`GraphView`) and a network of what belongs together
     (`NetworkView`).
@@ -109,8 +111,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Chat, at work** — Enter speaks into the work, ⇥ queues a message for after it. | **Chat, suggestions** — commands and files, found as they are written. |
 | ![A network of people and places round one dot in the middle, coloured by group](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/board.png) |
 | **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width that refuse what may not go there and move by their heads; labels in hues. |
-| ![Panes: code at the left, a terminal at work above a diff at the right, and a tab dragged onto the code's right edge, which marks half of it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/panes.png) | |
-| **Panes** — splits across and down as deep as wanted, groups of tabs; a tab dragged to an edge splits a group. | |
+| ![Panes: code at the left, a terminal at work above a diff at the right, and a tab dragged onto the code's right edge, which marks half of it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/panes.png) | ![A conversation in larger words than its settings above it: a picker of its typeface and a choice of its size, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/reading.png) |
+| **Panes** — splits across and down as deep as wanted, groups of tabs; a tab dragged to an edge splits a group. | **Reading** — content in a typeface and a size of its own, apart from the interface's. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 

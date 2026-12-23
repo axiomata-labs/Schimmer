@@ -15,6 +15,7 @@ use gpui_kit::*;
 use super::intercept::intercept_keys;
 use super::marker::Spots;
 use super::overlay::{HANG, MenuItem, SHEET_INSET, WINDOW_ROOM, items, menu_height, sheet};
+use super::reading::interface;
 use super::{TextField, grown};
 use crate::shell::Palette;
 
@@ -245,7 +246,7 @@ impl RenderOnce for Combobox {
             // as if that were chosen.
             let list = list.into_iter().skip(usize::from(lit.is_none()));
             let outside = combo.clone();
-            deferred(
+            deferred(interface(
                 anchored()
                     .position(point(at.left(), at.bottom() + px(HANG)))
                     .snap_to_window_with_margin(px(WINDOW_ROOM))
@@ -268,7 +269,7 @@ impl RenderOnce for Combobox {
                                 }
                             }),
                     ),
-            )
+            ))
             .with_priority(1)
         });
 

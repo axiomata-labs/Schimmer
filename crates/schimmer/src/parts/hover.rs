@@ -11,6 +11,7 @@ use gpui_kit::*;
 
 use super::grown;
 use super::overlay::{HANG, WINDOW_ROOM, sheet};
+use super::reading::interface;
 use crate::motion::Turning;
 use crate::shell::{OnCard, Palette};
 
@@ -121,7 +122,7 @@ impl RenderOnce for HoverCard {
         let card = (shows || shown > 0.).then(|| {
             let held = at.get();
             let over = state.clone();
-            deferred(
+            deferred(interface(
                 anchored()
                     .position(point(held.left(), held.bottom() + px(HANG)))
                     .snap_to_window_with_margin(px(WINDOW_ROOM))
@@ -145,7 +146,7 @@ impl RenderOnce for HoverCard {
                             })
                             .child(OnCard::new(self.content)),
                     ),
-            )
+            ))
             .with_priority(1)
         });
         let (over, escape) = (state.clone(), state);

@@ -15,11 +15,14 @@
 //! The shell dresses an app in Inter ([`crate::shell::dress`]). An app with a typeface of its own says so once at the
 //! start with [`choose`], after `gpui_kit::init` and before or after dressing: its choice is kept, dressing does not
 //! undo it.
+//!
+//! Which typefaces an owner can choose from, [`families`] says; [`crate::parts::FontPicker`] lets them choose.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use gpui_kit::component::Theme;
-use gpui_kit::{App, Global, SharedString};
+use gpui_kit::{App, Global, Pixels, SharedString, TextSystem, font, px};
 
 /// The family the library's typeface is known by.
 pub const INTER: &str = "Inter";
@@ -180,6 +183,123 @@ pub fn choose(
 pub fn chosen(cx: &App) -> Option<(SharedString, bool)> {
     cx.try_global::<Chosen>()
         .map(|chosen| (chosen.family.clone(), chosen.by_app))
+}
+
+/// A typeface words can be set in ([`families`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Family {
+    /// The name it is known by: what [`choose`], [`choose_mono`] and [`crate::parts::Reading::family`] take.
+    pub name: SharedString,
+    /// Whether its letters are all as wide as each other, as code wants them.
+    pub monospaced: bool,
+}
+
+/// The typefaces there are, as far as they were looked for.
+enum Families {
+    Looking,
+    Found(Arc<[Family]>),
+}
+
+impl Global for Families {}
+
+/// Typefaces of signs that stand where letters do: a name set in one cannot be read, and nor could anything else.
+const SIGNS: [&str; 5] = [
+    "Webdings",
+    "Wingdings",
+    "Wingdings 2",
+    "Wingdings 3",
+    "Bodoni Ornaments",
+];
+/// What GPUI sets words in whose typeface it cannot load (`TextSystem::new`). Where none of these is there it panics
+/// instead, so there no typeface is tried but the library's own.
+const FALLBACKS: [&str; 8] = [
+    "Helvetica",
+    "Segoe UI",
+    "Ubuntu",
+    "Adwaita Sans",
+    "Cantarell",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Arial",
+];
+/// Letters as wide as each other where a typeface is monospaced, and nowhere else: narrow, wide and a point.
+const EVEN: [char; 3] = ['i', 'W', '.'];
+/// The size they are measured at, px: any would do.
+const MEASURED_AT: Pixels = px(100.);
+
+/// The typefaces words can be set in, by name: the system's, and those the app loaded, without what the system names
+/// but GPUI cannot load — a typeface without Latin letters — and without those of mere signs.
+///
+/// `None` while they are looked for, once in the app's life and beside it (some hundred files are opened): the windows
+/// are drawn anew when they are found. Typefaces installed later are there at the app's next start.
+pub fn families(cx: &mut App) -> Option<Arc<[Family]>> {
+    match cx.try_global::<Families>() {
+        Some(Families::Found(found)) => return Some(Arc::clone(found)),
+        Some(Families::Looking) => return None,
+        None => {}
+    }
+    cx.set_global(Families::Looking);
+    let text = Arc::clone(cx.text_system());
+    let looking = cx
+        .background_executor()
+        .spawn(async move { look_for(&text) });
+    cx.spawn(async move |cx| {
+        let found = looking.await;
+        cx.update(|cx| {
+            cx.set_global(Families::Found(found));
+            cx.refresh_windows();
+        });
+    })
+    .detach();
+    None
+}
+
+/// The typefaces `text` can set words in, by name.
+fn look_for(text: &TextSystem) -> Arc<[Family]> {
+    let mut names = text.all_font_names();
+    names.sort_by_cached_key(|name| name.to_lowercase());
+    let falls_back = names.iter().any(|name| FALLBACKS.contains(&name.as_str()));
+    names
+        .into_iter()
+        // Hidden ones, the system's own for its interface, begin with a point.
+        .filter(|name| !name.starts_with('.') && !SIGNS.contains(&name.as_str()))
+        .filter(|name| falls_back || [INTER, JETBRAINS_MONO].contains(&name.as_str()))
+        .filter_map(|name| {
+            let name = SharedString::from(name);
+            let id = text.resolve_font(&font(name.clone()));
+            // One that cannot be loaded is another by now.
+            if text.get_font_for_id(id)?.family != name {
+                return None;
+            }
+            let wide: Vec<Pixels> = EVEN
+                .iter()
+                .filter_map(|letter| Some(text.advance(id, MEASURED_AT, *letter).ok()?.width))
+                .collect();
+            let monospaced =
+                wide.len() == EVEN.len() && wide.windows(2).all(|pair| pair[0] == pair[1]);
+            Some(Family { name, monospaced })
+        })
+        .collect()
+}
+
+/// The typefaces are still looked for, until others are posed.
+#[cfg(test)]
+pub(crate) fn pose_looking(cx: &mut App) {
+    cx.set_global(Families::Looking);
+}
+
+/// Stands `names` in for the typefaces there are, each with whether it is monospaced: a test's text system has none.
+#[cfg(test)]
+pub(crate) fn pose_families(names: &[(&'static str, bool)], cx: &mut App) {
+    let posed = names
+        .iter()
+        .map(|&(name, monospaced)| Family {
+            name: name.into(),
+            monospaced,
+        })
+        .collect();
+    cx.set_global(Families::Found(posed));
 }
 
 #[cfg(test)]

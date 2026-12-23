@@ -38,7 +38,9 @@ shows every part in its states with its code — each sample's body is the code 
   its end (`ChatQueued`) and lists what the app finds for a word behind a sign, `/` or `@` (`ChatSuggestion`)), a media
   player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
-  finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), a picture to crop
+  finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), content in a typeface and a
+  size of its own (`Reading`, `parts/reading.rs`; what opens out of it is wrapped in `reading::interface`) and a picker
+  of typefaces (`FontPicker`, from `font::families`), a picture to crop
   (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in
   `parts/lines.rs`, which the editor shares; an app's own schemes of code over them, `shell::code_theme`), a graph of
   what comes after what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and
@@ -94,7 +96,8 @@ time to find out. Measurements and pitfalls go to `docs/`.
   goes, and its springs, come from `motion`.
 - **Every length grows with the words**: a part's sizes are `grown(n)` — `n` px at the words' own size, a rem length —
   so it holds its words at any text scale. `px` only for what belongs to the window (its margins, a popover's
-  distance from its edge) or to a drawing (a stroke, a measured point); `grown_px` where a grown length is counted.
+  distance from its edge) or to a drawing (a stroke, a measured point); `grown_px` where a grown length is counted —
+  while drawing, never in a handler: a handler does not know the size of a `Reading` round the part.
 
 ## Commands
 

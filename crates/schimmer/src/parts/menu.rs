@@ -18,15 +18,14 @@ use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, WINDOW_ROOM, asked, items, list_height, menu_height,
     sheet,
 };
-use super::{
-    CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, bounds, bounds_hovered, grown, grown_px,
-};
+use super::reading::{interface, interface_px};
+use super::{CONTROL_HEIGHT, DISABLED, Inert as _, LABEL_LINE, bounds, bounds_hovered, grown};
 use crate::motion::Turning;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
 /// The picker's width, unless asked for another, and the room beside its words, px.
-const PICKER_WIDTH: f32 = 200.;
+pub(super) const PICKER_WIDTH: f32 = 200.;
 const PICKER_LEAD: f32 = 14.;
 const PICKER_END: f32 = 10.;
 /// A context menu's least width, px.
@@ -241,7 +240,7 @@ pub(super) fn menu_sheet(
         }
     };
     let count = entries.len();
-    deferred(
+    deferred(interface(
         anchored()
             .position(at)
             .snap_to_window_with_margin(px(WINDOW_ROOM))
@@ -282,8 +281,70 @@ pub(super) fn menu_sheet(
                             .children(list),
                     ),
             ),
-    )
+    ))
     .with_priority(1)
+}
+
+/// The pill of a picker: a well with what is chosen, and a chevron that turns over as its sheet comes.
+pub(super) struct Pill {
+    pub(super) id: ElementId,
+    /// What a screen reader calls it.
+    pub(super) name: SharedString,
+    /// What is chosen, in the ink it wears.
+    pub(super) label: Div,
+    /// Px at the words' own size.
+    pub(super) width: f32,
+    pub(super) usable: bool,
+    pub(super) open: bool,
+    /// How far its sheet has come, from 0 to 1.
+    pub(super) shown: f32,
+}
+
+impl Pill {
+    /// The pill, whose clicks and keys are the picker's to answer.
+    pub(super) fn draw(self, palette: &Palette, window: &mut Window, cx: &mut App) -> BaseButton {
+        let focus = super::focus_of(&self.id, window, cx);
+        let focused = focus.is_focused(window);
+        let edge = bounds_hovered(palette);
+        BaseButton::new(self.id)
+            .track_focus(&focus)
+            .disabled(!self.usable)
+            .accessibility_label(self.name)
+            .aria_expanded(self.open)
+            .when(self.usable, |pill| {
+                pill.cursor_pointer()
+                    .hover(move |style| style.border_color(edge))
+            })
+            .when(!self.usable, |pill| {
+                pill.inert().cursor_not_allowed().opacity(DISABLED)
+            })
+            .relative()
+            .flex_none()
+            .w(grown(self.width))
+            .h(grown(CONTROL_HEIGHT))
+            .pl(grown(PICKER_LEAD))
+            .pr(grown(PICKER_END))
+            .justify_between()
+            .rounded_full()
+            .bg(palette.well)
+            .border_1()
+            .border_color(bounds(palette))
+            .text_sm()
+            .text_color(palette.ink)
+            .keyed_ring(focused, window, cx)
+            .child(
+                self.label
+                    .min_w_0()
+                    .line_height(relative(LABEL_LINE))
+                    .truncate(),
+            )
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .small()
+                    .text_color(palette.quiet)
+                    .rotate(radians(HALF_TURN * self.shown)),
+            )
+    }
 }
 
 /// A picker: one choice among many. Controlled: `on_pick` gets the option taken; the owner keeps it and draws again.
@@ -393,8 +454,6 @@ impl RenderOnce for Picker {
         } else if !posed {
             close_when_left(&state, window, cx);
         }
-        let focus = super::focus_of(&self.id, window, cx);
-        let focused = focus.is_focused(window);
         let label = match chosen {
             Some(chosen) => div().child(self.options[chosen].label.clone()),
             None => div().text_color(palette.quiet).child(self.placeholder),
@@ -421,46 +480,22 @@ impl RenderOnce for Picker {
             }
         };
         let noted = Rc::clone(&at);
-        let pill = BaseButton::new(self.id.clone())
-            .track_focus(&focus)
-            .disabled(!usable)
-            .accessibility_label(self.name)
-            .aria_expanded(open)
-            .when(usable, |pill| {
-                pill.on_click(toggle).on_key_down(arrow).cursor_pointer()
-            })
-            .when(!usable, |pill| {
-                pill.inert().cursor_not_allowed().opacity(DISABLED)
-            })
-            .relative()
-            .flex_none()
-            .w(grown(self.width))
-            .h(grown(CONTROL_HEIGHT))
-            .pl(grown(PICKER_LEAD))
-            .pr(grown(PICKER_END))
-            .justify_between()
-            .rounded_full()
-            .bg(palette.well)
-            .border_1()
-            .border_color(bounds(&palette))
-            .when(usable, |pill| {
-                pill.hover(move |style| style.border_color(bounds_hovered(&palette)))
-            })
-            .text_sm()
-            .text_color(palette.ink)
-            .keyed_ring(focused, window, cx)
-            .child(
-                canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .child(label.min_w_0().line_height(relative(LABEL_LINE)).truncate())
-            .child(
-                Icon::new(IconName::ChevronDown)
-                    .small()
-                    .text_color(palette.quiet)
-                    .rotate(radians(HALF_TURN * shown)),
-            );
+        let pill = Pill {
+            id: self.id.clone(),
+            name: self.name,
+            label,
+            width: self.width,
+            usable,
+            open,
+            shown,
+        }
+        .draw(&palette, window, cx)
+        .when(usable, |pill| pill.on_click(toggle).on_key_down(arrow))
+        .child(
+            canvas(move |bounds, _, _| noted.set(bounds), |_, (), _, _| {})
+                .absolute()
+                .inset_0(),
+        );
         let sheet = (usable && (open || shown > 0.)).then(|| {
             let held = at.get();
             menu_sheet(
@@ -556,7 +591,7 @@ impl RenderOnce for ContextMenu {
                 &self.items,
                 None,
                 at.origin,
-                grown_px(CONTEXT_WIDTH, window),
+                interface_px(CONTEXT_WIDTH, window, cx),
                 &spots,
                 shown,
                 self.take.clone().unwrap_or_else(|| Rc::new(|_, _, _| {})),

@@ -15,8 +15,8 @@
 //! a tree, a long list that draws only what is in sight; then room — a scroll area with Schimmer's scrollbar, a dock of
 //! areas with tabs, a frame of a fixed shape; then colour — a picker and a field that opens it; then text and what
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
-//! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; a media player's
-//! controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
+//! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; content in a
+//! typeface and a size of its own, and a picker of typefaces; a media player's controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
 //! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, a
 //! graph of what comes after what, laid out in columns on a plane, and a terminal's screen (`terminal`, feature
 //! `terminal`), and an editor's surface (`editor`, feature `editor`).
@@ -74,6 +74,7 @@ mod plane;
 mod popover;
 mod progress;
 mod rating;
+mod reading;
 mod setting;
 mod sheet;
 mod shortcut;
@@ -93,6 +94,7 @@ pub mod terminal;
 mod tip;
 mod toast;
 mod toolbar;
+mod typeface;
 
 pub use activity::{ActivityEntry, ActivityFeed};
 pub use alive::Alive;
@@ -155,6 +157,7 @@ pub use plane::{Plane, PlaneView};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
 pub use rating::Rating;
+pub use reading::Reading;
 pub use setting::SettingRow;
 pub use sheet::Sheet;
 pub use shortcut::ShortcutField;
@@ -173,6 +176,7 @@ pub use tip::{Tip, tip};
 pub use toast::{Toast, ToastHost, show as show_toast};
 pub(crate) use toolbar::along;
 pub use toolbar::{ToggleGroup, ToggleItem, Tool, ToolLabels, Toolbar};
+pub use typeface::FontPicker;
 
 use std::panic::Location;
 

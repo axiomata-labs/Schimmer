@@ -22,7 +22,8 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   element that has the focus; the field's suggestions hang beside it, so what is lit goes through a `LiveRegion`.
 - **What an app finds is always for something asked a moment ago**: it is told after the field has changed, answers for
   the next frame, or after a search. A key pressed meanwhile must not take a row of the old list, so the app says what
-  its rows were found for (`ChatInput::suggestions`), and Enter and ⇥ take only what was found for the word as it stands.
+  its rows were found for (`ChatInput::suggestions`), and Enter and ⇥ take only what was found for the word as it
+  stands.
 - **A scroll area follows its end** with `ScrollHandle::scroll_to_bottom`, applied in the same frame's layout. Whether
   the reader stands at the end is read at render from the offset as the reader left it and the end as last laid out,
   so a reader who scrolled away is never pulled back (`ScrollArea::follow_end`).
@@ -247,3 +248,14 @@ red, are kept as the run's artifact.
   terminal sets each symbol alone at its column anyway: it names the symbols' face itself, a patched JetBrains Mono,
   scaled to the cell (`parts/terminal/draw.rs`). A Mac with a Nerd Font installed hides the fault: rename the family
   in a copy of the file to see which one is drawn.
+- **A size of the words set below an element (`Window::with_rem_size`) holds only while that element is drawn.** Three
+  things stand outside it (`parts/reading.rs`). A handler runs between frames and sees the window's own size: what it
+  measures by is measured while drawing and taken along. What is `deferred` keeps the size of the place it was asked
+  for, so a menu out of larger content came out larger too, but nothing else that stood round it: `Reading` finds what
+  holds as it is laid out, and keeps it for painting. And while GPUI paints what was deferred it knows no typeface at
+  all — read `text_style` in `prepaint`.
+- **The system names more typefaces than GPUI can load.** On a Mac 49 of 205 families have no "m" — Arabic, Hebrew,
+  signs —, and choosing one silently gives Helvetica. `TextSystem::resolve_font` does not say so; the font its id
+  belongs to (`get_font_for_id`) does. It panics where none of GPUI's own fallbacks is installed. Trying all of them
+  takes 0.1 to 0.4 s and 5 MB, so it is done once, beside the app (`font::families`, 2026-12-23). GPUI writes a warning
+  to the log for each it cannot load.

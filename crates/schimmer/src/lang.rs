@@ -155,6 +155,9 @@ pub struct Words {
     pub alpha: &'static str,
     pub hex: &'static str,
     pub swatches: &'static str,
+    /// A font picker's field, and what stands under it when no typeface fits.
+    pub find_typeface: &'static str,
+    pub no_typeface: &'static str,
     /// The keys' words off macOS, where they are not signs: the modifiers, then the named keys.
     pub ctrl: &'static str,
     pub alt: &'static str,
@@ -254,6 +257,8 @@ pub static DE: Words = Words {
     alpha: "Deckkraft",
     hex: "Hex",
     swatches: "Vorgaben",
+    find_typeface: "Schrift suchen",
+    no_typeface: "Keine Schrift passt",
     ctrl: "Strg",
     alt: "Alt",
     shift: "Umschalt",
@@ -333,6 +338,8 @@ pub static EN: Words = Words {
     alpha: "Opacity",
     hex: "Hex",
     swatches: "Presets",
+    find_typeface: "Search typefaces",
+    no_typeface: "No typeface fits",
     ctrl: "Ctrl",
     alt: "Alt",
     shift: "Shift",

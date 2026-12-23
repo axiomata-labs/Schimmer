@@ -13,9 +13,10 @@ use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::grown;
 use super::overlay::{SHEET_CORNER, WINDOW_ROOM, sheet};
 use super::popover::turned;
-use super::{grown, grown_px};
+use super::reading::{interface, interface_px};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
 /// A sheet's width unless asked for another, px: room for a form's labels beside its fields.
@@ -132,7 +133,7 @@ impl RenderOnce for Sheet {
         let room = crate::shell::room(window);
         let viewport = room.size;
         // Its top: the window's margin, then a room that grows with the words as the sheet does.
-        let top = grown_px(TOP, window);
+        let top = interface_px(TOP, window, cx);
         let open = self.open;
         let shows = open || shown > 0.;
         let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
@@ -142,7 +143,7 @@ impl RenderOnce for Sheet {
         let title = self.title;
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div().absolute().size_0().children(shows.then(|| {
-            deferred(
+            deferred(interface(
                 anchored().position(room.origin).child(
                     div()
                         .id((self.id.clone(), "scrim"))
@@ -230,7 +231,7 @@ impl RenderOnce for Sheet {
                                 .focus_trap((self.id.clone(), "trap"), &focus),
                         ),
                 ),
-            )
+            ))
             .with_priority(2)
         }))
     }

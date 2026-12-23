@@ -429,6 +429,9 @@ impl RenderOnce for Bar {
                     steps.clone(),
                 );
                 let value_at = move |share: f32| least + share * room;
+                // The inset is drawn grown, and the pointer is in the window's pixels. Measured here: a handler runs
+                // when nothing is drawn, and knows only the window's own size of the words.
+                let inset_here = f32::from(grown_px(inset, window));
                 let press_focus = focus.clone();
                 bar.track_focus(&focus)
                     .cursor_pointer()
@@ -443,8 +446,7 @@ impl RenderOnce for Bar {
                             f32::from(event.position.x),
                             f32::from(bounds.origin.x),
                             f32::from(bounds.size.width),
-                            // The inset is drawn grown; the pointer is in the window's pixels.
-                            f32::from(grown_px(inset, window)),
+                            inset_here,
                         );
                         pressed(value_at(share), window, cx);
                     })
@@ -459,7 +461,7 @@ impl RenderOnce for Bar {
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
-                            f32::from(grown_px(inset, window)),
+                            inset_here,
                         );
                         dragged(value_at(share), window, cx);
                     })

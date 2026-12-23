@@ -94,6 +94,12 @@ pub struct Store {
     pub choice: usize,
     pub tab: usize,
     pub picked: Option<usize>,
+    /// The typefaces the font pickers chose, and the one the reading sample is set in.
+    pub font: Option<SharedString>,
+    pub font_code: Option<SharedString>,
+    pub reading_font: Option<SharedString>,
+    /// Which of its sizes the reading sample has.
+    pub reading_size: usize,
     /// The stars the rating sample was given.
     pub stars: u8,
     pub marks: Vec<bool>,
@@ -334,6 +340,10 @@ impl Store {
             choice: 1,
             tab: 0,
             picked: Some(0),
+            font: None,
+            font_code: Some(schimmer::font::JETBRAINS_MONO.into()),
+            reading_font: None,
+            reading_size: 2,
             marks: vec![true, false, false],
             styles: vec![true, false, false],
             pen: 1,

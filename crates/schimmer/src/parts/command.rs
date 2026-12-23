@@ -19,6 +19,7 @@ use super::marker::{Spots, Way};
 use super::overlay::{
     ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, roomed, sheet,
 };
+use super::reading::interface;
 use super::{DISABLED, Kbd, grown, line};
 use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
@@ -532,7 +533,7 @@ pub(super) fn framed(
         open,
     } = framing;
     let viewport = room.size;
-    deferred(
+    deferred(interface(
         anchored().position(room.origin).child(
             div()
                 .id((id.clone(), "scrim"))
@@ -607,7 +608,7 @@ pub(super) fn framed(
                         )),
                 ),
         ),
-    )
+    ))
     .with_priority(2)
     .into_any_element()
 }

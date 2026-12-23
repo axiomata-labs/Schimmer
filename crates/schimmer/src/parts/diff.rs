@@ -1680,7 +1680,7 @@ impl RenderOnce for DiffView {
             .when_some(palette.code.ground, |diff, ground| diff.bg(ground))
             .text_color(palette.ink)
             .on_scroll(move |event, window, _| {
-                let delta = event.delta.pixel_delta(grown_px(ROW, window));
+                let delta = event.delta.pixel_delta(row);
                 if delta.x != Pixels::ZERO
                     && wheel_held.scroll_across(wheel_held.across.get() - f32::from(delta.x))
                 {

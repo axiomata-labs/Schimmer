@@ -28,7 +28,7 @@ use gpui_kit::*;
 use super::field::inked;
 use super::intercept::intercept_keys;
 use super::table::Order;
-use super::{DISABLED, EDGE, LABEL_LINE, focus_of, grown, grown_px, words_scale};
+use super::{DISABLED, EDGE, LABEL_LINE, focus_of, grown, words_scale};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -491,6 +491,9 @@ struct Drawn {
     order_names: Option<(SharedString, SharedString)>,
     on_sort: Option<Sorted>,
     on_layout: Option<Laid>,
+    /// How much larger the words stand here than their own size ([`words_scale`]), for what is measured in a handler:
+    /// it runs when nothing is drawn, and knows only the window's own size of the words.
+    words: f32,
 }
 
 /// A cell's frame, `width` wide.
@@ -1029,6 +1032,7 @@ impl RenderOnce for DataGrid {
             order_names: self.order_names.clone(),
             on_sort: self.on_sort.clone(),
             on_layout: self.on_layout.clone(),
+            words: words_scale(window),
         });
         let heads: Vec<AnyElement> = (0..column_count)
             .map(|place| head(place, &drawn, &state, window, cx))
@@ -1071,9 +1075,8 @@ impl RenderOnce for DataGrid {
                     drawn.laid.still_width + drawn.laid.left(place) - drawn.across
                 };
                 // The pointer in the window's pixels; widths are lengths at the words' own size.
-                let width = f32::from(event.event.position.x - event.bounds.origin.x)
-                    / words_scale(window)
-                    - start;
+                let width =
+                    f32::from(event.event.position.x - event.bounds.origin.x) / drawn.words - start;
                 let key = dragged.key.clone();
                 set_width(
                     state,
@@ -1129,7 +1132,7 @@ impl RenderOnce for DataGrid {
                             cx.stop_propagation();
                             window.focus(&focus, cx);
                             let from = (f32::from(event.position().x) - state.read(cx).start)
-                                / words_scale(window);
+                                / columns_here.words;
                             let place = place_at(&columns_here.laid, columns_here.across, from);
                             state.update(cx, |state, cx| {
                                 state.cursor = Some((index, place));
@@ -1178,6 +1181,7 @@ impl RenderOnce for DataGrid {
         // The room the moving columns are seen in, kept for scrolling across and for the keys.
         let (measured, wheel_state) = (state.clone(), state.clone());
         let (still_width, moving_width) = (drawn.laid.still_width, drawn.laid.moving_width);
+        let words = drawn.words;
         let measure = canvas(
             move |bounds, window, cx| {
                 // The room at the words' own size, as the widths are; the start in the window's pixels.
@@ -1201,12 +1205,12 @@ impl RenderOnce for DataGrid {
                 // Across by the wheel or the trackpad, wherever the pointer is over the grid; up and down stays the
                 // rows' own.
                 let wheel = wheel_state.clone();
-                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
                     if phase != DispatchPhase::Capture || !bounds.contains(&event.position) {
                         return;
                     }
-                    let delta = f32::from(event.delta.pixel_delta(grown_px(WHEEL_LINE, window)).x)
-                        / words_scale(window);
+                    let delta =
+                        f32::from(event.delta.pixel_delta(px(WHEEL_LINE * words)).x) / words;
                     if delta == 0. {
                         return;
                     }

@@ -4,7 +4,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    Check, Choice, Key, Picker, Radio, Radios, Rating, Slider, Switch, Tabs, TabsLook, grown,
+    Check, Choice, FontPicker, Key, Picker, Radio, Radios, Rating, Slider, Switch, Tabs, TabsLook,
+    grown,
 };
 
 use super::{Ctx, Entry, Group};
@@ -72,6 +73,12 @@ pub fn group() -> Group {
                 title: "Select",
                 about: "One choice among many, in a sheet below the pill.",
                 states: vec![state!("Enabled", picker), state!("Empty", picker_empty)],
+            },
+            Entry {
+                title: "Font picker",
+                about: "Every typeface there is, each in its own letters, found by typing; for code only those \
+                        whose letters are all as wide as each other.",
+                states: vec![state!("Any", font), state!("For code", font_code)],
             },
         ],
     }
@@ -235,5 +242,23 @@ fn picker_empty(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     Picker::new("voice-empty", "Voice", ["Aurora", "Ben"])
         .placeholder("Choose a voice")
         .on_pick(|_, _, _| {})
+        .into_any_element()
+}
+
+fn font(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, family| store.font = family);
+    FontPicker::new("font", "Typeface")
+        .own("As the interface")
+        .chosen(ctx.store.font.clone())
+        .on_pick(move |family, _, cx| set(family, cx))
+        .into_any_element()
+}
+
+fn font_code(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = ctx.set(|store, family| store.font_code = family);
+    FontPicker::new("font-code", "Typeface for code")
+        .monospaced()
+        .chosen(ctx.store.font_code.clone())
+        .on_pick(move |family, _, cx| set(family, cx))
         .into_any_element()
 }

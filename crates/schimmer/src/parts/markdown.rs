@@ -14,13 +14,12 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use markdown::mdast::{AlignKind, Node};
 use markdown::{ParseOptions, to_mdast};
 
-use super::{CodeView, grown, line};
+use super::{CodeView, grown, line, reading};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -596,7 +595,7 @@ impl RenderOnce for Markdown {
             .gap(grown(BLOCK_GAP))
             .when(self.small, |words| words.text_sm())
             .text_color(palette.ink)
-            .font_family(cx.theme().font_family.clone())
+            .font_family(reading::family(cx))
             .children(blocks)
     }
 }

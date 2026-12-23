@@ -15,7 +15,8 @@ use super::key::Half;
 use super::marker::Spots;
 use super::menu::{Aside, MenuState, close_when_left, menu_sheet, turn};
 use super::overlay::{HANG, MenuItem, Taken};
-use super::{Key, focus_of, grown, grown_px};
+use super::reading::interface_px;
+use super::{Key, focus_of, grown};
 
 /// The least width of a menu that hangs from a key, px: a menu as narrow as a short word would cut its items.
 const MENU_LEAST: f32 = 180.;
@@ -69,7 +70,7 @@ fn hang(
             items,
             None,
             point(held.left(), held.bottom() + px(HANG)),
-            held.size.width.max(grown_px(MENU_LEAST, window)),
+            held.size.width.max(interface_px(MENU_LEAST, window, cx)),
             &spots,
             shown,
             take.unwrap_or_else(|| Rc::new(|_, _, _| {})),

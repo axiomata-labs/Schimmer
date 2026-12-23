@@ -6,9 +6,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
     BarChart, Carousel, ChatAsk, ChatAttachment, ChatInput, ChatLog, ChatMessage, ChatQueued,
-    ChatSuggestion, CodeView, CopyKey, Gauge, Heatmap, LineChart, Markdown, MediaNames,
-    MediaPlayer, PieChart, Points, ScatterChart, ScrollArea, Series, Sparkline, grown,
-    words as read,
+    ChatSuggestion, Choice, CodeView, CopyKey, DropdownKey, FontPicker, Gauge, Heatmap, LineChart,
+    Markdown, MediaNames, MediaPlayer, MenuItem, PieChart, Points, Reading, ScatterChart,
+    ScrollArea, Series, Sparkline, grown, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -26,6 +26,12 @@ pub fn group() -> Group {
                 title: "Markdown",
                 about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter.",
                 states: vec![state!("Text", markdown)],
+            },
+            Entry {
+                title: "Reading",
+                about: "What is read in a typeface and a size of its own, whatever the interface has. A menu that \
+                        opens out of it is the interface's.",
+                states: vec![state!("Conversation", reading)],
             },
             Entry {
                 title: "Chat",
@@ -83,6 +89,54 @@ fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 "[a link](https://example.org).\n\n- floating slabs\n- parts that are whole",
             ),
         ))
+        .into_any_element()
+}
+
+fn reading(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let sizes = [("90 %", 0.9), ("100 %", 1.), ("125 %", 1.25)];
+    let set_font = ctx.set(|store, family| store.reading_font = family);
+    let set_size = ctx.set(|store, size| store.reading_size = size);
+    let settings = h_flex()
+        .gap(grown(12.))
+        .child(
+            FontPicker::new("reading-font", "Typeface")
+                .own("As the interface")
+                .chosen(store.reading_font.clone())
+                .on_pick(move |family, _, cx| set_font(family, cx)),
+        )
+        .child(
+            Choice::new("reading-size", sizes.map(|(name, _)| name))
+                .name("Size")
+                .chosen(store.reading_size)
+                .on_pick(move |size, _, cx| set_size(size, cx)),
+        );
+    let said = "It reads the `Palette` once and takes its **roles** from there.";
+    let conversation = div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(grown(12.))
+        .child(ChatMessage::theirs("reads", "Aurora", said).copy("Copy", "Copied"))
+        .child(
+            DropdownKey::new(
+                "answer",
+                "Answer",
+                ["Shorter", "In more detail"].map(MenuItem::new),
+            )
+            .on_take(|_, _, _| {}),
+        );
+    div()
+        .w(grown(520.))
+        .flex()
+        .flex_col()
+        .gap(grown(20.))
+        .child(settings)
+        .child(
+            Reading::new(conversation)
+                .family(store.reading_font.clone())
+                .scale(sizes[store.reading_size].1),
+        )
         .into_any_element()
 }
 

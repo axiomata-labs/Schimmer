@@ -11,7 +11,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, HOVER_VEIL, focus_of, grown, grown_px};
+use super::reading::{interface, interface_px};
+use super::{DISABLED, HOVER_VEIL, focus_of, grown};
 use crate::motion::Turning;
 use crate::ring::KeyedRing as _;
 use crate::shell::{MARGIN, Palette, SLAB_RADIUS};
@@ -207,7 +208,7 @@ fn room(
     // The window's room inside the frame an app's window may wear (Linux).
     let window_room = crate::shell::room(window);
     let viewport = window_room.size;
-    let key_half = grown_px(BOX_KEY / 2., window);
+    let key_half = interface_px(BOX_KEY / 2., window, cx);
     let room_size = size(
         viewport.width - px(2. * MARGIN),
         viewport.height - px(2. * MARGIN),
@@ -305,7 +306,7 @@ fn room(
     .keyed_ring(on.1, window, cx);
     let keys_state = state.clone();
     let dark_state = state.clone();
-    deferred(
+    deferred(interface(
         // It fills the window inside its margin: over the margin it would draw the window's frame onto the desktop.
         anchored()
             .position(window_room.origin + point(px(MARGIN), px(MARGIN)))
@@ -403,7 +404,7 @@ fn room(
                     // The Tab key goes round its keys: the page behind is out of reach while it stands.
                     .focus_trap((id.clone(), "trap"), &focus),
             ),
-    )
+    ))
     .with_priority(2)
 }
 

@@ -42,6 +42,7 @@ use gpui_kit::*;
 pub use code::{CodeScheme, CodeTheme, TokenLook};
 pub use dock::{DOCK_HEIGHT, DockBar};
 pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
+pub(crate) use needs::readable_scale;
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub(crate) use paint::OnCode;
 #[cfg(any(feature = "editor", feature = "terminal"))]

@@ -64,6 +64,11 @@ pub fn text_scale(cx: &App) -> f32 {
     let scale = cx
         .try_global::<OwnTextScale>()
         .map_or_else(|| cx.text_scale_factor(), |own| own.0);
+    readable_scale(scale)
+}
+
+/// `scale` within what the look has room for; 1 for one that is no number.
+pub(crate) fn readable_scale(scale: f32) -> f32 {
     if scale.is_finite() {
         scale.clamp(LEAST_SCALE, MOST_SCALE)
     } else {
