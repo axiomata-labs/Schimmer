@@ -36,9 +36,16 @@ pub fn set_needs(needs: Option<Needs>, cx: &mut App) {
             take(needs, cx);
         }
         None => {
-            cx.remove_global::<OwnNeeds>();
+            forget::<OwnNeeds>(cx);
             take(read(), cx);
         }
+    }
+}
+
+/// Takes away what an app chose for itself, if it ever did: GPUI panics where there is nothing to take away.
+fn forget<G: Global>(cx: &mut App) {
+    if cx.has_global::<G>() {
+        cx.remove_global::<G>();
     }
 }
 
@@ -53,7 +60,7 @@ pub fn set_text_scale(scale: Option<f32>, cx: &mut App) {
     match scale {
         Some(scale) => cx.set_global(OwnTextScale(scale)),
         None => {
-            cx.remove_global::<OwnTextScale>();
+            forget::<OwnTextScale>(cx);
         }
     }
     cx.refresh_windows();
@@ -223,7 +230,9 @@ mod gnome {
 mod tests {
     use gpui_kit::TestAppContext;
 
-    use super::{LEAST_SCALE, MOST_SCALE, Needs, needs, set_text_scale, take, text_scale};
+    use super::{
+        LEAST_SCALE, MOST_SCALE, Needs, OwnNeeds, forget, needs, set_text_scale, take, text_scale,
+    };
 
     #[gpui_kit::test]
     fn less_motion_reaches_gpui_and_an_apps_own_choice_stands_until_the_system_changes(
@@ -281,5 +290,21 @@ mod tests {
         assert_eq!(asked(3., cx), MOST_SCALE);
         assert_eq!(asked(0.5, cx), LEAST_SCALE);
         assert_eq!(asked(f32::NAN, cx), 1., "what is no number asks nothing");
+    }
+
+    /// An app hands its settings on as they are, also where the owner never set one.
+    #[gpui_kit::test]
+    fn nothing_of_ones_own_can_be_said_before_anything_was(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            set_text_scale(None, cx);
+            assert_eq!(text_scale(cx), 1.);
+            set_text_scale(Some(1.5), cx);
+            set_text_scale(None, cx);
+            set_text_scale(None, cx);
+            assert_eq!(text_scale(cx), 1.);
+
+            // `set_needs(None)` forgets the same way; it would read this machine's own settings here.
+            forget::<OwnNeeds>(cx);
+        });
     }
 }

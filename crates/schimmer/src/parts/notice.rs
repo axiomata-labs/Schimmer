@@ -110,6 +110,7 @@ impl RenderOnce for Notice {
         let id = self.id.clone();
         let notice = div()
             .id(self.id)
+            .debug_selector(|| "notice".into())
             // Its words are its own children, each a label a screen reader reads ([`super::words`]).
             .role(if urgent { Role::Alert } else { Role::Status })
             .w_full()
@@ -124,32 +125,44 @@ impl RenderOnce for Notice {
             .border_color(edge)
             .text_color(palette.ink)
             .child(
+                // One line stands in the middle of a taller key beside it; more lines than the key is high begin at
+                // the top, the sign at the first.
                 div()
-                    .flex_none()
-                    .pt(grown(SIGN_DROP))
-                    .child(Icon::new(icon).small().text_color(colour)),
-            )
-            .child(
-                div()
+                    .debug_selector(|| "notice-words".into())
+                    .self_center()
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .flex_col()
-                    .gap(grown(LINE_GAP))
+                    .items_start()
+                    .gap(grown(NOTICE_GAP))
                     .child(
                         div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(super::words((id.clone(), "title"), self.title)),
+                            .flex_none()
+                            .pt(grown(SIGN_DROP))
+                            .child(Icon::new(icon).small().text_color(colour)),
                     )
-                    .when_some(self.text, |words, text| {
-                        words.child(
-                            div()
-                                .text_sm()
-                                .text_color(palette.quiet)
-                                .child(super::words((id.clone(), "text"), text)),
-                        )
-                    }),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(grown(LINE_GAP))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(super::words((id.clone(), "title"), self.title)),
+                            )
+                            .when_some(self.text, |words, text| {
+                                words.child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(palette.quiet)
+                                        .child(super::words((id.clone(), "text"), text)),
+                                )
+                            }),
+                    ),
             )
             .when_some(self.action, |notice, (label, handler)| {
                 notice.child(
@@ -166,5 +179,70 @@ impl RenderOnce for Notice {
             });
         // It fades in where it comes into a page that is already there; at once under less motion.
         comes(ElementId::from((id, "comes")), notice, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Pixels, Render,
+        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
+    };
+
+    use super::{NOTICE_PAD_Y, Notice, NoticeTone};
+    use crate::testing::Opened as _;
+
+    /// A notice with a key, and with a second line where it has a text.
+    struct Page(Option<&'static str>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let notice = Notice::new("notice", NoticeTone::Info, "Neue Fassung");
+            let notice = match self.0 {
+                Some(text) => notice.text(text),
+                None => notice,
+            };
+            div()
+                .w(px(400.))
+                .child(notice.action("Laden", |_, _, _| {}))
+        }
+    }
+
+    /// Where the notice and its words stand.
+    fn stood(
+        text: Option<&'static str>,
+        cx: &mut TestAppContext,
+    ) -> (Bounds<Pixels>, Bounds<Pixels>) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Page(text))
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        (
+            visual.debug_bounds("notice").expect("it is drawn"),
+            visual.debug_bounds("notice-words").expect("they are drawn"),
+        )
+    }
+
+    #[gpui_kit::test]
+    fn one_line_stands_in_the_middle_of_its_key(cx: &mut TestAppContext) {
+        let (notice, words) = stood(None, cx);
+        assert!(words.top() > notice.top() + px(NOTICE_PAD_Y) + px(2.));
+        assert!((words.center().y - notice.center().y).abs() <= px(1.));
+    }
+
+    #[gpui_kit::test]
+    fn more_lines_begin_at_the_top(cx: &mut TestAppContext) {
+        let (notice, words) = stood(Some("Sie ist geladen und wartet auf den Neustart."), cx);
+        // Inside its edge and its room.
+        assert!((words.top() - notice.top() - px(NOTICE_PAD_Y)).abs() <= px(1.));
     }
 }
