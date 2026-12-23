@@ -17,7 +17,7 @@ use super::grown;
 use super::overlay::{SHEET_CORNER, WINDOW_ROOM, sheet};
 use super::popover::turned;
 use super::reading::{interface, interface_px};
-use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
+use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS, is_on_text, keeps_press};
 
 /// A sheet's width unless asked for another, px: room for a form's labels beside its fields.
 const WIDTH: f32 = 560.;
@@ -167,6 +167,10 @@ impl RenderOnce for Sheet {
                         )
                         // A press on the dimmed page never reaches the page behind; the sheet stays unless told.
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            // Text on the sheet lets its press through, for the window's selection to hear.
+                            if is_on_text(cx) {
+                                return;
+                            }
                             cx.stop_propagation();
                             if open && close_on_press_beside {
                                 beside(window, cx);
@@ -187,7 +191,7 @@ impl RenderOnce for Sheet {
                                 .rounded(grown(SHEET_CORNER))
                                 .opacity(shown)
                                 .mt(grown(-DROP * (1. - shown)))
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| keeps_press(cx))
                                 .on_key_down(move |event, window, cx| {
                                     if open && escape_closes && event.keystroke.key == "escape" {
                                         cx.stop_propagation();

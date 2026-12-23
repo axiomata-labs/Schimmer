@@ -12,6 +12,7 @@ use std::rc::Rc;
 use gpui_kit::*;
 
 use super::breaks::Breaks;
+use super::selecting::{Piece, choosable};
 use crate::shell::Palette;
 
 /// How strongly the ground of a place shows that is not the one the reader is at.
@@ -215,24 +216,37 @@ fn place_of(hit: &Range<usize>, layout: &TextLayout) -> Option<Bounds<Pixels>> {
 /// [`super::words`].
 pub(super) fn marked_words(
     id: impl Into<ElementId>,
-    text: SharedString,
+    piece: Piece,
     marks: Hits,
     palette: &Palette,
 ) -> AnyElement {
-    with_marks(&text, marks, palette)
+    let text = piece.text.clone();
+    let (styled, breaks, telling) = set(&text, marks, palette);
+    let layout = styled.layout().clone();
+    div()
+        .relative()
         .id(id)
         .role(Role::Label)
         .aria_value(text)
+        .child(choosable(styled, &layout, breaks, piece))
+        .children(telling)
         .into_any_element()
 }
 
 /// [`marked_words`] in a part that says itself what stands in it.
 pub(super) fn with_marks(text: &str, marks: Hits, palette: &Palette) -> Div {
+    let (styled, _, telling) = set(text, marks, palette);
+    div().relative().child(styled).children(telling)
+}
+
+/// `text` with the places marked, the signs its lines break by, and what tells where the current place stands.
+fn set(text: &str, marks: Hits, palette: &Palette) -> (StyledText, Breaks, Option<AnyElement>) {
     let breaks = Breaks::of(text);
     let marks = marks.drawn(&breaks);
-    let styled = StyledText::new(breaks.text).with_highlights(marks.over(Looks::new(), palette));
+    let styled =
+        StyledText::new(breaks.text.clone()).with_highlights(marks.over(Looks::new(), palette));
     let telling = marks.telling(styled.layout());
-    div().relative().child(styled).children(telling)
+    (styled, breaks, telling)
 }
 
 /// Where `words` stand in `text`, in bytes, one after the other and none over another: letter for letter in any case,

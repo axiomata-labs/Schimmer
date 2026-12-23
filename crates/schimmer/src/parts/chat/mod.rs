@@ -21,10 +21,17 @@
 //! answer once it is whole, not every word of it. Between the messages stands whatever else belongs there
 //! ([`ChatLog::entry`]): the steps of the work ([`super::WorkSteps`]), the dots of an answer to come ([`ChatWriting`]).
 //! What is looked for is marked in the messages ([`ChatMessage::found`]).
+//!
+//! A conversation of hundreds of messages or more is a [`ChatHistory`] instead of the area and the log: it scrolls
+//! itself, draws only the entries in sight, and keeps the reader at what they read whatever comes, goes or folds above
+//! it ([`ChatPlace`]). In both, the text of all messages is one to choose from: a drag goes over as many as one likes,
+//! and ⌘C copies them as they are read. Where the app has other text to choose, it puts it in a
+//! [`super::Selectable`].
 
 mod attachment;
 mod files;
 mod hint;
+mod history;
 mod input;
 mod message;
 mod queue;
@@ -39,6 +46,7 @@ use gpui_kit::{App, ElementId, ScrollHandle, Window};
 
 pub use attachment::ChatAttachment;
 pub use files::ChatFile;
+pub use history::{ChatHistory, ChatPlace};
 pub use input::{ChatInput, INPUT_ROWS};
 pub use message::{ChatLog, ChatMessage, ChatWriting};
 pub use queue::ChatQueued;

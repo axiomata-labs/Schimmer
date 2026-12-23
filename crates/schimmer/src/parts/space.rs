@@ -29,7 +29,7 @@ const THUMB_INSET: f32 = 3.;
 const THUMB_REST: f32 = 0.24;
 const THUMB_HOVER: f32 = 0.4;
 /// How far an arrow scrolls a scroll area, px.
-const SCROLL_STEP: f32 = 40.;
+pub(super) const SCROLL_STEP: f32 = 40.;
 /// How near the end a reader still stands at it, px: the layout rounds, so the end is a little wide.
 const END_SLACK: f32 = 1.;
 /// How far over the bottom the key that brings the end back stands, px.
@@ -60,11 +60,11 @@ enum Height {
     Most(f32),
 }
 
-type Told = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub(super) type Told = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// Whether a reader at `offset` (GPUI's: zero at the top, more negative further down) stands at the end, where the
 /// area could scroll as far as `most`.
-fn at_end(offset: Pixels, most: Pixels) -> bool {
+pub(super) fn at_end(offset: Pixels, most: Pixels) -> bool {
     most + offset <= px(END_SLACK)
 }
 
@@ -200,48 +200,81 @@ pub fn into_sight(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let area = scroll.bounds();
-    let room = area.size.height * SIGHT_SHARE;
-    if place.top() >= area.top() + room && place.bottom() <= area.bottom() - room {
-        return false;
-    }
     let before = scroll.offset();
     let most = scroll.max_offset().y.max(Pixels::ZERO);
-    let down = (before.y + area.center().y - place.center().y).clamp(-most, Pixels::ZERO);
-    if down == before.y {
+    let Some(down) = offset_showing(scroll.bounds(), place, before.y, most) else {
         return false;
-    }
+    };
     scroll.set_offset(point(before.x, down));
     window.defer(cx, |window, _| window.refresh());
     true
 }
 
-/// Tells `told` once the area `id` scrolled by `handle` has been laid out with its reader at the end or away from it,
+/// Whether `place` stands in `area` and not close to its edges.
+pub(super) fn seen_well(area: Bounds<Pixels>, place: Bounds<Pixels>) -> bool {
+    let room = area.size.height * SIGHT_SHARE;
+    place.top() >= area.top() + room && place.bottom() <= area.bottom() - room
+}
+
+/// The offset that brings `place` to the middle of `area`, whose offset is `now` and which scrolls as far as `most`;
+/// none where the place is seen well already or the area cannot scroll nearer to it.
+pub(super) fn offset_showing(
+    area: Bounds<Pixels>,
+    place: Bounds<Pixels>,
+    now: Pixels,
+    most: Pixels,
+) -> Option<Pixels> {
+    if seen_well(area, place) {
+        return None;
+    }
+    let down = (now + area.center().y - place.center().y).clamp(-most, Pixels::ZERO);
+    (down != now).then_some(down)
+}
+
+/// The name a test finds the key by that brings the end back.
+pub(super) const END_KEY: &str = "to-the-end";
+
+/// The key over the bottom of the area `id`, named `name`, that brings its end back as `goes` does.
+pub(super) fn end_key(id: &ElementId, name: SharedString, goes: impl Fn() + 'static) -> AnyElement {
+    div()
+        .debug_selector(|| END_KEY.into())
+        .absolute()
+        .bottom(grown(END_KEY_INSET))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(
+            Key::icon_only((id.clone(), "end"), IconName::ArrowDown, name).on_click(
+                move |_, window, cx| {
+                    cx.stop_propagation();
+                    goes();
+                    window.refresh();
+                },
+            ),
+        )
+        .into_any_element()
+}
+
+/// Tells `told` once the area `id` has been laid out with its reader at the end or away from it, as `at_end` says then,
 /// where that changed.
-fn telling_the_end(
+pub(super) fn telling_the_end(
     id: &ElementId,
-    handle: &ScrollHandle,
-    across: bool,
+    at_end: impl Fn() -> bool + 'static,
     told: Told,
     window: &mut Window,
     cx: &mut App,
-) -> impl IntoElement + use<> {
+) -> AnyElement {
     let last = window
         .use_keyed_state((id.clone(), "told"), cx, |_, _| {
             Rc::new(Cell::new(None::<bool>))
         })
         .read(cx)
         .clone();
-    let handle = handle.clone();
     // Laid out after what scrolls: the offset and the end are this frame's.
     canvas(
         move |_, window, cx| {
-            let (offset, most) = (handle.offset(), handle.max_offset());
-            let now = if across {
-                at_end(offset.x, most.x)
-            } else {
-                at_end(offset.y, most.y)
-            };
+            let now = at_end();
             if last.replace(Some(now)) != Some(now) {
                 window.defer(cx, move |window, cx| told(now, window, cx));
             }
@@ -250,6 +283,7 @@ fn telling_the_end(
     )
     .absolute()
     .size_0()
+    .into_any_element()
 }
 
 impl RenderOnce for ScrollArea {
@@ -260,9 +294,18 @@ impl RenderOnce for ScrollArea {
             .read(cx)
             .clone();
         let handle = self.track.unwrap_or(own);
-        let told = self
-            .on_end
-            .map(|told| telling_the_end(&self.id, &handle, self.across, told, window, cx));
+        let told = self.on_end.map(|told| {
+            let (handle, across) = (handle.clone(), self.across);
+            let now = move || {
+                let (offset, most) = (handle.offset(), handle.max_offset());
+                if across {
+                    at_end(offset.x, most.x)
+                } else {
+                    at_end(offset.y, most.y)
+                }
+            };
+            telling_the_end(&self.id, now, told, window, cx)
+        });
         let bar = dressed(
             if self.across {
                 Scrollbar::horizontal(&handle)
@@ -286,21 +329,7 @@ impl RenderOnce for ScrollArea {
         });
         let end_key = away.map(|end_name| {
             let back = handle.clone();
-            div()
-                .absolute()
-                .bottom(grown(END_KEY_INSET))
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .child(
-                    Key::icon_only((self.id.clone(), "end"), IconName::ArrowDown, end_name)
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            back.scroll_to_bottom();
-                            window.refresh();
-                        }),
-                )
+            end_key(&self.id, end_name, move || back.scroll_to_bottom())
         });
         let focus = super::focus_of(&self.id, window, cx);
         let focused = focus.is_focused(window);

@@ -6,7 +6,7 @@
 //! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
 //! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
 //! `--contrast`; words written in the chat's field that suggests, its list open: `--entry Chat --state Suggestions
-//! --typed /`.
+//! --typed /`; a drag over the page before the picture is taken, to show text that is chosen: `--drag X,Y,X,Y`.
 
 mod groups;
 mod sample;
@@ -14,6 +14,7 @@ mod sample;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::assets::{Assets, IconName};
 use gpui_kit::component::{h_flex, v_flex};
@@ -628,6 +629,18 @@ fn main() {
         eprintln!("--typed wants the words that stand in the chat's field that suggests");
         std::process::exit(2);
     }
+    let drag = value("--drag").map(|places| {
+        let numbers: Option<Vec<f32>> = places.split(',').map(|n| n.trim().parse().ok()).collect();
+        match numbers.as_deref() {
+            Some(&[from_x, from_y, to_x, to_y]) => {
+                (point(px(from_x), px(from_y)), point(px(to_x), px(to_y)))
+            }
+            _ => {
+                eprintln!("--drag wants where it begins and ends, in the window's pixels: X,Y,X,Y");
+                std::process::exit(2);
+            }
+        }
+    });
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -698,6 +711,7 @@ fn main() {
         folding,
         detail,
         typed,
+        drag,
         only,
         only_state,
         desk: shot.is_some(),
@@ -756,6 +770,8 @@ struct Start {
     detail: Option<String>,
     /// What is written in the chat's field that suggests, the focus in it: the list for it stands open.
     typed: Option<String>,
+    /// Where the pointer is dragged from and to once the page stands.
+    drag: Option<(Point<Pixels>, Point<Pixels>)>,
     only: Option<String>,
     only_state: Option<String>,
     /// A picture is taken: the painted desktop lies behind the glass.
@@ -777,6 +793,7 @@ impl Start {
             folding,
             detail,
             typed,
+            drag,
             only,
             only_state,
             desk,
@@ -859,8 +876,51 @@ impl Start {
                 }
             })
         });
-        handle_of(opened, cx)
+        let opened = handle_of(opened, cx);
+        let Some((from, to)) = drag else {
+            return opened;
+        };
+        cx.spawn(async move |cx| {
+            let window = opened.await?;
+            cx.spawn(async move |cx| {
+                for event in dragged(from, to) {
+                    // Each is answered in a frame of its own, as a hand's are.
+                    cx.background_executor().timer(STANDS).await;
+                    window.update(cx, |_, window, cx| window.dispatch_event(event, cx))?;
+                }
+                Result::<()>::Ok(())
+            })
+            .detach();
+            Ok(window)
+        })
     }
+}
+
+/// How long the page is given to stand before the pointer comes, and between what it does.
+const STANDS: Duration = Duration::from_millis(130);
+
+/// What a hand does that drags with the left button.
+fn dragged(from: Point<Pixels>, to: Point<Pixels>) -> [PlatformInput; 3] {
+    let button = MouseButton::Left;
+    [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position: from,
+            click_count: 1,
+            ..Default::default()
+        }),
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position: to,
+            pressed_button: Some(button),
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position: to,
+            click_count: 1,
+            ..Default::default()
+        }),
+    ]
 }
 
 /// The window `opened` ends with, without its view.

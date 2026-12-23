@@ -64,6 +64,17 @@ impl Breaks {
         }
     }
 
+    /// Where the byte `drawn` of what is drawn stands in the text as it was: the inverse of [`Self::range`].
+    pub(super) fn given(&self, drawn: usize) -> usize {
+        let before = self
+            .signs
+            .iter()
+            .enumerate()
+            .take_while(|(count, sign)| **sign + count * SIGN < drawn)
+            .count();
+        drawn - before * SIGN
+    }
+
     /// Where `range` of the text as it was stands in what is drawn, without the signs at its ends.
     pub(super) fn range(&self, range: &Range<usize>) -> Range<usize> {
         let before = |end: usize| self.signs.partition_point(|sign| *sign < end);
@@ -209,6 +220,22 @@ mod tests {
         ] {
             assert_eq!(breaks.text[breaks.range(&range)], letters, "{range:?}");
         }
+    }
+
+    #[test]
+    fn a_letter_of_what_is_drawn_is_the_same_in_the_text() {
+        let text = "ä /cd --all x";
+        let breaks = Breaks::of(text);
+        for (at, _) in text.char_indices() {
+            let drawn = breaks.range(&(at..text.len())).start;
+            assert_eq!(breaks.given(drawn), at);
+        }
+        assert_eq!(breaks.given(breaks.text.len()), text.len());
+        assert_eq!(
+            Breaks::default().given(7),
+            7,
+            "without signs it is the same"
+        );
     }
 
     #[test]

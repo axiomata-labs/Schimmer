@@ -36,17 +36,19 @@ shows every part in its states with its code — each sample's body is the code 
   sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's messages and the
   field they are written in (`ChatMessage`, `ChatInput` — which also speaks into work under way, shows what waits for
   its end (`ChatQueued`), lists what the app finds for a word behind a sign, `/` or `@` (`ChatSuggestion`), brings
-  earlier messages back and takes files), steps of work that unfold what came of them (`WorkSteps`), words looked for
-  and marked in Markdown, code and messages (`Sought`, `into_sight` to go to one), a media
-  player's controls and a video's surface
+  earlier messages back and takes files; `ChatHistory` for a long one, which draws only what is in sight and keeps the
+  reader's place, `ChatPlace`), text to choose and copy over paragraphs and messages (`Selectable`; a conversation has
+  it by itself), steps of work that unfold what came of them (`WorkSteps`), words looked for and marked in Markdown,
+  code and messages (`Sought`, `into_sight` to go to one), a media player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
   finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), content in a typeface and a
   size of its own (`Reading`, `parts/reading.rs`; what opens out of it is wrapped in `reading::interface`) and a picker
   of typefaces (`FontPicker`, from `font::families`), a picture to crop
-  (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, its lines of code in
-  `parts/lines.rs`, which the editor shares; an app's own schemes of code over them, `shell::code_theme`), a graph of
-  what comes after what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and
-  down, groups of tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`), a terminal's screen
+  (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, long lines scrolled across or broken, moved
+  by the app with a `DiffPlace`; its lines of code in `parts/lines.rs`, which the editor shares; an app's own schemes of
+  code over them, `shell::code_theme`), a graph of what comes after what (`GraphView`, laid out in columns on a
+  `Plane`), a studio's panes as a tree — splits across and down, groups of tabs, a tab dragged to a group's edge splits
+  it (`Panes`, `parts/panes.rs`), a terminal's screen
   (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no process
   in Schimmer; a link or a path in its text ⌘-clicked told, `TermInput::OpenPath`), an editor's surface
   (`parts::editor`, feature `editor`: the rows an app's core laid out, drawn, and its keys, text, mouse and size told —

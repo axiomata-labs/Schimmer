@@ -9,12 +9,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{ChatAttachment, PIECE_GAP};
+use crate::parts::selecting::{Ground, Piece, area};
 use crate::parts::sought::marked_words;
 use crate::parts::{Markdown, Sought, grown, reading};
 use crate::shell::Palette;
 
 /// The room between one message and the next, px.
-const MESSAGE_GAP: f32 = 18.;
+pub(super) const MESSAGE_GAP: f32 = 18.;
 /// How much of the log's width the reader's own message takes at most.
 const MINE_WIDTH: f32 = 0.8;
 /// The room inside the well of the reader's own message, and its corner, px.
@@ -162,9 +163,13 @@ impl RenderOnce for ChatMessage {
                     .sought
                     .map(|sought| sought.hits(&self.source, 0))
                     .unwrap_or_default();
+                let piece = Piece {
+                    text: self.source,
+                    ..Piece::default()
+                };
                 return div()
                     .font_family(reading::family(cx))
-                    .child(marked_words(id, self.source, hits, &palette))
+                    .child(marked_words(id, piece, hits, &palette))
                     .into_any_element();
             }
             Markdown::new(id, self.source)
@@ -337,8 +342,9 @@ impl ChatLog {
 }
 
 impl RenderOnce for ChatLog {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div()
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ground = Ground::of(&self.id, window, cx);
+        let log = div()
             .id(self.id.clone())
             .role(Role::Log)
             .aria_label(self.name)
@@ -363,7 +369,8 @@ impl RenderOnce for ChatLog {
                     .absolute()
                     .size_0()
                     .overflow_hidden()
-            }))
+            }));
+        area(&ground, log)
     }
 }
 

@@ -26,7 +26,9 @@ use gpui_kit::base::slider::SliderState;
 use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
-use schimmer::parts::{ChatAsk, ChatInput, ColumnLayout, DiffLayout, NaiveDate, Order, SortMove};
+use schimmer::parts::{
+    ChatAsk, ChatInput, ChatPlace, ColumnLayout, DiffLayout, DiffPlace, NaiveDate, Order, SortMove,
+};
 
 use crate::Catalog;
 
@@ -128,6 +130,8 @@ pub struct Store {
     pub diff_layout: DiffLayout,
     pub diff_unfolded: bool,
     pub diff_said: SharedString,
+    /// Where the reader stands in the diff the app moves.
+    pub diff_place: DiffPlace,
     pub diffs: tools::Diffs,
     /// The graph sample's chosen node, what opening one said, and the plans it shows.
     pub graph_chosen: Option<u64>,
@@ -203,6 +207,9 @@ pub struct Store {
     /// Which of the messages sent the field shows again, counted from the last, and what was written before.
     pub chat_recalled: usize,
     pub chat_draft: SharedString,
+    /// The long conversation: the number of the first message loaded, and where the reader stands in it.
+    pub long_first: usize,
+    pub long_place: ChatPlace,
     /// The conversation with steps: which of them stand unfolded.
     pub steps_open: BTreeSet<usize>,
     /// The search in a conversation: its field, which place it is at, whether that is to be brought into sight, and
@@ -386,6 +393,7 @@ impl Store {
             diff_layout: DiffLayout::Unified,
             diff_unfolded: false,
             diff_said: "A change's key says here what it did.".into(),
+            diff_place: DiffPlace::new(),
             diffs: tools::Diffs::new(),
             graph_chosen: None,
             graph_said: "Enter or a double click opens a node.".into(),
@@ -462,6 +470,8 @@ impl Store {
                     files: Vec::new(),
                 },
             ],
+            long_first: content::LONG_LOADED,
+            long_place: ChatPlace::new(),
             chat_input: cx.new(|cx| ChatInput::state("Write a message", window, cx)),
             chat_files: Vec::new(),
             chat_busy: false,

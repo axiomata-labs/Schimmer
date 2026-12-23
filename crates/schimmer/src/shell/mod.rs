@@ -1558,6 +1558,10 @@ impl RenderOnce for Shell {
             })
             // A gap belongs to the window (Q17): a click there closes a drawer, a drag moves the window.
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                // Text on a slab lets its press through, for the window's selection to hear.
+                if is_on_text(cx) {
+                    return;
+                }
                 let had = gap_state.update(cx, |state, cx| {
                     let had = state.drawer.take().is_some();
                     if had {
@@ -1827,7 +1831,7 @@ fn slab_view(
         .when_some(width, |slab, width| slab.w(px(width)))
         .when(width.is_none(), |slab| slab.size_full())
         // A click on a slab is the slab's: it moves no window and closes no drawer.
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| keeps_press(cx))
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
@@ -2001,7 +2005,7 @@ fn float_view(float: Float, palette: &Palette, spots: &Spots, state: &Entity<Sta
         .text_color(palette.card_ink)
         // A float lying over a grip of the window's edge is the float's: its cursor, not the grip's.
         .cursor_default()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| keeps_press(cx))
         // A right click there is the surface's too: on Linux the gap under it opens the window's menu.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         // On Windows the system asks for the window's parts under the pointer: the gap under it is no title bar here.
@@ -2096,6 +2100,34 @@ impl Global for Still {}
 /// take the pointer's moves itself, so the float it lies in does not move the window (Q10) under it.
 pub fn hold_still(cx: &mut App) {
     cx.set_global(Still(true));
+}
+
+/// Whether the press now under way is on text the pointer chooses ([`press_on_text`]).
+struct OnText(bool);
+
+impl Global for OnText {}
+
+/// Says that the press now under way is on text the pointer chooses. gpui-base's selection hears a press last of all, at
+/// the window's root: the surfaces on its way there, which keep their presses to themselves, let this one through
+/// ([`keeps_press`]).
+pub(crate) fn press_on_text(cx: &mut App) {
+    hold_still(cx);
+    cx.set_global(OnText(true));
+    // Once everybody heard this press.
+    cx.defer(|cx| cx.set_global(OnText(false)));
+}
+
+/// Whether the press now under way is on text the pointer chooses: then it does nothing to what lies under the text.
+pub(crate) fn is_on_text(cx: &App) -> bool {
+    cx.try_global::<OnText>().is_some_and(|on| on.0)
+}
+
+/// Keeps a press on a surface from what lies under it, unless it is on text the pointer chooses. What lies under it asks
+/// [`is_on_text`].
+pub(crate) fn keeps_press(cx: &mut App) {
+    if !is_on_text(cx) {
+        cx.stop_propagation();
+    }
 }
 
 /// Lets `surface` move the window (Q10) wherever it is pressed — on its empty part and on its keys alike — once the

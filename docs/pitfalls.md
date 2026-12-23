@@ -274,3 +274,26 @@ red, are kept as the run's artifact.
   before a slash, so `--flag` was torn in two. `parts/breaks.rs` puts U+2060 where no break may be and U+200B where one
   may; both take three bytes, so every range into the text is moved along (`Breaks::range`). In the test text system
   every sign has a letter's width, these two as well: a test's widths must leave room for them.
+- **GPUI's `list` forgets every height when its width changes, the first frame included.** Hints given before are gone
+  too, so its scrollbar counts only what was laid out since. After it was laid out, `with_uniform_item_height` on a
+  clone (the state is shared) gives every other item a height again; it also turns the measured ones into guessed ones,
+  so ask `bounds_for_item` first. The state is on loan while items are laid out: a closure that draws one must not touch
+  it — `window.defer`, or a canvas after the list.
+- **A `list` aligned to the bottom follows its end as long as it has no anchor.** `logical_scroll_top().item_ix` is
+  then the count of its items, `bounds_for_item` gives nothing, and `scroll_by` counts from the wrong place: use
+  `set_offset`. Heights of entries out of sight are kept and may be stale, `remeasure_items` names those that changed.
+- **`scroll_to_reveal_item` goes by the heights known, and those of a row never drawn are guesses.** A row that carries
+  something new stands half out of sight. `parts/diff.rs` looks again after each frame until the row is in sight, a few
+  frames at most (`Held::reaches`).
+- **gpui-base's text selection ends when a part that holds one of its ends is drawn no more.** In a list that draws only
+  what is in sight, the beginning of a choice is gone after a few turns of the wheel. `parts/selecting.rs` hands a whole
+  conversation in as one participant and keeps the places itself: the entry, the piece of text and the letter in one
+  number (`key_of`). ⌘C goes where the focus is, so the area takes the focus once something is chosen in it.
+  What a choice jumps over was never drawn: its entries are asked for their layout once (`request_layout`), not laid
+  out, and say their words. ⌘A over 5,000 messages of Markdown took 0.23 s once (2026-12-23, release), a frame after
+  that 0.4 ms, as without a choice.
+- **A slab keeps every press, so what listens at the window's root never hears one.** gpui-base's text selection begins
+  there: in a test without a shell text was chosen, in an app nothing was. An area whose text can be chosen says so while
+  the press is on its way (`shell::press_on_text`), and every surface with an app's content on it — a slab, a float, a
+  dialog, a sheet — asks before it keeps one (`shell::keeps_press`). Test a part that listens above itself inside a
+  `Shell`.

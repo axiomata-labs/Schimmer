@@ -16,7 +16,9 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::breaks::Breaks;
 use super::lines::Token;
+use super::selecting::{Joint, Piece, choosable};
 use super::{CONTROL_HEIGHT, Key, Sought, grown};
 use crate::shell::{OnCode, Palette};
 
@@ -305,6 +307,7 @@ pub struct CodeView {
     copy: Option<(SharedString, SharedString)>,
     flat: bool,
     sought: Option<Sought>,
+    begins: Piece,
 }
 
 impl CodeView {
@@ -317,7 +320,15 @@ impl CodeView {
             copy: None,
             flat: false,
             sought: None,
+            begins: Piece::default(),
         }
+    }
+
+    /// How it is joined to what stands before it when both are copied, and with which bullet: as `piece`, whose text
+    /// does not count.
+    pub(super) fn begins(mut self, piece: Piece) -> Self {
+        self.begins = piece;
+        self
     }
 
     /// The language it is written in ("rust", "ts", "py", "sh", "toml", "json"): its words are told apart.
@@ -388,6 +399,20 @@ impl RenderOnce for CodeView {
                 let styled = StyledText::new(shown.to_string())
                     .with_highlights(marks.over(highlights, &palette));
                 let telling = marks.telling(styled.layout());
+                let layout = styled.layout().clone();
+                let text = line.to_string().into();
+                let piece = if index == 0 {
+                    Piece {
+                        text,
+                        ..self.begins.clone()
+                    }
+                } else {
+                    Piece {
+                        text,
+                        joint: Joint::Line,
+                        ..Piece::default()
+                    }
+                };
                 // Each line is read as words: a screen reader hears no drawn text by itself.
                 div()
                     .id(index)
@@ -395,7 +420,7 @@ impl RenderOnce for CodeView {
                     .role(Role::Label)
                     .aria_value(SharedString::from(line.to_string()))
                     .whitespace_nowrap()
-                    .child(styled)
+                    .child(choosable(styled, &layout, Breaks::default(), piece))
                     .children(telling)
                     .into_any_element()
             })

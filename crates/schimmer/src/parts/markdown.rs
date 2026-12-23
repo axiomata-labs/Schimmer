@@ -21,6 +21,7 @@ use markdown::mdast::{AlignKind, Code, Node};
 use markdown::{ParseOptions, to_mdast};
 
 use super::breaks::Breaks;
+use super::selecting::{Joint, Piece, choosable, is_choosing};
 use super::sought::{Hits, marked_words};
 use super::{CodeView, Sought, grown, line, reading};
 use crate::ring::KeyedRing as _;
@@ -30,6 +31,8 @@ use crate::shell::Palette;
 const BLOCK_GAP: f32 = 12.;
 const ITEM_GAP: f32 = 4.;
 const LIST_INDENT: f32 = 22.;
+/// How far a list in another is moved in when it is copied, for each it stands in.
+const LIST_COPIED: &str = "  ";
 const QUOTE_PAD: f32 = 14.;
 /// The width of the bar beside a quote, px.
 const QUOTE_BAR: f32 = 3.;
@@ -235,14 +238,14 @@ impl Inline {
 }
 
 impl Inline {
-    /// The words as they are drawn, with the signs in them that say where a line may break.
-    fn drawn(mut self, breaks: Breaks) -> Self {
+    /// The words as they are drawn, with the signs of `breaks` in them that say where a line may break.
+    fn drawn(mut self, breaks: &Breaks) -> Self {
         let looks = self.looks.iter_mut().map(|(range, _)| range);
         let links = self.links.iter_mut().map(|(range, _)| range);
         for range in looks.chain(links).chain(&mut self.code) {
             *range = breaks.range(range);
         }
-        self.text = breaks.text;
+        self.text.clone_from(&breaks.text);
         self
     }
 }
@@ -328,6 +331,11 @@ struct Drawing<'a> {
     sought: Option<Sought>,
     /// How many places were met in the texts drawn so far.
     hits: usize,
+    /// How the next text is copied: after what, and with what before it.
+    joint: Joint,
+    mark: SharedString,
+    /// How deep the list is that is drawn now; none is 0.
+    depth: usize,
 }
 
 impl Drawing<'_> {
@@ -337,6 +345,15 @@ impl Drawing<'_> {
             self.id.clone(),
             SharedString::from(format!("{kind}-{}", self.count)),
         ))
+    }
+
+    /// `text`, the next that is drawn, as it is copied.
+    fn piece(&mut self, text: SharedString) -> Piece {
+        Piece {
+            text,
+            joint: std::mem::take(&mut self.joint),
+            mark: std::mem::take(&mut self.mark),
+        }
     }
 
     /// The places of what is looked for in `text`, the next that is drawn. Every text is met here once, in the order
@@ -357,7 +374,8 @@ impl Drawing<'_> {
         let said = SharedString::from(words.text.clone());
         let breaks = Breaks::of(&words.text);
         let marks = self.marks(&words.text).drawn(&breaks);
-        let words = words.drawn(breaks);
+        let words = words.drawn(&breaks);
+        let piece = self.piece(said.clone());
         let (text, looks) = (words.text, words.looks);
         let mono = cx.theme().mono_font_family.clone();
         let code: Vec<_> = words
@@ -373,12 +391,13 @@ impl Drawing<'_> {
         if words.links.is_empty() {
             let styled = styled(text, marks.over(looks, &self.palette));
             let telling = marks.telling(styled.layout());
+            let layout = styled.layout().clone();
             return div()
                 .id(self.next_id("words"))
                 .relative()
                 .role(Role::Label)
                 .aria_value(said)
-                .child(styled)
+                .child(choosable(styled, &layout, breaks, piece))
                 .children(telling)
                 .into_any_element();
         }
@@ -408,6 +427,7 @@ impl Drawing<'_> {
         }
         let styled = styled(text, marks.over(looks, &self.palette));
         let telling = marks.telling(styled.layout());
+        let layout = styled.layout().clone();
         let (open, key_open) = (Rc::clone(&self.open), Rc::clone(&self.open));
         let (clicked, key_addresses, count) = (addresses.clone(), addresses, ranges.len());
         div()
@@ -432,14 +452,21 @@ impl Drawing<'_> {
                 window.refresh();
             })
             .keyed_ring(focused, window, cx)
-            .child(
+            .child(choosable(
                 InteractiveText::new(id, styled).on_click(ranges, move |index, window, cx| {
+                    // Chosen from one letter of a link to another, it is not clicked.
+                    if is_choosing(window, cx) {
+                        return;
+                    }
                     if let Some(address) = clicked.get(index) {
                         cx.stop_propagation();
                         open(address, window, cx);
                     }
                 }),
-            )
+                &layout,
+                breaks,
+                piece,
+            ))
             .children(telling)
             .into_any_element()
     }
@@ -478,6 +505,8 @@ impl Drawing<'_> {
             Node::Paragraph(paragraph) => self.words(&paragraph.children, window, cx),
             Node::List(list) => {
                 let first = list.start.unwrap_or(1);
+                self.depth += 1;
+                let depth = self.depth;
                 let items: Vec<AnyElement> = list
                     .children
                     .iter()
@@ -493,6 +522,14 @@ impl Drawing<'_> {
                             (None, true) => format!("{}.", first as usize + place).into(),
                             (None, false) => "•".into(),
                         };
+                        // The first item of a list stands apart, as a paragraph does; one in another follows its line.
+                        self.joint = if place == 0 && depth == 1 {
+                            Joint::Paragraph
+                        } else {
+                            Joint::Line
+                        };
+                        let indent = LIST_COPIED.repeat(depth - 1);
+                        self.mark = format!("{indent}{sign} ").into();
                         let blocks = self.blocks(children, window, cx);
                         let item = self.next_id("item");
                         let mark = div()
@@ -532,6 +569,7 @@ impl Drawing<'_> {
                             .into_any_element()
                     })
                     .collect();
+                self.depth -= 1;
                 div()
                     .id(self.next_id("list"))
                     .role(Role::List)
@@ -570,7 +608,9 @@ impl Drawing<'_> {
                 let sought = self.sought.as_ref().map(|sought| sought.after(self.hits));
                 // The code draws its places itself; here they are only counted.
                 self.marks(code_shown(code));
+                let begins = self.piece(SharedString::default());
                 CodeView::new(id, code.value.clone())
+                    .begins(begins)
                     .when_some(sought, CodeView::found)
                     .language(code.lang.clone().unwrap_or_default())
                     .flat(self.flat_code)
@@ -587,14 +627,10 @@ impl Drawing<'_> {
             Node::Table(table) => self.table(&table.children, &table.align, window, cx),
             Node::Html(html) => {
                 let marks = self.marks(&html.value);
+                let piece = self.piece(html.value.clone().into());
                 div()
                     .text_color(palette.quiet)
-                    .child(marked_words(
-                        self.next_id("html"),
-                        html.value.clone().into(),
-                        marks,
-                        &palette,
-                    ))
+                    .child(marked_words(self.next_id("html"), piece, marks, &palette))
                     .into_any_element()
             }
             // Front matter and definitions are not shown.
@@ -629,10 +665,14 @@ impl Drawing<'_> {
                 let cells = node.children().cloned().unwrap_or_default();
                 (0..columns)
                     .map(|column| {
-                        let words = cells
-                            .get(column)
-                            .and_then(Node::children)
-                            .map(|children| self.words(children, window, cx));
+                        let words = cells.get(column).and_then(Node::children).map(|children| {
+                            self.joint = match (row, column) {
+                                (0, 0) => Joint::Paragraph,
+                                (_, 0) => Joint::Line,
+                                _ => Joint::Cell,
+                            };
+                            self.words(children, window, cx)
+                        });
                         // Each cell says where it stands; its words are read inside it.
                         div()
                             .id(self.next_id("cell"))
@@ -711,6 +751,9 @@ impl RenderOnce for Markdown {
             count: 0,
             sought: self.sought,
             hits: 0,
+            joint: Joint::default(),
+            mark: SharedString::default(),
+            depth: 0,
         };
         let blocks = tree
             .as_ref()

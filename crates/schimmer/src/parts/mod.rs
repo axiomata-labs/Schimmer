@@ -76,6 +76,7 @@ mod popover;
 mod progress;
 mod rating;
 mod reading;
+mod selecting;
 mod setting;
 mod sheet;
 mod shortcut;
@@ -105,8 +106,8 @@ pub use breaks::Words;
 pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
 pub use chat::{
-    ChatAsk, ChatAttachment, ChatFile, ChatInput, ChatLog, ChatMessage, ChatQueued, ChatSuggestion,
-    ChatWriting, INPUT_ROWS,
+    ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput, ChatLog, ChatMessage, ChatPlace,
+    ChatQueued, ChatSuggestion, ChatWriting, INPUT_ROWS,
 };
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
@@ -123,8 +124,8 @@ pub use crop::ImageCrop;
 pub use datagrid::{ColumnLayout, DataGrid, GridColumn};
 pub use date::{Calendar, CalendarNames, DateField, TimeField};
 pub use diff::{
-    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffSide, DiffView, DiffWords, HunkAction,
-    SplitRow, Unfold, split_rows,
+    Change, DiffFold, DiffLayout, DiffLine, DiffPlace, DiffRow, DiffSide, DiffView, DiffWords,
+    HunkAction, SplitRow, Unfold, split_rows,
 };
 pub use disclosure::{Accordion, Disclosure};
 pub use drop::{DropTakes, DropZone};
@@ -162,6 +163,7 @@ pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};
 pub use rating::Rating;
 pub use reading::Reading;
+pub use selecting::Selectable;
 pub use setting::SettingRow;
 pub use sheet::Sheet;
 pub use shortcut::ShortcutField;

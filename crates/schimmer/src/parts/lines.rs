@@ -22,6 +22,8 @@ const TYPE_INK: f32 = 0.86;
 const PUNCTUATION_INK: f32 = 0.62;
 /// How strongly a bit of code in prose (Markdown's `code`) is grounded, of the ink.
 const CODE_GROUND: f32 = 0.08;
+/// How strongly chosen text shows: the ink, faint — neutral, as every choice is.
+pub(super) const CHOSEN_WASH: f32 = 0.22;
 /// How thick a link's line is, px.
 const LINK_LINE: f32 = 1.;
 /// How many colours brackets go round in, deeper ones starting again.

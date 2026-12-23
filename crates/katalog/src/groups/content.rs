@@ -5,11 +5,11 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    BarChart, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatInput, ChatLog, ChatMessage,
-    ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey, DropdownKey, FontPicker,
-    Gauge, Heatmap, Key, LineChart, Markdown, MediaNames, MediaPlayer, MenuItem, PieChart, Points,
-    Reading, ScatterChart, ScrollArea, SearchField, Series, Sought, Sparkline, StepState, WorkStep,
-    WorkSteps, grown, into_sight, words as read,
+    BarChart, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput, ChatLog,
+    ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey, DropdownKey,
+    FontPicker, Gauge, Heatmap, Key, LineChart, Markdown, MediaNames, MediaPlayer, MenuItem,
+    PieChart, Points, Reading, ScatterChart, ScrollArea, SearchField, Selectable, Series, Sought,
+    Sparkline, StepState, WorkStep, WorkSteps, grown, into_sight, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -25,8 +25,12 @@ pub fn group() -> Group {
         entries: vec![
             Entry {
                 title: "Markdown",
-                about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter.",
-                states: vec![state!("Text", markdown)],
+                about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter. Where the app wants it, its \
+                        text is chosen with the pointer, over paragraphs, lists, tables and code, and ⌘C copies it.",
+                states: vec![
+                    state!("Text", markdown),
+                    state!("Text to choose", markdown_to_choose),
+                ],
             },
             Entry {
                 title: "Reading",
@@ -40,13 +44,16 @@ pub fn group() -> Group {
                         piece, and the log follows it while you read at the bottom. Enter sends, ⇧Enter breaks \
                         the line, the field grows with it; while a reply is being written, the key stops it, \
                         Enter speaks into the work and ⇥ queues a message for after it. / and @ offer commands \
-                        and files, ↑ and ↓ bring earlier messages back, and files are pasted or dragged in.",
+                        and files, ↑ and ↓ bring earlier messages back, and files are pasted or dragged in. A long \
+                        conversation draws only what is in sight and keeps the place you read, whatever comes \
+                        above it; text is chosen over as many messages as you like.",
                 states: vec![
                     state!("History", chat),
                     state!("At work", chat_at_work),
                     state!("Suggestions", chat_suggestions),
                     state!("With steps", chat_with_steps),
                     state!("Search", chat_search),
+                    state!("Long", chat_long),
                 ],
             },
             Entry {
@@ -98,6 +105,21 @@ fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 "[a link](https://example.org).\n\n- floating slabs\n- parts that are whole",
             ),
         ))
+        .into_any_element()
+}
+
+fn markdown_to_choose(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let words = Markdown::new(
+        "to-choose",
+        concat!(
+            "What is chosen here goes over **everything**, a list too:\n\n- floating slabs\n- parts that are whole\n\n",
+            "| Part | Drawn |\n|---|---|\n| Key | itself |\n| Table | itself |\n\n```rust\nlet palette = ",
+            "Palette::of(cx);\n```\n\nA click on [a link](https://example.org) opens it, a drag chooses its words.",
+        ),
+    );
+    div()
+        .w(grown(520.))
+        .child(Selectable::new("choosing", words))
         .into_any_element()
 }
 
@@ -375,6 +397,73 @@ fn chat_with_steps(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .entry(ChatMessage::theirs("then", "Aurora", "In `key.rs`, in `Key::render`.").unnamed())
         .entry(ChatWriting::new("writing", "Writing"));
     div().w(grown(640.)).child(log).into_any_element()
+}
+
+/// How many messages the long conversation has, how many are not loaded at first, and how many a key loads.
+const LONG_ALL: usize = 5000;
+pub const LONG_LOADED: usize = 4000;
+const LONG_STEP: usize = 500;
+
+/// What message `number` of the long conversation says.
+fn long_said(number: usize) -> String {
+    match number % 6 {
+        0 => format!("{number}: how does a part find its colours?"),
+        1 => "It reads the **palette**:\n\n```rust\nlet palette = Palette::of(cx);\n```".into(),
+        2 => format!("{number}: and on a card?"),
+        3 => "There the palette takes the card's roles:\n\n- `on_card` for its ink\n- `well` for what lies in it".into(),
+        4 => format!("{number}: how long may an answer be?"),
+        _ => "As long as it takes. What is out of sight is not drawn, so a conversation of thousands of messages \
+              scrolls as lightly as a short one, and the place you read stays where it is."
+            .into(),
+    }
+}
+
+fn chat_long(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let first = store.long_first;
+    // Each entry has a key of its own that stays: by it the place is found again when earlier ones are loaded.
+    let keys: Vec<ElementId> = (first..LONG_ALL)
+        .map(|number| ("long", number).into())
+        .collect();
+    let history = ChatHistory::new(
+        "long",
+        "History",
+        "To the latest",
+        keys,
+        move |index, _, _| {
+            let number = first + index;
+            if number.is_multiple_of(2) {
+                ChatMessage::mine("said", "You", long_said(number))
+            } else {
+                ChatMessage::theirs("said", "Aurora", long_said(number)).copy("Copy", "Copied")
+            }
+        },
+    );
+    let load = ctx.set(|store, ()| store.long_first = store.long_first.saturating_sub(LONG_STEP));
+    let go = ctx.set(|store, ()| store.long_place.go_to(0));
+    let keys = h_flex()
+        .gap(grown(12.))
+        .child(
+            Key::new("load", "Load 500 earlier")
+                .disabled(first == 0)
+                .on_click(move |_, _, cx| load((), cx)),
+        )
+        .child(Key::new("first", "To the first").on_click(move |_, _, cx| go((), cx)))
+        .child(read("loaded", format!("{} messages", LONG_ALL - first)));
+    div()
+        .w(grown(560.))
+        .h(grown(440.))
+        .flex()
+        .flex_col()
+        .gap(grown(12.))
+        .child(keys)
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(history.track(&store.long_place)),
+        )
+        .into_any_element()
 }
 
 fn chat_search(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {

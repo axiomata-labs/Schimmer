@@ -11,6 +11,10 @@
 //! opens the line; ⌘C copies what is chosen, ⌘A chooses the whole side, Esc lets it go. A screen reader hears each
 //! line as what happened to it, its number and its words ("added, line 12: …").
 //!
+//! A line longer than the view runs out of it and is scrolled across, or is broken ([`DiffView::wraps`]). An app moves
+//! the view from outside — keys of its own while the focus is elsewhere, a comment to bring into sight — with a
+//! [`DiffPlace`].
+//!
 //! The rows' kinds of words ([`Span`]) and their changed words are drawn by [`super::lines`], as the editor will.
 
 use std::cell::{Cell, RefCell};
@@ -25,7 +29,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::lines::{Shown, Span, highlights};
+use super::lines::{CHOSEN_WASH, Shown, Span, highlights};
 use super::space::dressed;
 use super::{Key, focus_of, grown, grown_px, line, words_scale};
 use crate::ring::KeyedRing as _;
@@ -45,8 +49,6 @@ const LEAST_DIGITS: usize = 2;
 const LINE_WASH: f32 = 0.10;
 const GUTTER_WASH: f32 = 0.18;
 const WORD_WASH: f32 = 0.30;
-/// How strongly chosen text shows: the ink, faint — neutral, as every choice is.
-const CHOSEN_WASH: f32 = 0.22;
 /// The line between the sides, px.
 const DIVIDER: f32 = 1.;
 /// How wide a character of code is taken to be, of the size, where the typeface cannot say.
@@ -62,6 +64,11 @@ const CODE_SIZE: f32 = 0.875;
 const ACROSS_STEP: f32 = 40.;
 /// How many rows beyond the window are built, so a quick scroll does not show empty rows.
 const OVERDRAW_ROWS: f32 = 20.;
+/// In how many frames a row is brought into sight at most: its height, and that of what stands before it, is known only
+/// once it was laid out.
+const REACH_FRAMES: u8 = 4;
+/// How far a row may stand over the edge and is still wholly in sight, px: the layout rounds.
+const EDGE_SLACK: f32 = 1.;
 
 /// What happened to a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,6 +343,63 @@ impl Default for DiffWords {
 type Told<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 type Inserted = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
+/// What an app asked of a [`DiffPlace`].
+#[derive(Clone, Copy, Debug)]
+enum Asked {
+    Start(usize),
+    Reach(usize),
+    Lines(f32),
+    Pages(f32),
+}
+
+/// Where the reader stands in a [`DiffView`], for an app that moves it. The app keeps it, hands it to the view with
+/// [`DiffView::track`] and asks it from a handler; what is asked shows in the next frame, so the app draws again.
+#[derive(Clone, Default)]
+pub struct DiffPlace(Rc<Asks>);
+
+#[derive(Default)]
+struct Asks {
+    asked: RefCell<Vec<Asked>>,
+    top: Cell<Option<usize>>,
+}
+
+impl DiffPlace {
+    /// Where the view opens: at its top.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Goes to row `row`, by its place in the rows: it begins at the top of the view, or as far up as the end allows.
+    pub fn go_to(&self, row: usize) {
+        self.ask(Asked::Start(row));
+    }
+
+    /// Brings row `row` into sight with what the app lays under it ([`DiffView::insert`]), no further than it takes.
+    /// Where the view is too low for both, what is laid under it is seen, or the beginning of what is higher still.
+    pub fn reach(&self, row: usize) {
+        self.ask(Asked::Reach(row));
+    }
+
+    /// Scrolls by `lines`, down where it is more than nothing.
+    pub fn scroll_lines(&self, lines: f32) {
+        self.ask(Asked::Lines(lines));
+    }
+
+    /// Scrolls by `pages`, each as high as the view, down where it is more than nothing.
+    pub fn scroll_pages(&self, pages: f32) {
+        self.ask(Asked::Pages(pages));
+    }
+
+    /// The row at the top of the view when it was last drawn; none before, and none where there are no rows.
+    pub fn top(&self) -> Option<usize> {
+        self.0.top.get()
+    }
+
+    fn ask(&self, asked: Asked) {
+        self.0.asked.borrow_mut().push(asked);
+    }
+}
+
 /// A file's changes. See the module.
 #[derive(IntoElement)]
 pub struct DiffView {
@@ -343,6 +407,8 @@ pub struct DiffView {
     name: SharedString,
     rows: Arc<[DiffRow]>,
     layout: DiffLayout,
+    wraps: bool,
+    place: Option<DiffPlace>,
     split: Option<Arc<[SplitRow]>>,
     actions: Vec<HunkAction>,
     current: Option<usize>,
@@ -369,6 +435,8 @@ impl DiffView {
             name: name.into(),
             rows,
             layout: DiffLayout::Unified,
+            wraps: false,
+            place: None,
             split: None,
             actions: Vec::new(),
             current: None,
@@ -386,6 +454,19 @@ impl DiffView {
     /// Unified or side by side.
     pub fn layout(mut self, layout: DiffLayout) -> Self {
         self.layout = layout;
+        self
+    }
+
+    /// Whether a line longer than the view is broken, its number beside its beginning, instead of being scrolled
+    /// across.
+    pub fn wraps(mut self, wraps: bool) -> Self {
+        self.wraps = wraps;
+        self
+    }
+
+    /// Lets the app move the view with `place`, and ask it where the reader stands.
+    pub fn track(mut self, place: &DiffPlace) -> Self {
+        self.place = Some(place.clone());
         self
     }
 
@@ -589,6 +670,16 @@ struct Held {
     layout: Cell<Option<DiffLayout>>,
     /// The height of a row the list was laid out with: words of another size lay it out anew.
     row: Cell<Pixels>,
+    /// Whether the list was laid out with its long lines broken.
+    wraps: Cell<bool>,
+    /// The width the list had, and how high an item is taken to be until it is laid out.
+    width: Cell<Pixels>,
+    usual: Cell<Pixels>,
+    /// How many items this frame laid out.
+    drawn: Cell<usize>,
+    /// The item on its way into sight, and the frames left for it; how high what the app laid under it is, px.
+    reaching: Cell<Option<(usize, u8)>>,
+    under: Cell<Pixels>,
     items: RefCell<Rc<[Item]>>,
     /// Each row's item.
     item_of: RefCell<Rc<[Option<usize>]>>,
@@ -617,6 +708,12 @@ impl Held {
             split: RefCell::new(None),
             layout: Cell::new(None),
             row: Cell::new(Pixels::ZERO),
+            wraps: Cell::new(false),
+            width: Cell::new(Pixels::ZERO),
+            usual: Cell::new(Pixels::ZERO),
+            drawn: Cell::new(0),
+            reaching: Cell::new(None),
+            under: Cell::new(Pixels::ZERO),
             items: RefCell::new(Rc::new([])),
             item_of: RefCell::new(Rc::new([])),
             across: Cell::new(0.),
@@ -634,6 +731,116 @@ impl Held {
 
     fn current(&self) -> Option<usize> {
         self.asked.get().or(self.seen.get())
+    }
+
+    /// The item that shows row `row`.
+    fn item_with(&self, row: usize) -> Option<usize> {
+        self.item_of.borrow().get(row).copied().flatten()
+    }
+
+    /// What is to be seen of item `item`, and the view round it; none where the item was not laid out. All of the item;
+    /// where the view is too low for it, what the app laid under it, else its beginning.
+    fn wanted(&self, item: usize) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
+        let view = self.list.viewport_bounds();
+        let mut wanted = self.list.bounds_for_item(item)?;
+        let under = self.under.get();
+        if wanted.size.height > view.size.height && under > Pixels::ZERO {
+            wanted.origin.y = wanted.bottom() - under;
+            wanted.size.height = under;
+        }
+        wanted.size.height = wanted.size.height.min(view.size.height);
+        Some((wanted, view))
+    }
+
+    /// Goes to item `item`: it begins at the top of the view.
+    fn goes_to(&self, item: usize) {
+        self.reaching.set(None);
+        self.list.scroll_to(ListOffset {
+            item_ix: item,
+            offset_in_item: Pixels::ZERO,
+        });
+    }
+
+    /// Brings item `item` into sight, as far as it is known where it stands; [`Self::after`] sees to the rest.
+    fn reveals(&self, item: usize) {
+        if !self
+            .wanted(item)
+            .is_some_and(|(wanted, view)| in_sight(wanted, view))
+        {
+            self.list.scroll_to_reveal_item(item);
+        }
+        self.under.set(Pixels::ZERO);
+        self.reaching.set(Some((item, REACH_FRAMES)));
+    }
+
+    /// Does what the app asked of `place` since the last frame.
+    fn answers(&self, place: &DiffPlace) {
+        for asked in place.0.asked.take() {
+            match asked {
+                Asked::Start(row) => {
+                    if let Some(item) = self.item_with(row) {
+                        self.goes_to(item);
+                    }
+                }
+                Asked::Reach(row) => {
+                    if let Some(item) = self.item_with(row) {
+                        self.reveals(item);
+                    }
+                }
+                Asked::Lines(lines) => self.scrolls(self.row.get() * lines),
+                Asked::Pages(pages) => {
+                    self.scrolls(self.list.viewport_bounds().size.height * pages);
+                }
+            }
+        }
+    }
+
+    fn scrolls(&self, by: Pixels) {
+        self.reaching.set(None);
+        self.list.scroll_by(by);
+    }
+
+    /// After the list was laid out: goes on to the row on its way into sight, whose height is known now, and says
+    /// whether that takes another frame.
+    fn after(&self, place: Option<&DiffPlace>) -> bool {
+        let again = self.reaches();
+        let width = self.list.viewport_bounds().size.width;
+        if self.width.replace(width) != width {
+            // The list forgets every height with its width: what was laid out since is all it knows.
+            if self.wraps.get() && self.drawn.get() > 0 {
+                let known = self.list.content_size().height;
+                self.usual.set(known / self.drawn.get() as f32);
+            }
+            // The list is shared: what comes back is the same one.
+            let _ = self.list.clone().with_uniform_item_height(self.usual.get());
+        }
+        if let Some(place) = place {
+            let top = self.list.logical_scroll_top().item_ix;
+            let row = self
+                .items
+                .borrow()
+                .get(top)
+                .and_then(|item| item.rows().next());
+            place.0.top.set(row);
+        }
+        again
+    }
+
+    fn reaches(&self) -> bool {
+        let Some((item, left)) = self.reaching.take() else {
+            return false;
+        };
+        match self.wanted(item) {
+            Some((wanted, view)) if in_sight(wanted, view) => return false,
+            Some((wanted, view)) if wanted.top() < view.top() => {
+                self.list.scroll_by(wanted.top() - view.top());
+            }
+            Some((wanted, view)) => self.list.scroll_by(wanted.bottom() - view.bottom()),
+            None => self.list.scroll_to_reveal_item(item),
+        }
+        self.reaching
+            .set(left.checked_sub(1).map(|left| (item, left)));
+        true
     }
 
     /// How much larger the words stand than their own size, as the rows were last laid out.
@@ -670,7 +877,10 @@ impl Held {
                 Pixels::ZERO
             }
         })?;
-        let at = point(position.x, nearest.bounds.center().y);
+        // Beside the text it is the nearest of its lines, which are more than one where a long one is broken.
+        let text = nearest.layout.bounds();
+        let last = text.bottom() - nearest.layout.line_height() / 2.;
+        let at = point(position.x, position.y.min(last).max(text.top()));
         let shown_at = nearest
             .layout
             .index_for_position(at)
@@ -681,6 +891,12 @@ impl Held {
             at: nearest.shown.to_given(shown_at),
         })
     }
+}
+
+/// Whether what is `wanted` is to be seen in `view`.
+fn in_sight(wanted: Bounds<Pixels>, view: Bounds<Pixels>) -> bool {
+    let slack = px(EDGE_SLACK);
+    wanted.top() >= view.top() - slack && wanted.bottom() <= view.bottom() + slack
 }
 
 /// The across-scrolling of the code, for its scrollbar.
@@ -847,6 +1063,7 @@ struct Drawn {
     font_size: Pixels,
     numbers: f32,
     split: bool,
+    wraps: bool,
     current_item: Option<usize>,
     current_row: Option<usize>,
     actions: Vec<HunkAction>,
@@ -880,6 +1097,7 @@ impl Drawn {
         let Some(&shown) = self.items.get(item) else {
             return div().into_any_element();
         };
+        self.held.drawn.set(self.held.drawn.get() + 1);
         let current = self.current_item == Some(item);
         let rows: Vec<usize> = shown.rows().collect();
         let head = rows.iter().find_map(|row| match self.rows.get(*row) {
@@ -922,7 +1140,23 @@ impl Drawn {
                     .line_height(grown(ROW))
                     .child(body),
             )
-            .children(inserts)
+            .when(!inserts.is_empty(), |row| {
+                let held = Rc::clone(&self.held);
+                row.child(
+                    div().relative().flex().flex_col().children(inserts).child(
+                        canvas(
+                            move |bounds, _, _| {
+                                if held.reaching.get().is_some_and(|(on, _)| on == item) {
+                                    held.under.set(bounds.size.height);
+                                }
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    ),
+                )
+            })
             .into_any_element()
     }
 
@@ -1075,6 +1309,11 @@ impl Drawn {
             .bg(self.palette.ink)
     }
 
+    /// The body of a row of lines: one line high, or as many as its longest is broken into.
+    fn lines(&self) -> Div {
+        div().flex().min_h(grown(ROW))
+    }
+
     /// A line's number in its column, `ground` behind it; a click on it is told.
     fn number(
         self: &Rc<Self>,
@@ -1098,10 +1337,8 @@ impl Drawn {
         div()
             .flex_none()
             .w(grown(self.numbers))
-            .h_full()
             .px(grown(NUMBER_PAD))
             .flex()
-            .items_center()
             .justify_end()
             .when_some(ground, |number, ground| number.bg(ground))
             .text_color(palette.number(current))
@@ -1127,9 +1364,7 @@ impl Drawn {
         div()
             .flex_none()
             .w(grown(SIGN))
-            .h_full()
             .flex()
-            .items_center()
             .justify_center()
             .text_color(ink)
             .child(sign)
@@ -1154,10 +1389,9 @@ impl Drawn {
         let layout = text.layout().clone();
         let held = self.held.clone();
         let drawn = self.clone();
-        div()
+        let code = div()
             .flex_1()
             .min_w_0()
-            .h_full()
             .relative()
             .overflow_hidden()
             .cursor_text()
@@ -1184,35 +1418,34 @@ impl Drawn {
                     window.refresh();
                 },
             )
-            .child(
+            .child(if self.wraps {
+                div().px(grown(CODE_PAD)).whitespace_normal().child(text)
+            } else {
                 div()
                     .absolute()
                     .top_0()
-                    .bottom_0()
                     // How far the code is scrolled is in the window's pixels; the padding grows with the words.
                     .left(grown(CODE_PAD - self.held.across.get() / self.held.words()))
-                    .flex()
-                    .items_center()
                     .whitespace_nowrap()
-                    .child(text),
+                    .child(text)
+            });
+        code.child(
+            canvas(
+                move |bounds, _, _| {
+                    held.code_bounds.set(bounds);
+                    held.laid.borrow_mut().push(Laid {
+                        item,
+                        pane,
+                        shown,
+                        layout,
+                        bounds,
+                    });
+                },
+                |_, (), _, _| {},
             )
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        held.code_bounds.set(bounds);
-                        held.laid.borrow_mut().push(Laid {
-                            item,
-                            pane,
-                            shown,
-                            layout,
-                            bounds,
-                        });
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .absolute()
+            .inset_0(),
+        )
     }
 
     /// Opens row `row`'s line, on `pane`'s side where it is there.
@@ -1240,10 +1473,8 @@ impl Drawn {
         current: bool,
     ) -> AnyElement {
         let washes = self.washes(line.change);
-        div()
+        self.lines()
             .relative()
-            .h(grown(ROW))
-            .flex()
             .when_some(washes, |row, (ground, _, _)| row.bg(ground))
             .child(self.number(row, DiffSide::Old, line.old, washes.map(|w| w.1), current))
             .child(self.number(row, DiffSide::New, line.new, washes.map(|w| w.1), current))
@@ -1269,7 +1500,7 @@ impl Drawn {
             Some(DiffRow::Line(line)) => Some((row, line)),
             _ => None,
         });
-        let half = div().relative().flex_1().min_w_0().h_full().flex();
+        let half = div().relative().flex_1().min_w_0().flex();
         match line {
             None => half.bg(self.palette.well),
             Some((row, line)) => {
@@ -1300,17 +1531,9 @@ impl Drawn {
 
     /// A row side by side.
     fn pair(self: &Rc<Self>, item: usize, old: Option<usize>, new: Option<usize>) -> AnyElement {
-        div()
-            .h(grown(ROW))
-            .flex()
+        self.lines()
             .child(self.half(item, old, DiffSide::Old, new))
-            .child(
-                div()
-                    .flex_none()
-                    .w(grown(DIVIDER))
-                    .h_full()
-                    .bg(line(&self.palette)),
-            )
+            .child(div().flex_none().w(grown(DIVIDER)).bg(line(&self.palette)))
             .child(self.half(item, new, DiffSide::New, old))
             .into_any_element()
     }
@@ -1353,6 +1576,7 @@ impl RenderOnce for DiffView {
         if !(same_rows
             && same_split
             && held.layout.get() == Some(self.layout)
+            && held.wraps.get() == self.wraps
             && held.row.get() == row)
         {
             let (items, item_of) = items_of(&self.rows, self.layout, self.split.as_deref());
@@ -1367,8 +1591,15 @@ impl RenderOnce for DiffView {
                 Some(row) => item_of.get(row).copied().flatten(),
                 None => Some(kept.item_ix),
             };
-            held.list.reset_with_uniform_height(items.len(), row);
+            if !(self.wraps && held.wraps.get() && held.row.get() == row) {
+                held.usual.set(row);
+                // So that the height of a row is worked out again from those that are laid out.
+                held.width.set(Pixels::ZERO);
+            }
+            held.list
+                .reset_with_uniform_height(items.len(), held.usual.get());
             held.row.set(row);
+            held.wraps.set(self.wraps);
             if let Some(top) = top.filter(|top| *top < items.len()) {
                 held.list.scroll_to(ListOffset {
                     item_ix: top,
@@ -1387,7 +1618,12 @@ impl RenderOnce for DiffView {
                 })
                 .max()
                 .unwrap_or(0);
-            held.widest.set(widest as f32 * advance);
+            // Broken lines leave nothing to scroll across.
+            held.widest.set(if self.wraps {
+                0.
+            } else {
+                widest as f32 * advance
+            });
             let digits = self
                 .rows
                 .iter()
@@ -1423,8 +1659,11 @@ impl RenderOnce for DiffView {
                 .and_then(|row| item_of.get(row).copied().flatten())
                 .filter(|_| !first)
             {
-                held.list.scroll_to_reveal_item(item);
+                held.reveals(item);
             }
+        }
+        if let Some(place) = &self.place {
+            held.answers(place);
         }
         let current_row = held.current().filter(|row| *row < self.rows.len());
         let current_item = current_row.and_then(|row| item_of.get(row).copied().flatten());
@@ -1453,6 +1692,7 @@ impl RenderOnce for DiffView {
             // The digits' advance is measured in the window's pixels; the column is drawn grown.
             numbers: digits as f32 * advance / words_scale(window) + 2. * NUMBER_PAD,
             split: self.layout == DiffLayout::Split,
+            wraps: self.wraps,
             current_item,
             current_row,
             actions: self.actions.clone(),
@@ -1466,6 +1706,7 @@ impl RenderOnce for DiffView {
             on_open: self.on_open,
         });
         held.laid.borrow_mut().clear();
+        held.drawn.set(0);
 
         let rows_for_list = drawn.clone();
         let list = list(held.list.clone(), move |item, window, cx| {
@@ -1574,7 +1815,7 @@ impl RenderOnce for DiffView {
                             cx.stop_propagation();
                             let item = if key == "up" { 0 } else { items.len() - 1 };
                             (drawn.ask)(items[item].row_for(pane), window, cx);
-                            held.list.scroll_to_reveal_item(item);
+                            held.reveals(item);
                         }
                         _ => {}
                     }
@@ -1617,7 +1858,7 @@ impl RenderOnce for DiffView {
                             cx.stop_propagation();
                             (drawn.ask)(head, window, cx);
                             if let Some(item) = held.item_of.borrow().get(head).copied().flatten() {
-                                held.list.scroll_to_reveal_item(item);
+                                held.reveals(item);
                             }
                         }
                     }
@@ -1653,7 +1894,7 @@ impl RenderOnce for DiffView {
                         {
                             cx.stop_propagation();
                             (drawn.ask)(items[item].row_for(pane), window, cx);
-                            held.list.scroll_to_reveal_item(item);
+                            held.reveals(item);
                         }
                     }
                 }
@@ -1661,6 +1902,7 @@ impl RenderOnce for DiffView {
         };
 
         let (wheel_held, move_held, up_held) = (held.clone(), held.clone(), held.clone());
+        let (after_held, place) = (held.clone(), self.place);
         let vertical =
             dressed(Scrollbar::vertical(&held.list), &palette).id((self.id.clone(), "down"));
         let horizontal = dressed(Scrollbar::horizontal(&Across(held.clone())), &palette)
@@ -1718,6 +1960,19 @@ impl RenderOnce for DiffView {
                 cx.stop_propagation();
             })
             .child(list)
+            // Before the scrollbars, which are drawn by the heights it sees to.
+            .child(
+                canvas(
+                    move |_, window, cx| {
+                        if after_held.after(place.as_ref()) {
+                            window.defer(cx, |window, _| window.refresh());
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .size_0(),
+            )
             .child(div().absolute().inset_0().child(vertical))
             .child(div().absolute().inset_0().child(horizontal))
             .keyed_ring(focused, window, cx);
@@ -1727,12 +1982,21 @@ impl RenderOnce for DiffView {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use std::sync::Arc;
 
-    use super::{
-        Change, Chosen, DiffFold, DiffLayout, DiffLine, DiffRow, Item, Pane, SplitRow, Spot,
-        chosen_text, items_of, next_head, split_rows, stepped,
+    use gpui_kit::{
+        AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, MouseButton,
+        ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext, Window,
+        WindowOptions, div, point, px,
     };
+
+    use super::{
+        Change, Chosen, DiffFold, DiffLayout, DiffLine, DiffPlace, DiffRow, DiffView, Item, Pane,
+        ROW, SplitRow, Spot, chosen_text, items_of, next_head, split_rows, stepped,
+    };
+    use crate::testing::Opened as _;
 
     fn line(change: Change, text: &str) -> DiffRow {
         DiffRow::Line(DiffLine::new(change, None, None, text))
@@ -1832,5 +2096,222 @@ mod tests {
             head: at(0, 3),
         };
         assert_eq!(chosen_text(chosen, &rows, &items), "ha\nbeta\nga");
+    }
+
+    /// How large the page is, px.
+    const WIDE: f32 = 400.;
+    const HIGH: f32 = 200.;
+    /// How high what an app lays under a row is here, px.
+    const LAID_UNDER: f32 = 90.;
+
+    /// What the page shows, changed by a test between two frames.
+    #[derive(Clone)]
+    struct Shows {
+        rows: Arc<[DiffRow]>,
+        layout: DiffLayout,
+        wraps: bool,
+        under: Option<usize>,
+        width: f32,
+    }
+
+    struct Page {
+        shows: Rc<RefCell<Shows>>,
+        place: DiffPlace,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let shows = self.shows.borrow().clone();
+            let view = DiffView::new("diff", "Changes", shows.rows)
+                .layout(shows.layout)
+                .wraps(shows.wraps)
+                .track(&self.place);
+            let view = match shows.under {
+                Some(row) => view.insert(row, |_, _| {
+                    div()
+                        .h(px(LAID_UNDER))
+                        .debug_selector(|| "under".into())
+                        .into_any_element()
+                }),
+                None => view,
+            };
+            div().w(px(shows.width)).h(px(HIGH)).child(view)
+        }
+    }
+
+    fn opened(
+        shows: Shows,
+        cx: &mut TestAppContext,
+    ) -> (Rc<RefCell<Shows>>, DiffPlace, VisualTestContext) {
+        let (shows, place) = (Rc::new(RefCell::new(shows)), DiffPlace::new());
+        let page = Page {
+            shows: Rc::clone(&shows),
+            place: place.clone(),
+        };
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        again(&mut visual);
+        (shows, place, visual)
+    }
+
+    fn again(visual: &mut VisualTestContext) {
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+    }
+
+    fn many(count: usize, text: impl Fn(usize) -> String) -> Arc<[DiffRow]> {
+        (0..count).map(|at| line(Change::Same, &text(at))).collect()
+    }
+
+    fn short(count: usize) -> Shows {
+        Shows {
+            rows: many(count, |at| format!("line {at}")),
+            layout: DiffLayout::Unified,
+            wraps: false,
+            under: None,
+            width: WIDE,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn an_app_moves_the_view_and_hears_where_it_stands(cx: &mut TestAppContext) {
+        let (_, place, mut visual) = opened(short(500), cx);
+        assert_eq!(place.top(), Some(0));
+        place.go_to(200);
+        again(&mut visual);
+        assert_eq!(place.top(), Some(200));
+        place.scroll_lines(3.);
+        place.scroll_lines(-1.);
+        again(&mut visual);
+        assert_eq!(place.top(), Some(202), "steps asked in one frame add up");
+        // A page is as many rows as are in sight: 200 px of 20 px each.
+        place.scroll_pages(1.);
+        again(&mut visual);
+        assert_eq!(place.top(), Some(212));
+        place.scroll_pages(-100.);
+        again(&mut visual);
+        assert_eq!(place.top(), Some(0), "no further than the beginning");
+        place.scroll_pages(1000.);
+        again(&mut visual);
+        assert_eq!(place.top(), Some(490), "no further than the end");
+        place.go_to(5000);
+        again(&mut visual);
+        assert_eq!(
+            place.top(),
+            Some(490),
+            "a row that is not there moves nothing"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_row_is_brought_into_sight_with_what_is_laid_under_it(cx: &mut TestAppContext) {
+        let (shows, place, mut visual) = opened(short(500), cx);
+        for (row, from) in [(9, 0), (300, 0), (40, 300)] {
+            shows.borrow_mut().under = None;
+            place.go_to(from);
+            again(&mut visual);
+            // What stands under it is new in the frame it is asked for: how high it is, nobody knows yet.
+            shows.borrow_mut().under = Some(row);
+            place.reach(row);
+            again(&mut visual);
+            let under = visual.debug_bounds("under").expect("it is drawn");
+            assert!(
+                under.top() >= px(0.) && under.bottom() <= px(HIGH + 1.),
+                "row {row}: {under:?}"
+            );
+        }
+        // What is in sight already does not move.
+        let top = place.top();
+        place.reach(40);
+        again(&mut visual);
+        assert_eq!(place.top(), top);
+    }
+
+    #[gpui_kit::test]
+    fn long_lines_are_broken_where_the_app_wants_it(cx: &mut TestAppContext) {
+        let long = "let answer = question.of(everything).asked(again);".repeat(4);
+        let rows = many(300, |at| {
+            if at % 2 == 0 {
+                long.clone()
+            } else {
+                format!("line {at}")
+            }
+        });
+        for layout in [DiffLayout::Unified, DiffLayout::Split] {
+            let shows = Shows {
+                rows: Arc::clone(&rows),
+                layout,
+                wraps: false,
+                under: Some(0),
+                width: WIDE,
+            };
+            let (shows, place, mut visual) = opened(shows, cx);
+            let under = |visual: &mut VisualTestContext| {
+                visual.debug_bounds("under").expect("it is drawn").top()
+            };
+            assert_eq!(under(&mut visual), px(ROW), "one line, however long");
+            shows.borrow_mut().wraps = true;
+            again(&mut visual);
+            let broken = under(&mut visual);
+            assert!(broken >= px(3. * ROW), "{layout:?}: {broken:?}");
+            // Wider, it takes fewer lines.
+            shows.borrow_mut().width = 2. * WIDE;
+            again(&mut visual);
+            assert!(under(&mut visual) < broken, "{layout:?}");
+            // A row far down among lines of all heights is found, and so is the end.
+            shows.borrow_mut().under = Some(250);
+            place.reach(250);
+            again(&mut visual);
+            let found = visual.debug_bounds("under").expect("it is in sight");
+            assert!(
+                found.top() >= px(-1.) && found.bottom() <= px(HIGH + 1.),
+                "{layout:?}: {found:?}"
+            );
+            place.go_to(299);
+            again(&mut visual);
+            assert!(place.top().is_some_and(|top| top > 250), "{layout:?}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn text_is_chosen_in_the_lines_a_long_one_is_broken_into(cx: &mut TestAppContext) {
+        let words: Vec<_> = (0..60).map(|at| format!("word{at}")).collect();
+        let shows = Shows {
+            rows: many(1, |_| words.join(" ")),
+            wraps: true,
+            under: Some(0),
+            ..short(0)
+        };
+        let (_, _, mut visual) = opened(shows, cx);
+        let end = visual.debug_bounds("under").expect("it is drawn").top();
+        // From the start of the second line to the end of the last but one.
+        let from = point(px(WIDE / 2.), px(1.5 * ROW));
+        let to = point(px(WIDE - 1.), end - px(1.5 * ROW));
+        visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-c"
+        } else {
+            "ctrl-c"
+        });
+        let text = visual
+            .update(|_, cx| cx.read_from_clipboard())
+            .and_then(|item| item.text())
+            .expect("something is copied");
+        assert!(words.join(" ").contains(&text), "{text}");
+        assert!(text.contains("word20 word21"), "{text}");
+        assert!(
+            !text.contains("word0 ") && !text.contains("word59"),
+            "{text}"
+        );
     }
 }

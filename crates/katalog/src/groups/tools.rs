@@ -12,7 +12,7 @@ use schimmer::parts::editor::{
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
     Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
-    GraphTone, GraphView, GraphWords, Hit, HitGroup, HunkAction, NetworkEdge, NetworkNode,
+    GraphTone, GraphView, GraphWords, Hit, HitGroup, HunkAction, Key, NetworkEdge, NetworkNode,
     NetworkView, SearchHits, Span, Token, Unfold, grown,
 };
 use schimmer::shell::Palette;
@@ -90,7 +90,7 @@ pub fn group() -> Group {
                 title: "Diff",
                 about: "A file's changes, stacked or side by side; changed words marked, gaps folded. ↑ ↓ walk, ⌥↑ ⌥↓ \
                     from change to change, Enter opens the line, ⇧⌘D switches the view, dragging selects text, ⌘C \
-                    copies.",
+                    copies. Long lines are scrolled across or broken, and an app may move the view itself.",
                 states: vec![
                     state!("Unified", diff),
                     state!("Split", diff_split),
@@ -98,6 +98,7 @@ pub fn group() -> Group {
                     state!("With buttons", diff_hunks),
                     state!("Large", diff_large),
                     state!("With comment", diff_insert),
+                    state!("Long lines", diff_long),
                 ],
             },
             Entry {
@@ -1244,6 +1245,45 @@ fn diff_insert(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     )
 }
 
+fn diff_long(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let rows = ctx.store.diffs.long.clone();
+    let commented = rows.len() - 3;
+    let view = DiffView::new("diff-long", "Changes in notes.md", rows)
+        .words(english())
+        .wraps(true)
+        .track(&ctx.store.diff_place)
+        .insert(commented, |_, cx| {
+            let palette = Palette::of(cx);
+            div()
+                .m(grown(COMMENT_ROOM))
+                .p(grown(COMMENT_PAD))
+                .rounded(grown(COMMENT_CORNER))
+                .bg(palette.card)
+                .child("Two sentences would read better here.")
+                .into_any_element()
+        });
+    let down = ctx.set(|store, pages| store.diff_place.scroll_pages(pages));
+    let up = down.clone();
+    let reach = ctx.set(|store, row| store.diff_place.reach(row));
+    div()
+        .flex()
+        .flex_col()
+        .gap(grown(SAID_GAP))
+        .child(
+            div()
+                .flex()
+                .gap(grown(SAID_GAP))
+                .child(Key::new("up", "Page up").on_click(move |_, _, cx| up(-1., cx)))
+                .child(Key::new("down", "Page down").on_click(move |_, _, cx| down(1., cx)))
+                .child(
+                    Key::new("reach", "To the comment")
+                        .on_click(move |_, _, cx| reach(commented, cx)),
+                ),
+        )
+        .child(framed(view))
+        .into_any_element()
+}
+
 /// A diff in a frame of its size.
 fn framed(view: DiffView) -> AnyElement {
     div()
@@ -1281,6 +1321,7 @@ pub struct Diffs {
     pub small: Arc<[DiffRow]>,
     pub folded: Arc<[DiffRow]>,
     pub unfolded: Arc<[DiffRow]>,
+    pub long: Arc<[DiffRow]>,
 }
 
 impl Diffs {
@@ -1289,6 +1330,7 @@ impl Diffs {
             small: rows_of(TAKE_OLD, TAKE_NEW, false).into(),
             folded: rows_of(MIXER_OLD, MIXER_NEW, true).into(),
             unfolded: rows_of(MIXER_OLD, MIXER_NEW, false).into(),
+            long: rows_of(NOTES_OLD, NOTES_NEW, false).into(),
         }
     }
 }
@@ -1366,6 +1408,35 @@ pub fn louder(take: &mut Take, by: f32) {
         *sample = (*sample * by).clamp(-1.0, 1.0);
     }
 }";
+
+const NOTES_OLD: &str = "# Notes on the mixer
+
+A take is trimmed to the longest a take may run before it goes to the mixer, so that no take can hold the others up.
+
+- Each take has a level of its own, from silent to full, and keeps it when another take is added or taken away again.
+- What is louder than full is cut.
+
+The mix is written when the last take has ended. Until then it can be stopped, and what was mixed so far is thrown away.
+
+## Open
+
+- How is a take named that has no name of its own, and who says so: the mixer, or whoever hands the take in?
+- Does the level of a take move at once, or does it glide there within a few milliseconds, so that no click is heard?";
+
+const NOTES_NEW: &str = "# Notes on the mixer
+
+A take is trimmed to the longest a take may run, ten minutes, before it goes to the mixer, so that no take can hold the \
+others up.
+
+- Each take has a level of its own, from silent to full, and keeps it when another take is added or taken away again.
+- What is louder than full is clamped to the range a sample may have, one by one, and never makes the whole mix quieter.
+
+The mix is written when the last take has ended. Until then it can be stopped, and what was mixed so far is thrown away.
+
+## Open
+
+- How is a take named that has no name of its own, and who says so: the mixer, or whoever hands the take in?
+- Does the level of a take glide there within a few milliseconds, so that no click is heard?";
 
 const MIXER_OLD: &str = "use crate::take::Take;
 

@@ -16,7 +16,7 @@ use super::reading::interface;
 use super::space::{dressed, scrolled_by};
 use super::{draw_again, grown, grown_px};
 use crate::motion::{RISE, Turning};
-use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
+use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS, is_on_text, keeps_press};
 
 /// The room inside a popover and a dialog, px.
 const POPOVER_PAD: f32 = 14.;
@@ -411,6 +411,10 @@ impl RenderOnce for Dialog {
                                 .child(crate::shell::floats_dimmed(palette.scrim.opacity(shown))),
                         )
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            // Text on the dialog lets its press through, for the window's selection to hear.
+                            if is_on_text(cx) {
+                                return;
+                            }
                             cx.stop_propagation();
                             if open {
                                 on_scrim(window, cx);
@@ -436,7 +440,7 @@ impl RenderOnce for Dialog {
                                 .opacity(shown)
                                 .mt(grown(RISE * (1. - shown)))
                                 // A press on the dialog is the dialog's: the page behind it is not pressed.
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| keeps_press(cx))
                                 .on_key_down(move |event, window, cx| {
                                     if !open {
                                         return;

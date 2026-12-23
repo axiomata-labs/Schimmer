@@ -53,6 +53,8 @@ shot chat --entry Chat --state History $WIDE
 shot chat-at-work --entry Chat --state "At work" $WIDE
 shot chat-suggestions --light --entry Chat --state Suggestions --typed / $WIDE
 shot chat-search --light --entry Chat --state Search $WIDE
+shot chat-long --entry Chat --state Long --drag 644,412,424,658 $WIDE
+shot diff-long --light --entry Diff --state "Long lines" $WIDE
 shot steps --entry "Steps of work" $WIDE
 shot graph --entry Graph --state Plan $WIDE
 shot network --light --entry Network --state Known --window 1440x1000
