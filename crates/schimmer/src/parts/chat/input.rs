@@ -46,11 +46,17 @@ fn to_send(written: &str) -> Option<SharedString> {
     (!words.is_empty()).then(|| SharedString::from(words.to_owned()))
 }
 
-/// Hands what is written in `field` to `sent` and empties the field; nothing where nothing is written.
-pub(super) fn handing(field: &Entity<TextareaState>, sent: Sent) -> Act {
+/// Hands what is written in `field` to `sent` and empties the field; nothing where nothing is written — unless files
+/// wait (`with_files`): they go without words, too.
+pub(super) fn handing(field: &Entity<TextareaState>, with_files: bool, sent: Sent) -> Act {
     let field = field.clone();
+    // Once until the field is drawn again: the files are the app's to clear, and a second Enter in the same frame
+    // would send a message of nothing.
+    let bare = Cell::new(with_files);
     Rc::new(move |window, cx| {
-        let Some(words) = to_send(&field.read(cx).value()) else {
+        let bare = bare.replace(false);
+        let written = to_send(&field.read(cx).value());
+        let Some(words) = written.or_else(|| bare.then(SharedString::default)) else {
             return;
         };
         // Emptied first: an app that keeps a message back may write it into the field again.
@@ -68,16 +74,19 @@ pub(super) fn handing(field: &Entity<TextareaState>, sent: Sent) -> Act {
 fn taking_back(field: &Entity<TextareaState>, words: SharedString, taken: Act) -> Act {
     let field = field.clone();
     Rc::new(move |window, cx| {
-        field.update(cx, |field, cx| {
-            let joint = if to_send(&field.value()).is_some() {
-                "\n"
-            } else {
-                ""
-            };
-            field.set_selected_range(0..0, cx);
-            field.insert(format!("{words}{joint}"), window, cx);
-            field.set_selected_range(words.len()..words.len(), cx);
-        });
+        // A file that waited without words brings none back: the cursor stays where it is.
+        if !words.is_empty() {
+            field.update(cx, |field, cx| {
+                let joint = if to_send(&field.value()).is_some() {
+                    "\n"
+                } else {
+                    ""
+                };
+                field.set_selected_range(0..0, cx);
+                field.insert(format!("{words}{joint}"), window, cx);
+                field.set_selected_range(words.len()..words.len(), cx);
+            });
+        }
         field.focus_handle(cx).focus(window, cx);
         taken(window, cx);
         window.refresh();
@@ -176,8 +185,8 @@ impl ChatInput {
         self
     }
 
-    /// Called with what was written — without the room round it, never empty — when Enter or the key sends it; the
-    /// field is empty by then.
+    /// Called with what was written — without the room round it — when Enter or the key sends it; the field is empty by
+    /// then. The words are empty only where a file goes without any ([`ChatInput::attachment`]).
     pub fn on_send(mut self, send: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_send = Some(Rc::new(send));
         self
@@ -190,8 +199,8 @@ impl ChatInput {
     }
 
     /// Called with what was written while an answer is being written, for the work under way to take in: Enter does
-    /// it, and a key named `name` ("Mitgeben") that stands before the stop key while something is written. The field is
-    /// empty by then, as with [`ChatInput::on_send`].
+    /// it, and a key named `name` ("Mitgeben") that stands before the stop key while something is written or a file
+    /// waits. The field is empty by then, and the words may be, as with [`ChatInput::on_send`].
     pub fn on_interject(
         mut self,
         name: impl Into<SharedString>,
@@ -202,9 +211,10 @@ impl ChatInput {
     }
 
     /// Called with what was written while an answer is being written, to be sent once it is done: ⇥ does it, and a
-    /// key named `name` ("Anstellen") before the stop key. Only while something is written: in an empty field, and
-    /// while nothing is under way, the Tab key stays what it is. The app keeps what waits and shows it with
-    /// [`ChatInput::queued`]; the field is empty by then.
+    /// key named `name` ("Anstellen") before the stop key. Only while something is written or a file waits: in an
+    /// empty field, and while nothing is under way, the Tab key stays what it is. The app keeps what waits and shows
+    /// it with [`ChatInput::queued`]; the field is empty by then, and the words may be, as with
+    /// [`ChatInput::on_send`].
     pub fn on_queue(
         mut self,
         name: impl Into<SharedString>,
@@ -283,7 +293,9 @@ impl ChatInput {
         self
     }
 
-    /// A file waiting to be sent with the message, over the field; give it [`ChatAttachment::on_remove`].
+    /// A file waiting to be sent with the message, over the field; give it [`ChatAttachment::on_remove`]. It can go
+    /// without words: while one waits, Enter and the keys send from an empty field, too. The app takes it away as it is
+    /// handed the message, not later — once an upload is done, say —: until then another Enter sends it again.
     pub fn attachment(mut self, file: ChatAttachment) -> Self {
         self.files.push(file);
         self
@@ -349,13 +361,19 @@ fn acting(what: &'static str, key: Key, act: Option<Act>) -> Div {
         .child(key)
 }
 
+/// What ⇥ does while the work goes on, and whether files wait: they are queued without words, too.
+struct ToQueue {
+    act: Act,
+    with_files: bool,
+}
+
 /// Answers the keys the field `id` takes before its text does: those of an open list of suggestions, ⇥ to queue what
 /// is written, ⌥↑ to take the last waiting message back.
 fn answer_keys(
     id: &ElementId,
     field: &Entity<TextareaState>,
     listed: Option<Suggestions>,
-    to_queue: Option<Act>,
+    to_queue: Option<ToQueue>,
     last_back: Option<Act>,
     window: &mut Window,
     cx: &mut App,
@@ -377,11 +395,12 @@ fn answer_keys(
             }
             let held = keystroke.modifiers;
             let act = match keystroke.key.as_str() {
-                // In an empty field the Tab key goes on to the next stop, or does whatever it does there.
-                "tab" if !held.modified() && to_send(&field.read(cx).value()).is_some() => {
-                    &to_queue
-                }
-                "up" if held == Modifiers::alt() => &last_back,
+                // With nothing to queue the Tab key goes on to the next stop, or does whatever it does there.
+                "tab" if !held.modified() => to_queue
+                    .as_ref()
+                    .filter(|queue| queue.with_files || to_send(&field.read(cx).value()).is_some())
+                    .map(|queue| &queue.act),
+                "up" if held == Modifiers::alt() => last_back.as_ref(),
                 _ => return false,
             };
             let Some(act) = act else {
@@ -447,15 +466,17 @@ impl RenderOnce for ChatInput {
         // Emptied by the app or by a send (`set_value` tells no change), the field is read here too, so the next
         // change is measured against what is drawn.
         let empty = to_send(&state.read(cx).value()).is_none();
+        let with_files = !self.files.is_empty();
+        let nothing = empty && !with_files;
         let send = self
             .on_send
             .filter(|_| usable && !busy)
-            .map(|send| handing(&state, send));
+            .map(|send| handing(&state, with_files, send));
         // What can be done with the words while the work goes on: a name for its key, and what it does.
         let meanwhile = |asked: Option<(SharedString, Sent)>| {
             asked
                 .filter(|_| usable && busy)
-                .map(|(name, sent)| (name, handing(&state, sent)))
+                .map(|(name, sent)| (name, handing(&state, with_files, sent)))
         };
         let interject = meanwhile(self.interject);
         let queue = meanwhile(self.queue);
@@ -501,7 +522,10 @@ impl RenderOnce for ChatInput {
             .and_then(|(_, queued)| queued.last())
             .and_then(|message| message.take_back.as_ref())
             .map(|(_, act)| Rc::clone(act));
-        let to_queue = queue.as_ref().map(|(_, act)| Rc::clone(act));
+        let to_queue = queue.as_ref().map(|(_, act)| ToQueue {
+            act: Rc::clone(act),
+            with_files,
+        });
         answer_keys(
             &id,
             &state,
@@ -514,15 +538,15 @@ impl RenderOnce for ChatInput {
 
         let focused = state.focus_handle(cx).is_focused(window);
         let keys = if busy {
-            // Only what is written can be handed on.
-            let meanwhile = [queue, interject].map(|act| act.filter(|_| !empty));
+            // Only what is written or waits as a file can be handed on.
+            let meanwhile = [queue, interject].map(|act| act.filter(|_| !nothing));
             let stop = self.on_stop.filter(|_| usable);
             keys_at_work(&id, &state, meanwhile, (self.stop_name, stop), cx)
         } else {
             div().child(acting(
                 "send",
                 Key::icon_only((id.clone(), "send"), IconName::ArrowUp, self.send_name).primary(),
-                send.filter(|_| !empty),
+                send.filter(|_| !nothing),
             ))
         };
         let field = state.clone();
@@ -536,7 +560,7 @@ impl RenderOnce for ChatInput {
                     attach(window, cx);
                 })
         });
-        let files = (!self.files.is_empty()).then(|| {
+        let files = with_files.then(|| {
             div()
                 .flex()
                 .flex_wrap()

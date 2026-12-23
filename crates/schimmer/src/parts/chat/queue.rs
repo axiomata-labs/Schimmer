@@ -8,6 +8,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::*;
 
 use super::Act;
+use crate::lang;
 use crate::parts::{Key, grown};
 use crate::shell::Palette;
 
@@ -34,7 +35,7 @@ pub struct ChatQueued {
 }
 
 impl ChatQueued {
-    /// The waiting message that says `words`. Its `id` stays its own while others come and go: not its place in the
+    /// The waiting message that says `words`; one without any — a file alone — is shown as "Anhang". Its `id` stays its own while others come and go: not its place in the
     /// list, which moves up when the first one's turn comes.
     pub fn new(id: impl Into<ElementId>, words: impl Into<SharedString>) -> Self {
         Self {
@@ -86,6 +87,15 @@ fn on_one_line(words: &str) -> String {
         }
     }
     line
+}
+
+/// What the row of a message saying `words` shows and is called: a message of a file alone has no words of its own.
+fn row_name(words: &SharedString) -> SharedString {
+    if words.trim().is_empty() {
+        lang::words().attachment.into()
+    } else {
+        words.clone()
+    }
 }
 
 /// What the list keeps from frame to frame: where it is scrolled, and how many waited when last drawn.
@@ -148,11 +158,12 @@ pub(super) fn waiting(
                 .debug_selector(move || format!("chat-remove:{index}"))
                 .child(key("remove", IconName::Close, remove))
         });
+        let name = row_name(&message.words);
         div()
             .id(message.id)
             .debug_selector(move || format!("chat-queued:{index}"))
             .role(Role::ListItem)
-            .aria_label(message.words.clone())
+            .aria_label(name.clone())
             .flex()
             .flex_none()
             .items_center()
@@ -171,7 +182,7 @@ pub(super) fn waiting(
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(on_one_line(&message.words)),
+                    .child(on_one_line(&name)),
             )
             .children(take_back)
             .children(remove)
@@ -200,7 +211,15 @@ pub(super) fn waiting(
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_CHARS, on_one_line};
+    use super::{MOST_CHARS, on_one_line, row_name};
+    use crate::lang;
+
+    #[test]
+    fn a_waiting_message_without_words_still_has_a_name() {
+        assert_eq!(row_name(&"Erst".into()), "Erst");
+        assert_eq!(row_name(&"".into()), lang::words().attachment);
+        assert_eq!(row_name(&" \n".into()), lang::words().attachment);
+    }
 
     #[test]
     fn a_waiting_message_stands_on_one_line_and_a_long_one_is_cut() {

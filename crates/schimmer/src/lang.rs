@@ -158,6 +158,8 @@ pub struct Words {
     /// A font picker's field, and what stands under it when no typeface fits.
     pub find_typeface: &'static str,
     pub no_typeface: &'static str,
+    /// What a waiting message without words is shown as: only a file was sent with it.
+    pub attachment: &'static str,
     /// The keys' words off macOS, where they are not signs: the modifiers, then the named keys.
     pub ctrl: &'static str,
     pub alt: &'static str,
@@ -259,6 +261,7 @@ pub static DE: Words = Words {
     swatches: "Vorgaben",
     find_typeface: "Schrift suchen",
     no_typeface: "Keine Schrift passt",
+    attachment: "Anhang",
     ctrl: "Strg",
     alt: "Alt",
     shift: "Umschalt",
@@ -340,6 +343,7 @@ pub static EN: Words = Words {
     swatches: "Presets",
     find_typeface: "Search typefaces",
     no_typeface: "No typeface fits",
+    attachment: "Attachment",
     ctrl: "Ctrl",
     alt: "Alt",
     shift: "Shift",

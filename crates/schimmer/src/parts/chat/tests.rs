@@ -10,7 +10,7 @@ use gpui_kit::{
     VisualTestContext, Window, WindowOptions, div, px,
 };
 
-use super::{ChatAsk, ChatInput, ChatQueued, ChatSuggestion};
+use super::{ChatAsk, ChatAttachment, ChatInput, ChatQueued, ChatSuggestion};
 use crate::testing::Opened as _;
 
 /// What the field told the app.
@@ -64,6 +64,8 @@ struct Room {
     looking: bool,
     disabled: bool,
     hint: SharedString,
+    /// Whether a file waits to be sent.
+    file: bool,
     told: Rc<RefCell<Vec<Told>>>,
 }
 
@@ -98,6 +100,9 @@ impl Render for Room {
             .on_send(tell(Told::Sent))
             .on_stop(move |_, _| stopped.borrow_mut().push(Told::Stopped))
             .queued("Wartet", waiting);
+        if self.file {
+            input = input.attachment(ChatAttachment::new("bild", "Bild.png"));
+        }
         if self.listens {
             input = input
                 .on_interject("Mitgeben", tell(Told::Interjected))
@@ -170,6 +175,7 @@ impl Stage {
                         looking: false,
                         disabled: false,
                         hint: SharedString::default(),
+                        file: false,
                         told: kept,
                     });
                     *making.borrow_mut() = Some(room.clone());
@@ -309,6 +315,53 @@ fn the_keys_for_the_words_come_with_them_and_the_stop_key_never_moves(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn a_file_goes_without_words_and_only_while_it_waits(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(false, true, cx);
+    stage.clicks("chat-key:send");
+    stage.keys("enter");
+    assert_eq!(stage.told(), [], "nothing is there to send");
+
+    stage.change(|room| room.file = true);
+    stage.keys("enter");
+    assert_eq!(stage.told(), [Told::Sent(String::new())]);
+    stage.clicks("chat-key:send");
+    assert_eq!(stage.told(), [Told::Sent(String::new())]);
+    stage.writes("Sieh mal ");
+    stage.keys("enter");
+    assert_eq!(stage.told(), [Told::Sent("Sieh mal".into())]);
+
+    stage.change(|room| room.busy = true);
+    stage.keys("enter");
+    assert_eq!(stage.told(), [Told::Interjected(String::new())]);
+    stage.keys("tab");
+    assert_eq!(stage.told(), [Told::Queued(String::new())]);
+
+    // Taken away, the field is as empty as before: the Tab key goes on to the next stop.
+    stage.change(|room| room.file = false);
+    assert_eq!(stage.at("chat-key:queue"), None);
+    stage.keys("enter");
+    stage.keys("tab");
+    assert_eq!(stage.told(), []);
+}
+
+#[gpui_kit::test]
+fn a_file_is_sent_once_however_often_enter_is_pressed_before_it_is_gone(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(false, true, cx);
+    let input = stage.input();
+    let told = Rc::clone(&stage.told);
+    let act = super::input::handing(
+        &input,
+        true,
+        Rc::new(move |words, _, _| told.borrow_mut().push(Told::Sent(words.to_string()))),
+    );
+    stage.visual.update(|window, cx| {
+        act(window, cx);
+        act(window, cx);
+    });
+    assert_eq!(stage.told(), [Told::Sent(String::new())]);
+}
+
+#[gpui_kit::test]
 fn an_app_that_does_not_listen_meanwhile_gets_the_field_as_it_was(cx: &mut TestAppContext) {
     let mut stage = Stage::new(true, false, cx);
     stage.writes("Ja");
@@ -362,6 +415,17 @@ fn a_waiting_message_comes_back_before_what_is_written_or_goes(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn a_waiting_file_without_words_leaves_what_is_written_as_it_is(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(true, true, cx);
+    stage.change(|room| room.waiting = vec![(1, SharedString::default())]);
+    stage.writes("schon da");
+    stage.keys("alt-up");
+    assert_eq!(stage.told(), [Told::TakenBack(1)]);
+    stage.writes("!");
+    assert_eq!(stage.written(), "schon da!");
+}
+
+#[gpui_kit::test]
 fn many_waiting_messages_scroll_and_a_new_one_comes_into_view(cx: &mut TestAppContext) {
     let mut stage = Stage::new(true, true, cx);
     let wait = |count: usize| {
@@ -386,6 +450,7 @@ fn words_an_app_writes_back_as_it_is_handed_them_stay(cx: &mut TestAppContext) {
     let input = stage.input();
     let act = super::input::handing(
         &input,
+        false,
         Rc::new({
             let input = input.clone();
             move |words, window, cx| {
