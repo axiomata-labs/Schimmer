@@ -440,7 +440,7 @@ fn enter_sends_only_what_needs_nothing_more(cx: &mut TestAppContext) {
     stage.writes("/cl");
     stage.keys("tab");
     assert_eq!(stage.written(), "/clear ");
-    stage.keys("cmd-a backspace");
+    stage.keys("secondary-a backspace");
     stage.told();
     stage.writes("/com");
     stage.keys("enter");
