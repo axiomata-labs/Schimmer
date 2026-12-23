@@ -27,6 +27,30 @@ const DROP_SIGN: f32 = 28.;
 
 type Given = Rc<dyn Fn(Vec<PathBuf>, &mut Window, &mut App)>;
 
+/// Lets files dragged from another window be seen by what holds this, right after a key was pressed, too. GPUI takes
+/// nothing for being under the pointer from a key on until the pointer moves, and files being dragged do not count as
+/// that: who writes, goes to the Finder by the keys and drags a file back would let it go over nothing.
+pub(super) fn sees_files_after_keys() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, (), window, _| {
+            window.on_mouse_event(|event: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture
+                    && cx.has_active_drag()
+                    && window.last_input_was_keyboard()
+                {
+                    let moved = PlatformInput::MouseMove(event.clone());
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_event(moved, cx);
+                    });
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// What the system's dialog lets be chosen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DropTakes {
@@ -162,6 +186,7 @@ impl RenderOnce for DropZone {
                         }
                     })
             })
+            .child(sees_files_after_keys())
             .child(
                 Icon::new(IconName::File)
                     .size(grown(DROP_SIGN))

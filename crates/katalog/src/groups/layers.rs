@@ -4,8 +4,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use schimmer::parts::{
-    Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, Tip, Toast, grown,
-    show_toast, tip,
+    Accordion, ContextMenu, Dialog, Disclosure, Key, MenuItem, Popover, Split, TextField, Tip,
+    Toast, grown, show_toast, tip,
 };
 
 use super::{Ctx, Entry, Group};
@@ -21,7 +21,11 @@ pub fn group() -> Group {
             Entry {
                 title: "Popover and dialog",
                 about: "A sheet at a key; a dialog in the middle over a dimmed page.",
-                states: vec![state!("Popover", popover), state!("Dialog", dialog)],
+                states: vec![
+                    state!("Popover", popover),
+                    state!("Dialog", dialog),
+                    state!("Dialog with a field", naming),
+                ],
             },
             Entry {
                 title: "Toast",
@@ -99,6 +103,27 @@ fn dialog(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 )
                 .open(ctx.store.dialog)
                 .on_close(move |_, cx| close((), cx)),
+        )
+        .into_any_element()
+}
+
+fn naming(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let ask = ctx.set(|store, open| store.naming = open);
+    let (open, keep, close) = (ask.clone(), ask.clone(), ask);
+    let name = &ctx.store.project;
+    div()
+        .child(Key::new("naming-key", "Rename …").on_click(move |_, _, cx| open(true, cx)))
+        .child(
+            Dialog::new("naming", "Rename project")
+                .body(TextField::new(name).name("Name"))
+                .focus_into(name.focus_handle(cx))
+                .key(
+                    Key::new("naming-done", "Rename")
+                        .primary()
+                        .on_click(move |_, _, cx| keep(false, cx)),
+                )
+                .open(ctx.store.naming)
+                .on_close(move |_, cx| close(false, cx)),
         )
         .into_any_element()
 }

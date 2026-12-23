@@ -24,6 +24,7 @@
 
 mod activity;
 mod alive;
+mod breaks;
 mod card;
 mod chart;
 mod chat;
@@ -81,9 +82,11 @@ mod shortcut;
 mod skeleton;
 mod slider;
 mod sort;
+mod sought;
 mod space;
 mod split;
 mod statement;
+mod steps;
 mod structure;
 mod switch;
 mod table;
@@ -98,11 +101,12 @@ mod typeface;
 
 pub use activity::{ActivityEntry, ActivityFeed};
 pub use alive::Alive;
+pub use breaks::Words;
 pub use card::{CARD_CORNER, Card};
 pub use chart::{BarChart, Heatmap, LineChart, PieChart, Points, ScatterChart, Series, Sparkline};
 pub use chat::{
-    ChatAsk, ChatAttachment, ChatInput, ChatLog, ChatMessage, ChatQueued, ChatSuggestion,
-    INPUT_ROWS,
+    ChatAsk, ChatAttachment, ChatFile, ChatInput, ChatLog, ChatMessage, ChatQueued, ChatSuggestion,
+    ChatWriting, INPUT_ROWS,
 };
 pub use check::{Check, Radio, Radios};
 pub use chip::{Badge, BadgeTone, Chip};
@@ -164,9 +168,11 @@ pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;
 pub use sort::{LaneMove, SortBoard, SortItem, SortLane, SortMove};
-pub use space::{AspectRatio, ScrollArea};
+pub use sought::{Sought, hits_in};
+pub use space::{AspectRatio, ScrollArea, into_sight};
 pub use split::{Split, SplitWay};
 pub use statement::{STATEMENT_SIZE, Statement};
+pub use steps::{StepState, WorkStep, WorkSteps};
 pub use structure::{Breadcrumb, LongList, Pagination, Stepper, Tree, TreeItem, TreeMove};
 pub use switch::Switch;
 pub use table::{Column, Order, Table};
@@ -182,8 +188,7 @@ use std::panic::Location;
 
 use gpui_kit::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement as _, Pixels, Rems, SharedString, Styled as _, Text, Window, div,
-    rems,
+    MouseButton, ParentElement as _, Pixels, Rems, SharedString, Styled as _, Window, div, rems,
 };
 
 use crate::shell::{Palette, light_ground};
@@ -272,9 +277,9 @@ impl<E: InteractiveElement> Inert for E {}
 /// plain string in the window — `.child("…")` is seen, not heard —, only of an element with an id and a role: these
 /// are one, read as a label. A part's own words go through it; so do an app's words that say something on their own,
 /// not on a part that names itself — a table's cells, a line in a list, a paragraph of the app's. `id` is unique
-/// among its siblings.
-pub fn words(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Text {
-    Text::new(id.into(), text.into())
+/// among its siblings. A command in it keeps its options and its name whole at a line's end.
+pub fn words(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Words {
+    Words::new(id.into(), text.into())
 }
 
 /// The id of a part's words where the part takes no id: where the app made it and what it says. Two such parts side

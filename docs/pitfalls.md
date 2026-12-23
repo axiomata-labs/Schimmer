@@ -263,3 +263,14 @@ red, are kept as the run's artifact.
   in the first one, where the state is still new to the window — so a test that opens a window at the size it checks
   sees nothing wrong. A part that measures itself in a `canvas` and is laid out by it asks with `parts::draw_again`,
   which waits until the frame is done; its test changes the size after the first frame.
+- **Two highlights over the same letters: which one wins is chance.** `combine_highlights` merges what overlaps in the
+  order of a hash set, so a mark over coloured code had now the code's colour, now its own. `parts/sought.rs` lays its
+  marks over the other looks itself (`Hits::over`), and every stretch of text has one look when GPUI gets it.
+- **After a key press nothing is hovered until the pointer moves, and a file dragged in does not count as moving.**
+  `Hitbox::is_hovered` answers no after a key, so a file dropped on a field just typed in went nowhere.
+  `drop.rs::sees_files_after_keys` sends the pointer's place again once a drag comes in. A test that drops a file
+  without a key press before it sees nothing wrong.
+- **Where a line breaks is the text's to say, with signs of no width.** GPUI breaks after a hyphen and does not break
+  before a slash, so `--flag` was torn in two. `parts/breaks.rs` puts U+2060 where no break may be and U+200B where one
+  may; both take three bytes, so every range into the text is moved along (`Breaks::range`). In the test text system
+  every sign has a letter's width, these two as well: a test's widths must leave room for them.

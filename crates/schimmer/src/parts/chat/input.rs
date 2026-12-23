@@ -12,11 +12,14 @@ use gpui_kit::*;
 
 use super::attachment::FILE_HEIGHT;
 use super::hint::hinted;
+use super::recall::Recall;
 use super::suggest::{Asked, Given, Suggested, Suggestions, suggestions};
 use super::{
-    Act, ChatAsk, ChatAttachment, ChatQueued, ChatSuggestion, PIECE_GAP, queue, scrolled_to_newest,
+    Act, ChatAsk, ChatAttachment, ChatFile, ChatQueued, ChatSuggestion, PIECE_GAP, files, queue,
+    scrolled_to_newest,
 };
 use crate::motion;
+use crate::parts::drop::sees_files_after_keys;
 use crate::parts::field::inked;
 use crate::parts::intercept::intercept_keys;
 use crate::parts::space::scrolled_by;
@@ -132,6 +135,8 @@ pub struct ChatInput {
     hint: Option<SharedString>,
     attach: Option<(SharedString, Act)>,
     files: Vec<ChatAttachment>,
+    given: Option<files::Given>,
+    recall: Recall,
 }
 
 impl ChatInput {
@@ -177,6 +182,8 @@ impl ChatInput {
             hint: None,
             attach: None,
             files: Vec::new(),
+            given: None,
+            recall: Recall::default(),
         }
     }
 
@@ -301,6 +308,38 @@ impl ChatInput {
         self
     }
 
+    /// Called with files pasted into the field or let go over it, for the app to show with [`ChatInput::attachment`]:
+    /// a copied file, a picture in the clipboard, what is dragged from another window. Words are pasted as ever.
+    pub fn on_files(
+        mut self,
+        given: impl Fn(Vec<ChatFile>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.given = Some(Rc::new(given));
+        self
+    }
+
+    /// Called as ↑ is pressed in the field's first row with what is written there: the message before it is what the
+    /// app gives back, and it stands in the field in its place, the cursor at its end. `None` where there is none
+    /// leaves the field as it is. The app keeps the messages, which of them the field shows, and what was written
+    /// before the first came back, for [`ChatInput::on_later`] to bring it again.
+    pub fn on_earlier(
+        mut self,
+        earlier: impl Fn(&str, &mut Window, &mut App) -> Option<SharedString> + 'static,
+    ) -> Self {
+        self.recall.earlier = Some(Rc::new(earlier));
+        self
+    }
+
+    /// Called as ↓ is pressed in the field's last row, as [`ChatInput::on_earlier`] is: the message after it, and
+    /// after the last what was written before the first came back.
+    pub fn on_later(
+        mut self,
+        later: impl Fn(&str, &mut Window, &mut App) -> Option<SharedString> + 'static,
+    ) -> Self {
+        self.recall.later = Some(Rc::new(later));
+        self
+    }
+
     /// A file waiting to be sent with the message, over the field; give it [`ChatAttachment::on_remove`]. It can go
     /// without words: while one waits, Enter and the keys send from an empty field, too. The app takes it away as it is
     /// handed the message, not later — once an upload is done, say —: until then another Enter sends it again.
@@ -413,18 +452,33 @@ struct ToQueue {
     with_files: bool,
 }
 
-/// Answers the keys the field `id` takes before its text does: those of an open list of suggestions, ⇥ to queue what
-/// is written, ⌥↑ to take the last waiting message back.
+/// What the field's keys do before its text takes them.
+struct Answers {
+    /// An open list of suggestions.
+    listed: Option<Suggestions>,
+    /// ⇥ queues what is written.
+    to_queue: Option<ToQueue>,
+    /// ⌥↑ takes the last waiting message back.
+    last_back: Option<Act>,
+    /// ↑ and ↓ bring earlier messages back.
+    recall: Recall,
+}
+
+/// Answers the keys the field `id` takes before its text does.
 fn answer_keys(
     id: &ElementId,
     field: &Entity<TextareaState>,
-    listed: Option<Suggestions>,
-    to_queue: Option<ToQueue>,
-    last_back: Option<Act>,
+    answers: Answers,
     window: &mut Window,
     cx: &mut App,
 ) {
     let field = field.clone();
+    let Answers {
+        listed,
+        to_queue,
+        last_back,
+        recall,
+    } = answers;
     intercept_keys(
         (id.clone(), "keys"),
         window,
@@ -447,7 +501,14 @@ fn answer_keys(
                     .filter(|queue| queue.with_files || to_send(&field.read(cx).value()).is_some())
                     .map(|queue| &queue.act),
                 "up" if held == Modifiers::alt() => last_back.as_ref(),
-                _ => return false,
+                _ => {
+                    let recalled = recall.key(&field, keystroke, window, cx);
+                    // A command that comes back asks for nothing: a list over it would keep the next arrow.
+                    if recalled && let Some(listed) = &listed {
+                        listed.away(cx);
+                    }
+                    return recalled;
+                }
             };
             let Some(act) = act else {
                 return false;
@@ -572,15 +633,17 @@ impl RenderOnce for ChatInput {
             act: Rc::clone(act),
             with_files,
         });
-        answer_keys(
-            &id,
-            &state,
-            suggesting.clone(),
+        let answers = Answers {
+            listed: suggesting.clone(),
             to_queue,
             last_back,
-            window,
-            cx,
-        );
+            recall: if usable {
+                self.recall
+            } else {
+                Recall::default()
+            },
+        };
+        answer_keys(&id, &state, answers, window, cx);
 
         let focused = state.focus_handle(cx).is_focused(window);
         let keys = if busy {
@@ -634,7 +697,10 @@ impl RenderOnce for ChatInput {
             .hint
             .filter(|hint| usable && !hint.is_empty())
             .map(|hint| hinted(&state, hint, palette.quiet));
+        let (pasted, dropped) = (self.given.clone(), self.given.filter(|_| usable));
+        let (lit, into) = (palette.ink, state.clone());
         let well = div()
+            .debug_selector(|| "chat-well".into())
             .relative()
             .flex()
             .flex_col()
@@ -652,6 +718,18 @@ impl RenderOnce for ChatInput {
             .on_action(|_: &Enter, _, _| {})
             // Words are selected by dragging: in a float, that must not move the window.
             .on_mouse_down(MouseButton::Left, |_, _, cx| hold_still(cx))
+            .when_some(dropped, |well, given| {
+                well.drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(lit))
+                    .on_drop(move |paths: &ExternalPaths, window, cx| {
+                        cx.stop_propagation();
+                        let files = files::at(paths);
+                        if !files.is_empty() {
+                            given(files, window, cx);
+                            into.focus_handle(cx).focus(window, cx);
+                        }
+                    })
+                    .child(sees_files_after_keys())
+            })
             .children(files)
             .child(
                 div()
@@ -670,7 +748,17 @@ impl RenderOnce for ChatInput {
                                 Textarea::new(&state)
                                     .appearance(false)
                                     .disabled(self.disabled)
-                                    .aria_label(self.name),
+                                    .aria_label(self.name)
+                                    .when_some(pasted, |area, given| {
+                                        area.on_paste(move |clipboard, window, cx| {
+                                            let files = files::pasted(clipboard);
+                                            let any = !files.is_empty();
+                                            if any {
+                                                given(files, window, cx);
+                                            }
+                                            any
+                                        })
+                                    }),
                             )
                             .children(hint),
                     )

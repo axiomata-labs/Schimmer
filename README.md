@@ -31,6 +31,7 @@ a key to an editor's surface.
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.
+  - Steps of work: what was done, to what and how it stands, each unfolding what came of it (`WorkSteps`).
   - A chat: messages in Markdown, an answer streaming in, and a field that offers commands and files as they are
     written (`/`, `@`), speaks into work under way and queues messages for after it.
   - Boards whose items are dragged into order — lanes of a set width with their own heads, each scrolling its cards,
@@ -109,6 +110,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Chat** — messages in Markdown, attachments, an answer streaming in. | **Graph** — what comes after what, in columns on a plane that zooms. |
 | ![The chat's field while an answer is written: two waiting messages over it, and keys to queue, to say it now and to stop](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/chat-at-work.png) | ![The chat's field with a slash in it: a list of commands over it, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/chat-suggestions.png) |
 | **Chat, at work** — Enter speaks into the work, ⇥ queues a message for after it. | **Chat, suggestions** — commands and files, found as they are written. |
+| ![Steps of work in a frame: a file read, a command that failed with its result unfolded, one refused, one that waits and one that runs](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/steps.png) | ![A search in a conversation: the words looked for marked in sentences and in code, the current place in ink, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/chat-search.png) |
+| **Steps of work** — what was done, to what and how it stands; a step unfolds what came of it. | **Chat, search** — what is looked for is marked in words and code, and the place gone to comes into sight. |
 | ![A network of people and places round one dot in the middle, coloured by group](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/network.png) | ![A board of tasks: lanes with a name and a count, cards with labels in their hues and what is due](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/board.png) |
 | **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width that refuse what may not go there and move by their heads; labels in hues. |
 | ![Panes: code at the left, a terminal at work above a diff at the right, and a tab dragged onto the code's right edge, which marks half of it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/panes.png) | ![A conversation in larger words than its settings above it: a picker of its typeface and a choice of its size, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/reading.png) |

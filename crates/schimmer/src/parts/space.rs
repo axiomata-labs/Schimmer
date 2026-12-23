@@ -34,6 +34,8 @@ const SCROLL_STEP: f32 = 40.;
 const END_SLACK: f32 = 1.;
 /// How far over the bottom the key that brings the end back stands, px.
 const END_KEY_INSET: f32 = 12.;
+/// How far from an area's edges a place is seen well, of its height.
+const SIGHT_SHARE: f32 = 0.125;
 
 /// An area that scrolls, with Schimmer's scrollbar.
 #[derive(IntoElement)]
@@ -186,6 +188,31 @@ pub(super) fn scrolled_by(area: &ScrollHandle, across: bool, key: &str) -> bool 
     } else {
         point(offset.x, to)
     });
+    true
+}
+
+/// Brings `place`, given in the window, into sight in the area that scrolls by `scroll` ([`ScrollArea::track`]): to its
+/// middle, where it is not to be seen well already. Says whether it scrolled; the next frame shows it. Called while the
+/// content is laid out ([`super::Sought::on_place`]) or from a handler, once for each place an app goes to.
+pub fn into_sight(
+    scroll: &ScrollHandle,
+    place: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let area = scroll.bounds();
+    let room = area.size.height * SIGHT_SHARE;
+    if place.top() >= area.top() + room && place.bottom() <= area.bottom() - room {
+        return false;
+    }
+    let before = scroll.offset();
+    let most = scroll.max_offset().y.max(Pixels::ZERO);
+    let down = (before.y + area.center().y - place.center().y).clamp(-most, Pixels::ZERO);
+    if down == before.y {
+        return false;
+    }
+    scroll.set_offset(point(before.x, down));
+    window.defer(cx, |window, _| window.refresh());
     true
 }
 
@@ -362,12 +389,12 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::{
-        AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-        Pixels, Render, ScrollHandle, Styled as _, TestAppContext, VisualTestContext, Window,
-        WindowOptions, div, point, px,
+        AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
+        ParentElement as _, Pixels, Render, ScrollHandle, Styled as _, TestAppContext,
+        VisualTestContext, Window, WindowOptions, div, point, px, size,
     };
 
-    use super::{ScrollArea, at_end};
+    use super::{ScrollArea, at_end, into_sight};
     use crate::testing::Opened as _;
 
     /// A line's height, and the most the area is high, px.
@@ -480,6 +507,30 @@ mod tests {
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();
         assert_eq!(handle.offset().y, px(-120.));
+    }
+
+    #[gpui_kit::test]
+    fn a_place_out_of_sight_comes_to_the_middle_and_one_in_sight_stays(cx: &mut TestAppContext) {
+        let (mut visual, page) = opened(40, cx);
+        let handle = visual.update(|_, cx| page.read(cx).handle.clone());
+        // The line that many lines down, where it stands in the window now.
+        let mut goes_to = |line: f32| {
+            let area = handle.bounds();
+            let top = area.top() + handle.offset().y + px(line * LINE);
+            let place = Bounds::new(point(area.left(), top), size(px(30.), px(LINE)));
+            let scrolled = visual.update(|window, cx| into_sight(&handle, place, window, cx));
+            (scrolled, handle.offset().y)
+        };
+        assert_eq!(goes_to(2.), (false, px(0.)), "seen well");
+        // Its middle to the middle of the area.
+        assert_eq!(goes_to(20.), (true, px(-(20.5 * LINE - MOST / 2.))));
+        assert_eq!(
+            goes_to(39.),
+            (true, px(-(40. * LINE - MOST))),
+            "no further than the end"
+        );
+        assert_eq!(goes_to(39.), (false, px(-(40. * LINE - MOST))));
+        assert_eq!(goes_to(0.), (true, px(0.)));
     }
 
     #[gpui_kit::test]

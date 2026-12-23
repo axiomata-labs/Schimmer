@@ -9,7 +9,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{ChatAttachment, PIECE_GAP};
-use crate::parts::{Markdown, grown};
+use crate::parts::sought::marked_words;
+use crate::parts::{Markdown, Sought, grown, reading};
 use crate::shell::Palette;
 
 /// The room between one message and the next, px.
@@ -52,6 +53,9 @@ pub struct ChatMessage {
     under: Option<AnyElement>,
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
+    named: bool,
+    plain: bool,
+    sought: Option<Sought>,
 }
 
 impl ChatMessage {
@@ -89,7 +93,29 @@ impl ChatMessage {
             under: None,
             copy: None,
             open: None,
+            named: true,
+            plain: false,
+            sought: None,
         }
+    }
+
+    /// Without the name over it: the second and third answer of one turn. A screen reader still hears whose it is.
+    pub fn unnamed(mut self) -> Self {
+        self.named = false;
+        self
+    }
+
+    /// Its words as they were typed, stars and hashes and line ends and all: they are no Markdown.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
+    }
+
+    /// Marks what is looked for in its words. An app counts the places with [`Markdown::hits_in`], and those of a
+    /// [plain](Self::plain) message with [`crate::parts::hits_in`].
+    pub fn found(mut self, sought: Sought) -> Self {
+        self.sought = Some(sought);
+        self
     }
 
     /// It is still being written: three dots follow what has come so far, named `name` for a screen reader
@@ -130,15 +156,28 @@ impl RenderOnce for ChatMessage {
         let palette = Palette::of(cx);
         let mine = self.side == Side::Mine;
         let words = (!self.source.is_empty()).then(|| {
-            Markdown::new((self.id.clone(), "words"), self.source)
+            let id = ElementId::from((self.id.clone(), "words"));
+            if self.plain {
+                let hits = self
+                    .sought
+                    .map(|sought| sought.hits(&self.source, 0))
+                    .unwrap_or_default();
+                return div()
+                    .font_family(reading::family(cx))
+                    .child(marked_words(id, self.source, hits, &palette))
+                    .into_any_element();
+            }
+            Markdown::new(id, self.source)
                 .when_some(self.copy, |words, (name, done)| words.copy(name, done))
                 .when_some(self.open, |words, open| {
                     words.on_link(move |address, window, cx| open(address, window, cx))
                 })
+                .when_some(self.sought, Markdown::found)
+                .into_any_element()
         });
         let dots = self
             .writing
-            .map(|name| Writing::new((self.id.clone(), "writing"), name));
+            .map(|name| ChatWriting::new((self.id.clone(), "writing"), name));
         let files = (!self.files.is_empty()).then(|| {
             div()
                 .flex()
@@ -179,7 +218,7 @@ impl RenderOnce for ChatMessage {
                 }
             })
             .text_color(palette.ink)
-            .when(!mine, |message| {
+            .when(!mine && self.named, |message| {
                 message.child(
                     div()
                         .text_xs()
@@ -201,23 +240,25 @@ fn dot_brightness(delta: f32, index: usize) -> f32 {
     DOT_LEAST + (1. - DOT_LEAST) * rise
 }
 
-/// Three dots that rise and fall in turn: an answer being written. Still under reduced motion.
+/// Three dots that rise and fall in turn: something is being written, before there is a message to show it in
+/// ([`ChatMessage::writing`] has them at its end). Still under reduced motion.
 #[derive(IntoElement)]
-struct Writing {
+pub struct ChatWriting {
     id: ElementId,
     name: SharedString,
 }
 
-impl Writing {
-    fn new(id: impl Into<ElementId>, name: SharedString) -> Self {
+impl ChatWriting {
+    /// The dots, named `name` for a screen reader ("Schreibt").
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            name,
+            name: name.into(),
         }
     }
 }
 
-impl RenderOnce for Writing {
+impl RenderOnce for ChatWriting {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
         let still = cx.reduce_motion();
@@ -245,13 +286,15 @@ impl RenderOnce for Writing {
     }
 }
 
-/// The messages of a conversation, one under the other, as a log a screen reader knows; a short conversation stands at
-/// the bottom. It does not scroll by itself: it stands in a [`crate::parts::ScrollArea`] that follows its end.
+/// The messages of a conversation and what else happens in it, one under the other, as a log a screen reader knows; a
+/// short conversation stands at the bottom. It does not scroll by itself: it stands in a [`crate::parts::ScrollArea`]
+/// that follows its end.
 #[derive(IntoElement)]
 pub struct ChatLog {
     id: ElementId,
     name: SharedString,
-    messages: Vec<ChatMessage>,
+    entries: Vec<AnyElement>,
+    width: Option<f32>,
     announce: Option<SharedString>,
 }
 
@@ -261,14 +304,27 @@ impl ChatLog {
         Self {
             id: id.into(),
             name: name.into(),
-            messages: Vec::new(),
+            entries: Vec::new(),
+            width: None,
             announce: None,
         }
     }
 
-    /// Its messages, oldest first.
-    pub fn messages(mut self, messages: impl IntoIterator<Item = ChatMessage>) -> Self {
-        self.messages.extend(messages);
+    /// Its messages, oldest first, after what it holds already.
+    pub fn messages(self, messages: impl IntoIterator<Item = ChatMessage>) -> Self {
+        messages.into_iter().fold(self, Self::entry)
+    }
+
+    /// What stands next in it, a message or anything else: a step of the work, a note, a day's name.
+    pub fn entry(mut self, entry: impl IntoElement) -> Self {
+        self.entries.push(entry.into_any_element());
+        self
+    }
+
+    /// The most its lines are wide, px at the words' own size: in a wider window the conversation stands in the
+    /// middle. Without it, it is as wide as what holds it.
+    pub fn reading_width(mut self, width: f32) -> Self {
+        self.width = Some(width);
         self
     }
 
@@ -288,12 +344,20 @@ impl RenderOnce for ChatLog {
             .aria_label(self.name)
             .flex()
             .flex_col()
+            .items_center()
             // A short conversation stands at the bottom, by the field, as a long one does.
             .justify_end()
-            .gap(grown(MESSAGE_GAP))
             .w_full()
             .min_h_full()
-            .children(self.messages)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(grown(MESSAGE_GAP))
+                    .w_full()
+                    .when_some(self.width, |lines, width| lines.max_w(grown(width)))
+                    .children(self.entries),
+            )
             .children(self.announce.map(|said| {
                 LiveRegion::new((self.id, "said"), said)
                     .absolute()

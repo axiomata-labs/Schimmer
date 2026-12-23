@@ -150,6 +150,7 @@ fn finder(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 found,
                 "No file matches.",
             )
+            .foot("Files of this project only")
             .open(ctx.store.finding)
             .on_query(move |typed, _, cx| asked(typed.to_string(), cx))
             .on_run(|_, _, _| {})

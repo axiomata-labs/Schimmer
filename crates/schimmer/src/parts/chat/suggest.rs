@@ -310,7 +310,7 @@ impl Suggestions {
     }
 
     /// Puts the list away until something else is written.
-    fn away(&self, cx: &mut App) {
+    pub(super) fn away(&self, cx: &mut App) {
         let text = self.field.read(cx).value();
         self.kept.update(cx, |kept, cx| {
             kept.away_for = Some(text);

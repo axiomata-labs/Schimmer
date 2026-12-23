@@ -35,7 +35,9 @@ shows every part in its states with its code — each sample's body is the code 
   room, colour, Markdown and code, a data grid for many rows, lanes and boards whose items are dragged into order, a
   sheet from the window's top, a plane to draw on that zooms and moves (`Plane`), a conversation's messages and the
   field they are written in (`ChatMessage`, `ChatInput` — which also speaks into work under way, shows what waits for
-  its end (`ChatQueued`) and lists what the app finds for a word behind a sign, `/` or `@` (`ChatSuggestion`)), a media
+  its end (`ChatQueued`), lists what the app finds for a word behind a sign, `/` or `@` (`ChatSuggestion`), brings
+  earlier messages back and takes files), steps of work that unfold what came of them (`WorkSteps`), words looked for
+  and marked in Markdown, code and messages (`Sought`, `into_sight` to go to one), a media
   player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
   finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), content in a typeface and a

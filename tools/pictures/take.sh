@@ -52,6 +52,8 @@ shot colour --entry "Colour picker" $WIDE
 shot chat --entry Chat --state History $WIDE
 shot chat-at-work --entry Chat --state "At work" $WIDE
 shot chat-suggestions --light --entry Chat --state Suggestions --typed / $WIDE
+shot chat-search --light --entry Chat --state Search $WIDE
+shot steps --entry "Steps of work" $WIDE
 shot graph --entry Graph --state Plan $WIDE
 shot network --light --entry Network --state Known --window 1440x1000
 shot board --entry "Drag and drop" --state "Wide board" $WIDE

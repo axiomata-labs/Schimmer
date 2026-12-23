@@ -17,7 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::lines::Token;
-use super::{CONTROL_HEIGHT, Key, grown};
+use super::{CONTROL_HEIGHT, Key, Sought, grown};
 use crate::shell::{OnCode, Palette};
 
 /// How long a copy key shows its tick.
@@ -304,6 +304,7 @@ pub struct CodeView {
     language: SharedString,
     copy: Option<(SharedString, SharedString)>,
     flat: bool,
+    sought: Option<Sought>,
 }
 
 impl CodeView {
@@ -315,6 +316,7 @@ impl CodeView {
             language: SharedString::default(),
             copy: None,
             flat: false,
+            sought: None,
         }
     }
 
@@ -335,6 +337,13 @@ impl CodeView {
         self.flat = flat;
         self
     }
+
+    /// Marks what is looked for in it, line's ends passing for room ([`super::hits_in`] of the code without the empty
+    /// lines at its end).
+    pub fn found(mut self, sought: Sought) -> Self {
+        self.sought = Some(sought);
+        self
+    }
 }
 
 impl RenderOnce for CodeView {
@@ -348,6 +357,10 @@ impl RenderOnce for CodeView {
         let mono = cx.theme().mono_font_family.clone();
         let code = self.code.trim_end_matches('\n');
         let found = tokens(code, &self.language);
+        let marks = self
+            .sought
+            .map(|sought| sought.hits(code, 0))
+            .unwrap_or_default();
         // Each line is drawn on its own, with the pieces that fall in it.
         let mut start = 0;
         let lines: Vec<AnyElement> = code
@@ -369,15 +382,21 @@ impl RenderOnce for CodeView {
                         (from..to, look(*kind, &palette))
                     })
                     .collect();
+                let marks = marks.in_line(&range);
                 // An empty line keeps its height.
                 let shown = if line.is_empty() { " " } else { line };
+                let styled = StyledText::new(shown.to_string())
+                    .with_highlights(marks.over(highlights, &palette));
+                let telling = marks.telling(styled.layout());
                 // Each line is read as words: a screen reader hears no drawn text by itself.
                 div()
                     .id(index)
+                    .relative()
                     .role(Role::Label)
                     .aria_value(SharedString::from(line.to_string()))
                     .whitespace_nowrap()
-                    .child(StyledText::new(shown.to_string()).with_highlights(highlights))
+                    .child(styled)
+                    .children(telling)
                     .into_any_element()
             })
             .collect();

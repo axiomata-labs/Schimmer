@@ -17,10 +17,12 @@ use std::rc::Rc;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use markdown::mdast::{AlignKind, Node};
+use markdown::mdast::{AlignKind, Code, Node};
 use markdown::{ParseOptions, to_mdast};
 
-use super::{CodeView, grown, line, reading};
+use super::breaks::Breaks;
+use super::sought::{Hits, marked_words};
+use super::{CodeView, Sought, grown, line, reading};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -50,6 +52,7 @@ pub struct Markdown {
     open: Option<Opened>,
     flat_code: bool,
     small: bool,
+    sought: Option<Sought>,
 }
 
 impl Markdown {
@@ -62,7 +65,30 @@ impl Markdown {
             open: None,
             flat_code: false,
             small: false,
+            sought: None,
         }
+    }
+
+    /// Marks what is looked for in it, in its words as they are drawn, without the signs of Markdown. Which place is
+    /// the reader's is counted over the whole of it, as [`Self::hits_in`] counts.
+    pub fn found(mut self, sought: Sought) -> Self {
+        self.sought = Some(sought);
+        self
+    }
+
+    /// How many places [`Self::found`] marks in `source` for `words`, paragraph by paragraph from the top, a table's
+    /// cells row by row: none goes over from one into the next. It reads the Markdown anew: an app that asks for a
+    /// long conversation keeps the answer until the words or the text change.
+    pub fn hits_in(source: &str, words: &str) -> usize {
+        let Ok(tree) = to_mdast(source, &ParseOptions::gfm()) else {
+            return 0;
+        };
+        let mut texts = Vec::new();
+        texts_of(tree.children().map_or(&[], Vec::as_slice), &mut texts);
+        texts
+            .iter()
+            .map(|text| super::hits_in(text, words).len())
+            .sum()
     }
 
     /// Set small, as on a card or in a tooltip: its words in the small size, its headings only a step above them.
@@ -208,6 +234,19 @@ impl Inline {
     }
 }
 
+impl Inline {
+    /// The words as they are drawn, with the signs in them that say where a line may break.
+    fn drawn(mut self, breaks: Breaks) -> Self {
+        let looks = self.looks.iter_mut().map(|(range, _)| range);
+        let links = self.links.iter_mut().map(|(range, _)| range);
+        for range in looks.chain(links).chain(&mut self.code) {
+            *range = breaks.range(range);
+        }
+        self.text = breaks.text;
+        self
+    }
+}
+
 impl Marks {
     fn look(self, palette: &Palette) -> HighlightStyle {
         HighlightStyle {
@@ -234,6 +273,48 @@ pub(crate) fn inline(nodes: &[Node], palette: &Palette) -> Inline {
     words
 }
 
+/// The words of `nodes` as [`inline`] gathers them, for looking through them without drawing.
+fn text_of(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Text(text) => text.value.clone(),
+            Node::Break(_) => "\n".to_owned(),
+            Node::InlineCode(code) => code.value.clone(),
+            Node::Image(image) => image.alt.clone(),
+            other => match other.children() {
+                Some(children) => text_of(children),
+                None => other.to_string(),
+            },
+        })
+        .collect()
+}
+
+/// The code of a block as it is shown: without the empty lines at its end.
+fn code_shown(code: &Code) -> &str {
+    code.value.trim_end_matches('\n')
+}
+
+/// The texts of `nodes` in the order [`Drawing::blocks`] draws them, each looked through by itself.
+fn texts_of(nodes: &[Node], texts: &mut Vec<String>) {
+    for node in nodes {
+        match node {
+            Node::Heading(heading) => texts.push(text_of(&heading.children)),
+            Node::Paragraph(paragraph) => texts.push(text_of(&paragraph.children)),
+            Node::Code(code) => texts.push(code_shown(code).to_owned()),
+            Node::Html(html) => texts.push(html.value.clone()),
+            Node::Table(table) => {
+                for row in &table.children {
+                    let cells = row.children().into_iter().flatten().take(table.align.len());
+                    texts.extend(cells.filter_map(Node::children).map(|cell| text_of(cell)));
+                }
+            }
+            Node::Yaml(_) | Node::Toml(_) | Node::Definition(_) => {}
+            other => texts_of(other.children().map_or(&[], Vec::as_slice), texts),
+        }
+    }
+}
+
 /// What a block is drawn with, passed down the tree.
 struct Drawing<'a> {
     id: &'a ElementId,
@@ -244,6 +325,9 @@ struct Drawing<'a> {
     small: bool,
     /// Counts the blocks drawn: each gets an id of its own.
     count: usize,
+    sought: Option<Sought>,
+    /// How many places were met in the texts drawn so far.
+    hits: usize,
 }
 
 impl Drawing<'_> {
@@ -255,9 +339,25 @@ impl Drawing<'_> {
         ))
     }
 
+    /// The places of what is looked for in `text`, the next that is drawn. Every text is met here once, in the order
+    /// [`texts_of`] gives them.
+    fn marks(&mut self, text: &str) -> Hits {
+        let Some(sought) = &self.sought else {
+            return Hits::default();
+        };
+        let marks = sought.hits(text, self.hits);
+        self.hits += marks.count();
+        marks
+    }
+
     /// A paragraph of `nodes`: its words, its looks and its links.
     fn words(&mut self, nodes: &[Node], window: &mut Window, cx: &mut App) -> AnyElement {
         let words = inline(nodes, &self.palette);
+        // Its words as a screen reader reads them: GPUI tells it nothing of drawn text by itself.
+        let said = SharedString::from(words.text.clone());
+        let breaks = Breaks::of(&words.text);
+        let marks = self.marks(&words.text).drawn(&breaks);
+        let words = words.drawn(breaks);
         let (text, looks) = (words.text, words.looks);
         let mono = cx.theme().mono_font_family.clone();
         let code: Vec<_> = words
@@ -271,12 +371,15 @@ impl Drawing<'_> {
                 .with_font_family_overrides(code)
         };
         if words.links.is_empty() {
-            // Its words as a screen reader reads them: GPUI tells it nothing of drawn text by itself.
+            let styled = styled(text, marks.over(looks, &self.palette));
+            let telling = marks.telling(styled.layout());
             return div()
                 .id(self.next_id("words"))
+                .relative()
                 .role(Role::Label)
-                .aria_value(text.clone())
-                .child(styled(text, looks))
+                .aria_value(said)
+                .child(styled)
+                .children(telling)
                 .into_any_element();
         }
         let (ranges, addresses): (Vec<_>, Vec<_>) = words.links.into_iter().unzip();
@@ -289,7 +392,6 @@ impl Drawing<'_> {
             .read(cx)
             .clone();
         let at = lit.get().min(ranges.len() - 1);
-        let said = SharedString::from(text.to_string());
         let mut looks = looks;
         if focused {
             // The lit link wears the well, where the keys are; its words keep their looks, or the lines would shift.
@@ -304,11 +406,13 @@ impl Drawing<'_> {
                 }
             }
         }
-        let styled = styled(text, looks);
+        let styled = styled(text, marks.over(looks, &self.palette));
+        let telling = marks.telling(styled.layout());
         let (open, key_open) = (Rc::clone(&self.open), Rc::clone(&self.open));
         let (clicked, key_addresses, count) = (addresses.clone(), addresses, ranges.len());
         div()
             .id((id.clone(), "keys"))
+            .relative()
             // Read as its words, as a paragraph without links is; its links are opened with the arrows and Enter.
             .role(Role::Label)
             .aria_value(said)
@@ -336,6 +440,7 @@ impl Drawing<'_> {
                     }
                 }),
             )
+            .children(telling)
             .into_any_element()
     }
 
@@ -462,7 +567,11 @@ impl Drawing<'_> {
             }
             Node::Code(code) => {
                 let id = self.next_id("code");
+                let sought = self.sought.as_ref().map(|sought| sought.after(self.hits));
+                // The code draws its places itself; here they are only counted.
+                self.marks(code_shown(code));
                 CodeView::new(id, code.value.clone())
+                    .when_some(sought, CodeView::found)
                     .language(code.lang.clone().unwrap_or_default())
                     .flat(self.flat_code)
                     .when_some(self.copy.clone(), |view, (name, done)| {
@@ -476,10 +585,18 @@ impl Drawing<'_> {
                 .bg(line(&palette))
                 .into_any_element(),
             Node::Table(table) => self.table(&table.children, &table.align, window, cx),
-            Node::Html(html) => div()
-                .text_color(palette.quiet)
-                .child(html.value.clone())
-                .into_any_element(),
+            Node::Html(html) => {
+                let marks = self.marks(&html.value);
+                div()
+                    .text_color(palette.quiet)
+                    .child(marked_words(
+                        self.next_id("html"),
+                        html.value.clone().into(),
+                        marks,
+                        &palette,
+                    ))
+                    .into_any_element()
+            }
             // Front matter and definitions are not shown.
             Node::Yaml(_) | Node::Toml(_) | Node::Definition(_) => return None,
             other => {
@@ -592,6 +709,8 @@ impl RenderOnce for Markdown {
             flat_code: self.flat_code,
             small: self.small,
             count: 0,
+            sought: self.sought,
+            hits: 0,
         };
         let blocks = tree
             .as_ref()
@@ -612,12 +731,19 @@ impl RenderOnce for Markdown {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::TestAppContext;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    use gpui_kit::{
+        AppContext as _, Bounds, Context, IntoElement, Pixels, Render, TestAppContext,
+        VisualTestContext, Window, WindowOptions,
+    };
     use markdown::mdast::Node;
     use markdown::{ParseOptions, to_mdast};
 
-    use super::{inline, opens_by_itself};
+    use super::{Markdown, Sought, inline, opens_by_itself, text_of, texts_of};
     use crate::shell::Palette;
+    use crate::testing::Opened as _;
 
     fn paragraph(source: &str) -> Vec<Node> {
         let tree = to_mdast(source, &ParseOptions::gfm()).expect("GFM reads");
@@ -627,6 +753,116 @@ mod tests {
             .cloned()
             .expect("a block");
         first.children().cloned().unwrap_or_default()
+    }
+
+    /// Every kind of block and of words, "ab" in each.
+    const EVERYTHING: &str = "# Head ab\n\nA **a**b, [li*ab*nk](x) `ab` ![ab](p) <b>ab</b>\\\nab~~ab~~ ab[^1]\n\n\
+        - ab\n  1. ab\n- [x] ab\n\n> ab\n>\n> ab\n\n```rs\nlet ab = \"ab\";\n\n```\n\n---\n\n\
+        | ab | b |\n|---|---|\n| ab | ab | ab |\n| x |\n\n<div>ab</div>\n\n[^1]: ab\n";
+
+    #[gpui_kit::test]
+    fn the_words_looked_through_are_the_words_drawn(cx: &mut TestAppContext) {
+        let palette = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            Palette::of(cx)
+        });
+        fn paragraphs(node: &Node, found: &mut Vec<Vec<Node>>) {
+            let children = node.children().cloned().unwrap_or_default();
+            children.iter().for_each(|child| paragraphs(child, found));
+            if matches!(
+                node,
+                Node::Paragraph(_) | Node::Heading(_) | Node::TableCell(_)
+            ) {
+                found.push(children);
+            }
+        }
+        let tree = to_mdast(EVERYTHING, &ParseOptions::gfm()).expect("GFM reads");
+        let mut found = Vec::new();
+        paragraphs(&tree, &mut found);
+        assert!(found.len() > 8, "{found:?}");
+        for nodes in found {
+            assert_eq!(text_of(&nodes), inline(&nodes, &palette).text);
+        }
+    }
+
+    #[test]
+    fn places_are_counted_block_by_block() {
+        let mut texts = Vec::new();
+        let tree = to_mdast(
+            "a\n\n- b\n\n  c\n- d\n\n|e|f|\n|-|-|\n|g|",
+            &ParseOptions::gfm(),
+        );
+        texts_of(
+            tree.expect("GFM reads").children().expect("blocks"),
+            &mut texts,
+        );
+        assert_eq!(texts, ["a", "b", "c", "d", "e", "f", "g"]);
+        assert_eq!(
+            Markdown::hits_in("**a**b ab\n\nab", "AB"),
+            3,
+            "emphasis splits none"
+        );
+        assert_eq!(
+            Markdown::hits_in("a\n\nb", "a b"),
+            0,
+            "none goes over blocks"
+        );
+        assert_eq!(Markdown::hits_in("a\nb", "a b"), 1, "but over a line's end");
+    }
+
+    /// Code, and words after it, with the place `current` told.
+    struct Looked {
+        current: Rc<Cell<usize>>,
+        told: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    }
+
+    impl Render for Looked {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let told = Rc::clone(&self.told);
+            let sought = Sought::new("ab")
+                .current(self.current.get())
+                .on_place(move |at, _, _| *told.borrow_mut() = Some(at));
+            Markdown::new("looked", LOOKED).found(sought)
+        }
+    }
+
+    const LOOKED: &str = "ab\n\n```\nab ab\n```\n\nab\n\nab";
+
+    #[gpui_kit::test]
+    fn each_place_counted_is_drawn_once_and_in_that_order(cx: &mut TestAppContext) {
+        let told: Rc<RefCell<Option<Bounds<Pixels>>>> = Rc::default();
+        let current: Rc<Cell<usize>> = Rc::default();
+        let (kept, looked) = (Rc::clone(&told), Rc::clone(&current));
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Looked {
+                        current: looked,
+                        told: kept,
+                    })
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        let count = Markdown::hits_in(LOOKED, "ab");
+        assert_eq!(count, 5);
+        let mut places = Vec::new();
+        for place in 0..count {
+            told.take();
+            current.set(place);
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            let at = told
+                .take()
+                .unwrap_or_else(|| panic!("place {place} is drawn"));
+            places.push((at.top(), at.left()));
+        }
+        assert!(places.is_sorted_by(|one, next| one < next), "{places:?}");
     }
 
     #[gpui_kit::test]

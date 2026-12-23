@@ -63,6 +63,8 @@ GALLERY = [
     "chat",
     "chat-at-work",
     "chat-suggestions",
+    "chat-search",
+    "steps",
     "graph",
     "network",
     "board",

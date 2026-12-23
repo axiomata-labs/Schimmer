@@ -5,12 +5,16 @@ use std::rc::Rc;
 
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    Modifiers, ParentElement as _, Pixels, Render, SharedString, Styled as _, TestAppContext,
+    AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ClipboardString, Context, Entity,
+    ExternalPaths, FileDropEvent, Focusable as _, InteractiveElement as _, IntoElement, Modifiers,
+    ParentElement as _, Pixels, Render, SharedString, Styled as _, TestAppContext,
     VisualTestContext, Window, WindowOptions, div, px, size,
 };
 
-use super::{ChatAsk, ChatAttachment, ChatInput, ChatQueued, ChatSuggestion};
+use super::{
+    ChatAsk, ChatAttachment, ChatFile, ChatInput, ChatLog, ChatMessage, ChatQueued, ChatSuggestion,
+};
+use crate::parts::Sought;
 use crate::testing::Opened as _;
 
 /// What the field told the app.
@@ -24,6 +28,43 @@ enum Told {
     Stopped,
     Asked(Option<(char, String, usize)>),
     Suggested(usize),
+    Given(Vec<ChatFile>),
+}
+
+/// The messages sent before, which of them the field shows — none past the last —, and what was written before.
+#[derive(Default)]
+struct History {
+    sent: Vec<&'static str>,
+    at: usize,
+    draft: String,
+}
+
+impl History {
+    fn of(sent: &[&'static str]) -> Self {
+        Self {
+            sent: sent.to_vec(),
+            at: sent.len(),
+            draft: String::new(),
+        }
+    }
+
+    fn earlier(&mut self, written: &str) -> Option<SharedString> {
+        let before = self.at.checked_sub(1)?;
+        if self.at == self.sent.len() {
+            self.draft = written.to_owned();
+        }
+        self.at = before;
+        Some(self.sent[before].into())
+    }
+
+    fn later(&mut self) -> Option<SharedString> {
+        if self.at == self.sent.len() {
+            return None;
+        }
+        self.at += 1;
+        let words = self.sent.get(self.at).map(|words| (*words).to_owned());
+        Some(words.unwrap_or_else(|| self.draft.clone()).into())
+    }
 }
 
 /// The commands the app knows: the first needs nothing more, the last is a folder's, whose word goes on.
@@ -66,6 +107,7 @@ struct Room {
     hint: SharedString,
     /// How many files wait to be sent.
     files: usize,
+    history: Rc<RefCell<History>>,
     told: Rc<RefCell<Vec<Told>>>,
 }
 
@@ -100,6 +142,12 @@ impl Render for Room {
             .on_send(tell(Told::Sent))
             .on_stop(move |_, _| stopped.borrow_mut().push(Told::Stopped))
             .queued("Wartet", waiting);
+        let given = Rc::clone(&self.told);
+        let (earlier, later) = (Rc::clone(&self.history), Rc::clone(&self.history));
+        input = input
+            .on_files(move |files, _, _| given.borrow_mut().push(Told::Given(files)))
+            .on_earlier(move |written, _, _| earlier.borrow_mut().earlier(written))
+            .on_later(move |_, _, _| later.borrow_mut().later());
         for file in 0..self.files {
             input = input.attachment(ChatAttachment::new(("bild", file), "Bild.png"));
         }
@@ -176,6 +224,7 @@ impl Stage {
                         disabled: false,
                         hint: SharedString::default(),
                         files: 0,
+                        history: Rc::default(),
                         told: kept,
                     });
                     *making.borrow_mut() = Some(room.clone());
@@ -746,4 +795,179 @@ fn another_field_or_one_that_cannot_be_written_in_asks_for_nothing_more(cx: &mut
         .update(|window, cx| cx.new(|cx| ChatInput::state("Nachricht schreiben", window, cx)));
     stage.change(|room| room.input = empty);
     assert_eq!(stage.told(), [Told::Asked(None)]);
+}
+
+#[gpui_kit::test]
+fn the_arrows_bring_earlier_messages_back_and_then_the_draft(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(false, false, cx);
+    stage.change(|room| room.history = Rc::new(RefCell::new(History::of(&["eins", "zwei\ndrei"]))));
+    stage.writes("Entwurf");
+    stage.keys("up");
+    assert_eq!(stage.written(), "zwei\ndrei");
+    // The cursor stands at its end, in its second row: the first ↑ goes to the row over it.
+    stage.keys("up");
+    assert_eq!(stage.written(), "zwei\ndrei");
+    stage.keys("up");
+    assert_eq!(stage.written(), "eins");
+    // Before the first there is nothing: the field keeps what it shows.
+    stage.keys("up up");
+    assert_eq!(stage.written(), "eins");
+    stage.keys("down");
+    assert_eq!(stage.written(), "zwei\ndrei");
+    stage.keys("down");
+    assert_eq!(stage.written(), "Entwurf");
+    stage.keys("down");
+    assert_eq!(stage.written(), "Entwurf");
+}
+
+#[gpui_kit::test]
+fn a_line_broken_into_rows_is_gone_through_before_an_earlier_message_comes(
+    cx: &mut TestAppContext,
+) {
+    let mut stage = Stage::new(false, false, cx);
+    stage.change(|room| room.history = Rc::new(RefCell::new(History::of(&["eins"]))));
+    let long = "lang ".repeat(30);
+    stage.writes(&long);
+    stage.keys("up");
+    assert_eq!(stage.written(), long, "it stands in its last row");
+    stage.keys("shift-up");
+    assert_eq!(stage.written(), long, "⇧↑ selects");
+    stage.keys("up up up up up up");
+    assert_eq!(stage.written(), "eins");
+}
+
+#[gpui_kit::test]
+fn an_open_list_keeps_the_arrows_from_the_earlier_messages(cx: &mut TestAppContext) {
+    let mut stage = Stage::suggesting(cx);
+    stage.change(|room| room.history = Rc::new(RefCell::new(History::of(&["eins"]))));
+    stage.writes("/c");
+    stage.keys("up");
+    assert_eq!(stage.written(), "/c");
+    stage.keys("escape up");
+    assert_eq!(stage.written(), "eins");
+}
+
+#[gpui_kit::test]
+fn an_earlier_message_that_asks_for_something_opens_no_list(cx: &mut TestAppContext) {
+    let mut stage = Stage::suggesting(cx);
+    stage.change(|room| room.history = Rc::new(RefCell::new(History::of(&["eins", "/c"]))));
+    stage.keys("up");
+    assert_eq!(stage.written(), "/c");
+    assert_eq!(stage.at("chat-suggestions"), None);
+    stage.keys("up");
+    assert_eq!(stage.written(), "eins", "no list kept the arrow");
+    stage.keys("down enter");
+    assert!(stage.told().contains(&Told::Sent("/c".into())), "as it was");
+    // Written on, it asks as any word does.
+    stage.change(|room| room.history = Rc::new(RefCell::new(History::of(&["/c"]))));
+    stage.keys("up");
+    stage.writes("o");
+    assert!(stage.at("chat-suggestions").is_some());
+}
+
+#[gpui_kit::test]
+fn files_pasted_or_let_go_over_the_field_are_the_apps_and_words_are_pasted(
+    cx: &mut TestAppContext,
+) {
+    let mut stage = Stage::new(false, false, cx);
+    let paths = || ExternalPaths(["/tmp/a.png".into()].into_iter().collect());
+    let given = Told::Given(vec![ChatFile::Path("/tmp/a.png".into())]);
+    let name = ClipboardEntry::String(ClipboardString::new("a.png".to_owned()));
+    let copied = ClipboardItem {
+        entries: vec![ClipboardEntry::ExternalPaths(paths()), name],
+    };
+    stage.visual.update(|_, cx| cx.write_to_clipboard(copied));
+    stage.keys("secondary-v");
+    assert_eq!(
+        (stage.told(), stage.written()),
+        (vec![given.clone()], String::new())
+    );
+    let words = ClipboardItem::new_string("Worte".to_owned());
+    stage.visual.update(|_, cx| cx.write_to_clipboard(words));
+    stage.keys("secondary-v");
+    assert_eq!(
+        (stage.told(), stage.written()),
+        (vec![], "Worte".to_owned())
+    );
+
+    let over = stage.at("chat-well").expect("it is drawn").center();
+    for event in [
+        FileDropEvent::Entered {
+            position: over,
+            paths: paths(),
+        },
+        FileDropEvent::Submit { position: over },
+    ] {
+        stage.visual.simulate_event(event);
+        stage.visual.run_until_parked();
+    }
+    assert_eq!(stage.told(), [given]);
+}
+
+/// A conversation in a wide window: a day's name between the messages.
+struct Talk(Rc<RefCell<Vec<Bounds<Pixels>>>>);
+
+/// How wide its lines are at most, px.
+const READING: f32 = 300.;
+
+impl Render for Talk {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let places = Rc::clone(&self.0);
+        let sought = Sought::new("ab")
+            .current(2)
+            .on_place(move |place, _, _| places.borrow_mut().push(place));
+        let answer = "**a**b\n\n```rs\nlet x = 1;\nlet ab = ab;\n```";
+        let log = ChatLog::new("log", "Verlauf")
+            .reading_width(READING)
+            .messages([ChatMessage::mine("mine", "Du", "**kein** Markdown").plain()])
+            .entry(
+                div()
+                    .debug_selector(|| "day".into())
+                    .w_full()
+                    .child("Heute"),
+            )
+            .entry(
+                ChatMessage::theirs("theirs", "Aurora", answer)
+                    .unnamed()
+                    .found(sought),
+            );
+        div()
+            .size_full()
+            .child(div().debug_selector(|| "talk".into()).child(log))
+    }
+}
+
+#[gpui_kit::test]
+fn a_log_holds_any_entry_no_wider_than_it_reads_and_tells_where_a_place_is(
+    cx: &mut TestAppContext,
+) {
+    let places: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+    let kept = Rc::clone(&places);
+    let window = cx
+        .update(|cx| {
+            gpui_kit::init(cx);
+            crate::parts::words_at_own_size(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(|_| Talk(kept))
+            })
+        })
+        .opened(cx)
+        .0;
+    let mut visual = VisualTestContext::from_window(window, cx);
+    visual.run_until_parked();
+    let talk = visual.debug_bounds("talk").expect("it is drawn");
+    let day = visual.debug_bounds("day").expect("it is drawn");
+    assert!(talk.size.width > px(READING), "{talk:?}");
+    assert_eq!(day.size.width, px(READING));
+    assert_eq!(day.center().x, talk.center().x, "in the middle");
+    // "ab" stands once in the words and twice in the code: the third is the code's second line's second.
+    let place = places.borrow().last().copied().expect("it was told");
+    let code = visual.debug_bounds("code-lines").expect("it is drawn");
+    assert!(code.contains(&place.center()), "{place:?} {code:?}");
+    assert!(
+        place.top() > code.center().y - place.size.height,
+        "{place:?}"
+    );
+    assert!(place.size.width > px(0.) && place.size.width < code.size.width / 2.);
 }

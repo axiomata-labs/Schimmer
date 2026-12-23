@@ -5,10 +5,11 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    BarChart, Carousel, ChatAsk, ChatAttachment, ChatInput, ChatLog, ChatMessage, ChatQueued,
-    ChatSuggestion, Choice, CodeView, CopyKey, DropdownKey, FontPicker, Gauge, Heatmap, LineChart,
-    Markdown, MediaNames, MediaPlayer, MenuItem, PieChart, Points, Reading, ScatterChart,
-    ScrollArea, Series, Sparkline, grown, words as read,
+    BarChart, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatInput, ChatLog, ChatMessage,
+    ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey, DropdownKey, FontPicker,
+    Gauge, Heatmap, Key, LineChart, Markdown, MediaNames, MediaPlayer, MenuItem, PieChart, Points,
+    Reading, ScatterChart, ScrollArea, SearchField, Series, Sought, Sparkline, StepState, WorkStep,
+    WorkSteps, grown, into_sight, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -39,12 +40,20 @@ pub fn group() -> Group {
                         piece, and the log follows it while you read at the bottom. Enter sends, ⇧Enter breaks \
                         the line, the field grows with it; while a reply is being written, the key stops it, \
                         Enter speaks into the work and ⇥ queues a message for after it. / and @ offer commands \
-                        and files.",
+                        and files, ↑ and ↓ bring earlier messages back, and files are pasted or dragged in.",
                 states: vec![
                     state!("History", chat),
                     state!("At work", chat_at_work),
                     state!("Suggestions", chat_suggestions),
+                    state!("With steps", chat_with_steps),
+                    state!("Search", chat_search),
                 ],
+            },
+            Entry {
+                title: "Steps of work",
+                about: "What was done, to what and how it stands; a step unfolds what came of it with a click, \
+                        Enter or Space. One that is done says nothing more.",
+                states: vec![state!("Steps", steps)],
             },
             Entry {
                 title: "Media player",
@@ -140,6 +149,17 @@ fn reading(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// What the chat sample calls a file it was given.
+fn name_of(file: &ChatFile) -> SharedString {
+    match file {
+        ChatFile::Path(path) => path.file_name().map_or_else(
+            || path.display().to_string().into(),
+            |name| name.to_string_lossy().into_owned().into(),
+        ),
+        ChatFile::Picture(_) => "Pasted picture".into(),
+    }
+}
+
 fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
     let store = ctx.store;
     let writing = store.chat_busy;
@@ -151,8 +171,9 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         } else {
             ChatMessage::theirs(id, "Aurora", said.words.clone()).copy("Copy", "Copied")
         };
-        let files = said.files.iter().enumerate().map(|(place, &name)| {
-            ChatAttachment::new(SharedString::from(format!("file-{index}-{place}")), name)
+        let files = said.files.iter().enumerate().map(|(place, name)| {
+            let id = SharedString::from(format!("file-{index}-{place}"));
+            ChatAttachment::new(id, name.clone())
                 .detail("PNG, 240 KB")
                 .on_open(|_, _| {})
         });
@@ -167,6 +188,8 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .announce(store.chat_said.clone());
     let send = ctx.catalog.clone();
     let attach = ctx.set(|store, name| store.chat_files.push(name));
+    let given = attach.clone();
+    let (earlier, later) = (ctx.catalog.clone(), ctx.catalog.clone());
     let stop = ctx.set(|store, ()| {
         store.chat_busy = false;
         // Stopped before a word came, the answer was nothing: it goes.
@@ -178,16 +201,17 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             store.chat.pop();
         }
     });
-    let waiting = store.chat_files.iter().enumerate().map(|(index, &name)| {
+    let waiting = store.chat_files.iter().enumerate().map(|(index, name)| {
         let remove = ctx.set(|store, index: usize| {
             store.chat_files.remove(index);
         });
-        ChatAttachment::new(("waiting", index), name)
+        ChatAttachment::new(("waiting", index), name.clone())
             .detail("PNG, 240 KB")
             .on_remove("Remove attachment", move |_, cx| remove(index, cx))
     });
     // Said while the answer is being written, it stands before the answer.
     let interject = ctx.set(|store, words: SharedString| {
+        store.chat_recalled = 0;
         let before_answer = store.chat.len().saturating_sub(1);
         store.chat.insert(
             before_answer,
@@ -199,6 +223,7 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         );
     });
     let queue = ctx.set(|store, words| {
+        store.chat_recalled = 0;
         store.chat_queue.push((store.chat_queued, words));
         store.chat_queued += 1;
     });
@@ -217,7 +242,10 @@ fn chat(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .on_interject("Say it now", move |words, _, cx| interject(words, cx))
         .on_queue("Send after this", move |words, _, cx| queue(words, cx))
         .queued("Waiting", queued)
-        .on_attach("Attach file", move |_, cx| attach("Sketch.png", cx));
+        .on_attach("Attach file", move |_, cx| attach("Sketch.png".into(), cx))
+        .on_files(move |files, _, cx| files.iter().for_each(|file| given(name_of(file), cx)))
+        .on_earlier(move |written, _, cx| super::recalled(&earlier, false, written, cx))
+        .on_later(move |written, _, cx| super::recalled(&later, true, written, cx));
     div()
         .w(grown(560.))
         .h(grown(440.))
@@ -265,6 +293,163 @@ fn chat_at_work(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 .on_queue("Send after this", move |words, _, cx| queue(words, cx))
                 .queued("Waiting", queued)
                 .on_stop(|_, _| {}),
+        )
+        .into_any_element()
+}
+
+/// What the steps sample read, and what came of the command it ran.
+const READ: &str = "//! A key: a word or a sign that does something.";
+const RAN: &str = "running 3 tests\ntest reads_the_palette ... ok\ntest draws_on_a_card ... ok\ntest \
+                   keeps_its_click ... FAILED\n\ntest result: FAILED. 2 passed; 1 failed";
+
+fn steps(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let toggle = ctx.set(|store, step| {
+        if !store.steps_open.remove(&step) {
+            store.steps_open.insert(step);
+        }
+    });
+    let open = |step: usize| ctx.store.steps_open.contains(&step);
+    let (read, ran) = (toggle.clone(), toggle);
+    let result = |id: &'static str, code: &'static str| {
+        ScrollArea::new(id, "Result", CodeView::new("result", code).flat(true)).max_height(96.)
+    };
+    let steps = [
+        WorkStep::new("read", "Read")
+            .icon(IconName::File)
+            .about("crates/schimmer/src/parts/key.rs")
+            .fact("180 lines")
+            .on_toggle(move |_, _, cx| read(0, cx))
+            .when(open(0), |step| step.unfolded(result("read", READ))),
+        WorkStep::new("run", "Ran")
+            .icon(IconName::SquareTerminal)
+            .about("cargo test --package schimmer --lib parts::key")
+            .fact("4.1 s")
+            .state(StepState::Failed)
+            .on_toggle(move |_, _, cx| ran(1, cx))
+            .when(open(1), |step| step.unfolded(result("ran", RAN))),
+        WorkStep::new("push", "Push")
+            .icon(IconName::ArrowUp)
+            .about("origin main")
+            .state(StepState::Refused)
+            .note("Not before the tests pass."),
+        WorkStep::new("ask", "Edit")
+            .icon(IconName::Pencil)
+            .about("crates/schimmer/src/parts/key.rs")
+            .state(StepState::Waiting),
+        WorkStep::new("search", "Search")
+            .icon(IconName::Search)
+            .about("stop_propagation")
+            .state(StepState::Running),
+    ];
+    div()
+        .w(grown(560.))
+        .child(WorkSteps::new("steps", "Steps of work", steps))
+        .into_any_element()
+}
+
+fn chat_with_steps(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let toggle = ctx.set(|store, step| {
+        if !store.steps_open.remove(&step) {
+            store.steps_open.insert(step);
+        }
+    });
+    let places = "key.rs:210\nchip.rs:88\ncard.rs:104";
+    let found = WorkStep::new("found", "Found")
+        .icon(IconName::Search)
+        .about("fn render")
+        .fact("12 places")
+        .on_toggle(move |_, _, cx| toggle(2, cx))
+        .when(ctx.store.steps_open.contains(&2), |step| {
+            step.unfolded(CodeView::new("places", places).flat(true))
+        });
+    let read = WorkStep::new("read", "Read")
+        .icon(IconName::File)
+        .about("key.rs");
+    let log = ChatLog::new("log", "History")
+        .reading_width(480.)
+        .messages([
+            ChatMessage::mine("asked", "You", "Where is a key *drawn*?").plain(),
+            ChatMessage::theirs("first", "Aurora", "I look for it."),
+        ])
+        .entry(WorkSteps::new("work", "Steps of work", [found, read]))
+        .entry(ChatMessage::theirs("then", "Aurora", "In `key.rs`, in `Key::render`.").unnamed())
+        .entry(ChatWriting::new("writing", "Writing"));
+    div().w(grown(640.)).child(log).into_any_element()
+}
+
+fn chat_search(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let store = ctx.store;
+    let words = store.sought.read(cx).value();
+    let talk = [
+        (true, "How does a part find its colours?"),
+        (
+            false,
+            "A part reads the **palette**:\n\n```rust\nlet palette = Palette::of(cx);\n```",
+        ),
+        (true, "And on a card?"),
+        (
+            false,
+            "There the palette takes the card's roles: `palette.on_card()`.",
+        ),
+    ];
+    // How many places each message has, and how many came before it.
+    let counts = talk.map(|(_, said)| Markdown::hits_in(said, &words));
+    let all: usize = counts.iter().sum();
+    let at = store.sought_at.checked_rem(all).unwrap_or_default();
+    let (goes, area) = (&store.sought_goes, &store.sought_in);
+    let mut before = 0;
+    let messages =
+        talk.into_iter()
+            .zip(counts)
+            .enumerate()
+            .map(|(index, ((mine, said), count))| {
+                let mut sought = Sought::new(words.clone());
+                if (before..before + count).contains(&at) {
+                    let (goes, area) = (goes.clone(), area.clone());
+                    sought = sought
+                        .current(at - before)
+                        .on_place(move |place, window, cx| {
+                            if goes.replace(false) {
+                                into_sight(&area, place, window, cx);
+                            }
+                        });
+                }
+                before += count;
+                let message = if mine {
+                    ChatMessage::mine(("said", index), "You", said)
+                } else {
+                    ChatMessage::theirs(("said", index), "Aurora", said)
+                };
+                message.found(sought)
+            });
+    let log = ChatLog::new("log", "History").messages(messages);
+    let next = ctx.set(|store, all: usize| {
+        store.sought_at = (store.sought_at + 1).checked_rem(all).unwrap_or_default();
+        store.sought_goes.set(true);
+    });
+    let place = if all == 0 { 0 } else { at + 1 };
+    let search = h_flex()
+        .gap(grown(12.))
+        .child(
+            div()
+                .flex_1()
+                .child(SearchField::new(&store.sought, "Search")),
+        )
+        .child(read("place", format!("{place} of {all}")))
+        .child(
+            Key::icon_only("next", IconName::ArrowDown, "Next")
+                .on_click(move |_, _, cx| next(all, cx)),
+        );
+    div()
+        .w(grown(560.))
+        .flex()
+        .flex_col()
+        .gap(grown(12.))
+        .child(search)
+        .child(
+            ScrollArea::new("chat", "Chat", log)
+                .track(area)
+                .max_height(220.),
         )
         .into_any_element()
 }

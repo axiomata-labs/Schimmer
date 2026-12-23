@@ -12,16 +12,23 @@
 //! too ([`ChatInput::on_interject`], [`ChatInput::on_queue`]) gets keys beside it as soon as something is written:
 //! Enter hands the words to the work under way, ⇥ puts them in a queue for after it, which stands over the field
 //! ([`ChatQueued`]). While a word is written that begins with a sign of the app's — `/`, `@` —, a list over the field
-//! offers what the app finds for it ([`ChatInput::suggest_for`], [`ChatSuggestion`]). The history is a
-//! [`super::ScrollArea`] that follows its end ([`super::ScrollArea::follow_end`]), holding the messages in a
-//! [`ChatLog`], which tells a screen reader what the app gives it to say ([`ChatLog::announce`]) — an answer once it is
-//! whole, not every word of it.
+//! offers what the app finds for it ([`ChatInput::suggest_for`], [`ChatSuggestion`]). ↑ in its first row and ↓ in its
+//! last bring earlier messages back ([`ChatInput::on_earlier`]), and files pasted or dragged over it are the app's
+//! ([`ChatInput::on_files`]).
+//!
+//! The history is a [`super::ScrollArea`] that follows its end ([`super::ScrollArea::follow_end`]), holding the
+//! messages in a [`ChatLog`], which tells a screen reader what the app gives it to say ([`ChatLog::announce`]) — an
+//! answer once it is whole, not every word of it. Between the messages stands whatever else belongs there
+//! ([`ChatLog::entry`]): the steps of the work ([`super::WorkSteps`]), the dots of an answer to come ([`ChatWriting`]).
+//! What is looked for is marked in the messages ([`ChatMessage::found`]).
 
 mod attachment;
+mod files;
 mod hint;
 mod input;
 mod message;
 mod queue;
+mod recall;
 mod suggest;
 #[cfg(test)]
 mod tests;
@@ -31,8 +38,9 @@ use std::rc::Rc;
 use gpui_kit::{App, ElementId, ScrollHandle, Window};
 
 pub use attachment::ChatAttachment;
+pub use files::ChatFile;
 pub use input::{ChatInput, INPUT_ROWS};
-pub use message::{ChatLog, ChatMessage};
+pub use message::{ChatLog, ChatMessage, ChatWriting};
 pub use queue::ChatQueued;
 pub use suggest::{ChatAsk, ChatSuggestion};
 

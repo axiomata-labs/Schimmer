@@ -16,6 +16,7 @@ pub mod tree;
 pub mod ways;
 pub mod windows;
 
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -138,6 +139,8 @@ pub struct Store {
     pub disclosure: bool,
     pub section: Option<usize>,
     pub dialog: bool,
+    /// Whether the dialog that asks for a name is open.
+    pub naming: bool,
     pub palette: bool,
     /// Whether the finder is open, and the words it last asked for.
     pub finding: bool,
@@ -190,13 +193,24 @@ pub struct Store {
     /// written — `chat_turn` counts the answers begun, so a stopped one stops coming —, and what a screen reader says.
     pub chat: Vec<Said>,
     pub chat_input: Entity<TextareaState>,
-    pub chat_files: Vec<&'static str>,
+    pub chat_files: Vec<SharedString>,
     pub chat_busy: bool,
     pub chat_turn: usize,
     pub chat_said: SharedString,
     /// The messages that wait until the answer is whole, each under a number of its own, and how many ever waited.
     pub chat_queue: Vec<(usize, SharedString)>,
     pub chat_queued: usize,
+    /// Which of the messages sent the field shows again, counted from the last, and what was written before.
+    pub chat_recalled: usize,
+    pub chat_draft: SharedString,
+    /// The conversation with steps: which of them stand unfolded.
+    pub steps_open: BTreeSet<usize>,
+    /// The search in a conversation: its field, which place it is at, whether that is to be brought into sight, and
+    /// the area it stands in.
+    pub sought: Entity<InputState>,
+    pub sought_at: usize,
+    pub sought_goes: Rc<Cell<bool>>,
+    pub sought_in: ScrollHandle,
     /// The field of the sample at work, what waits there, and what was last handed to the work.
     pub work_input: Entity<TextareaState>,
     pub work_queue: Vec<(usize, SharedString)>,
@@ -259,7 +273,7 @@ const TONE: f32 = 0.3;
 pub struct Said {
     pub mine: bool,
     pub words: String,
-    pub files: Vec<&'static str>,
+    pub files: Vec<SharedString>,
 }
 
 /// The answer the conversation sample writes, in Markdown.
@@ -382,6 +396,7 @@ impl Store {
             disclosure: false,
             section: Some(0),
             dialog: false,
+            naming: false,
             palette: false,
             finding: false,
             found_for: String::new(),
@@ -439,7 +454,7 @@ impl Store {
                 Said {
                     mine: true,
                     words: "How does a part find its colours?".into(),
-                    files: vec!["Sketch.png"],
+                    files: vec!["Sketch.png".into()],
                 },
                 Said {
                     mine: false,
@@ -454,6 +469,13 @@ impl Store {
             chat_said: SharedString::default(),
             chat_queue: Vec::new(),
             chat_queued: 0,
+            chat_recalled: 0,
+            chat_draft: SharedString::default(),
+            steps_open: BTreeSet::from([1]),
+            sought: cx.new(|cx| InputState::new(window, cx).default_value("palette")),
+            sought_at: 0,
+            sought_goes: Rc::new(Cell::new(true)),
+            sought_in: ScrollHandle::new(),
             work_input: cx.new(|cx| {
                 let mut input = ChatInput::state("Say something meanwhile", window, cx);
                 input.set_value("Take the light theme too", window, cx);
@@ -487,6 +509,37 @@ impl Store {
     }
 }
 
+/// Brings an earlier message of the conversation sample back, or a `later` one, and after the last what was `written`
+/// before; `None` where there is none.
+pub fn recalled(
+    catalog: &WeakEntity<Catalog>,
+    later: bool,
+    written: &str,
+    cx: &mut App,
+) -> Option<SharedString> {
+    let recall = |catalog: &mut Catalog, _: &mut Context<Catalog>| {
+        let store = &mut catalog.store;
+        let to = if later {
+            store.chat_recalled.checked_sub(1)?
+        } else {
+            store.chat_recalled + 1
+        };
+        if store.chat_recalled == 0 {
+            store.chat_draft = SharedString::from(written.to_owned());
+        }
+        let words = match to {
+            0 => store.chat_draft.clone(),
+            back => {
+                let mut mine = store.chat.iter().rev().filter(|said| said.mine);
+                mine.nth(back - 1)?.words.clone().into()
+            }
+        };
+        store.chat_recalled = to;
+        Some(words)
+    };
+    catalog.update(cx, recall).ok().flatten()
+}
+
 /// Sends `words` with the files waiting in the field, and writes the sample's answer piece by piece, as a model's
 /// answer comes, until it is whole or stopped.
 pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
@@ -494,6 +547,7 @@ pub fn chat(catalog: &WeakEntity<Catalog>, words: SharedString, cx: &mut App) {
         .update(cx, |catalog, cx| {
             let store = &mut catalog.store;
             let files = std::mem::take(&mut store.chat_files);
+            store.chat_recalled = 0;
             store.chat.push(Said {
                 mine: true,
                 words: words.to_string(),
