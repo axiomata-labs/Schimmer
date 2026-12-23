@@ -206,6 +206,7 @@ pub struct Finder {
     starting: SharedString,
     reading: Option<SharedString>,
     cut: Option<SharedString>,
+    foot: Option<SharedString>,
     asked: Option<Asked>,
     run: Option<Run>,
     close: Option<Closed>,
@@ -231,6 +232,7 @@ impl Finder {
             starting: SharedString::default(),
             reading: None,
             cut: None,
+            foot: None,
             asked: None,
             run: None,
             close: None,
@@ -260,6 +262,13 @@ impl Finder {
     /// A quiet line under the rows: the app cut the list short ("Nur die ersten 500").
     pub fn cut(mut self, note: impl Into<SharedString>) -> Self {
         self.cut = Some(note.into());
+        self
+    }
+
+    /// A quiet line that stays under the list while it scrolls and while something is typed: the keys the app answers
+    /// besides ("Name (⌃S) · nur kostenlose (⌃F)"). What the app says of the rows themselves is [`Self::cut`]'s.
+    pub fn foot(mut self, foot: impl Into<SharedString>) -> Self {
+        self.foot = Some(foot.into());
         self
     }
 
@@ -465,6 +474,7 @@ impl RenderOnce for Finder {
                 room,
                 shown,
                 open,
+                foot: self.foot,
             };
             let on_scrim = finders.clone();
             framed(framing, &palette, body, move |window, cx| {
@@ -492,9 +502,11 @@ mod tests {
     impl Render for Long {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let found = (0..60).map(|row| Found::new(format!("Row {row}")));
-            div()
-                .size_full()
-                .child(Finder::new("finder", &self.0, "Open", found, "Nothing").open(true))
+            div().size_full().child(
+                Finder::new("finder", &self.0, "Open", found, "Nothing")
+                    .foot("Name (⌃S)")
+                    .open(true),
+            )
         }
     }
 
@@ -518,12 +530,16 @@ mod tests {
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();
         let first = visual.debug_bounds("found:0").expect("it is drawn");
+        let foot = visual.debug_bounds("palette-foot").expect("it is drawn");
         for _ in 0..30 {
             visual.simulate_keystrokes("down");
         }
+        let lit = visual.debug_bounds("found:30").expect("it is drawn");
+        assert!(lit.bottom() <= foot.top(), "the foot lies over no row");
         assert_ne!(visual.debug_bounds("found:0"), Some(first), "scrolled down");
         visual.simulate_input("m");
         assert_eq!(visual.debug_bounds("found:0"), Some(first));
+        assert_eq!(visual.debug_bounds("palette-foot"), Some(foot), "it stays");
     }
 
     #[test]

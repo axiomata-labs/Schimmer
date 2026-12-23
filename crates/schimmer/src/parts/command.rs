@@ -20,7 +20,7 @@ use super::overlay::{
     ITEM_CORNER, ITEM_GAP, ITEM_HEIGHT, ITEM_PAD, SHEET_INSET, WINDOW_ROOM, roomed, sheet,
 };
 use super::reading::interface;
-use super::{DISABLED, Kbd, grown, line};
+use super::{DISABLED, Kbd, grown, line, words};
 use crate::motion::{RISE, Turning};
 use crate::shell::{MARGIN, OnCard, Palette, SLAB_RADIUS};
 
@@ -30,6 +30,8 @@ const PALETTE_WIDTH: f32 = 560.;
 const PALETTE_TOP: f32 = 0.16;
 /// The room round its field, px.
 const FIELD_PAD: f32 = 12.;
+/// The room over and under the quiet line at its foot, px.
+const FOOT_PAD: f32 = 8.;
 /// The tallest its list grows before it scrolls, px.
 const LIST_MOST: f32 = 340.;
 /// The height of a group's name over its commands, px.
@@ -466,6 +468,7 @@ impl RenderOnce for CommandPalette {
                 room,
                 shown,
                 open,
+                foot: None,
             };
             framed(framing, &palette, body, move |window, cx| {
                 on_scrim.close(window, cx)
@@ -511,6 +514,8 @@ pub(super) struct Framing<'a> {
     /// How far it has come in, 0 to 1.
     pub shown: f32,
     pub open: bool,
+    /// A quiet line that stays under the list.
+    pub foot: Option<SharedString>,
 }
 
 /// A palette over the page — the command palette, the finder —: in the upper middle of the window over a dimmed
@@ -531,6 +536,7 @@ pub(super) fn framed(
         room,
         shown,
         open,
+        foot,
     } = framing;
     let viewport = room.size;
     deferred(interface(
@@ -595,7 +601,7 @@ pub(super) fn framed(
                                         )),
                                 )
                                 .child(
-                                    body.id((id, "list"))
+                                    body.id((id.clone(), "list"))
                                         .role(Role::ListBox)
                                         .relative()
                                         .flex()
@@ -604,7 +610,18 @@ pub(super) fn framed(
                                         .px(grown(SHEET_INSET))
                                         .overflow_y_scroll()
                                         .track_scroll(scroll),
-                                ),
+                                )
+                                .children(foot.map(|foot| {
+                                    div()
+                                        .debug_selector(|| "palette-foot".into())
+                                        .px(grown(SHEET_INSET + ITEM_PAD))
+                                        .py(grown(FOOT_PAD))
+                                        .border_t_1()
+                                        .border_color(line(&on_card))
+                                        .text_xs()
+                                        .text_color(on_card.quiet)
+                                        .child(words((id, "foot"), foot))
+                                })),
                         )),
                 ),
         ),

@@ -6,13 +6,16 @@
 //!
 //! A scroll area may follow its end ([`ScrollArea::follow_end`]), as a chat or a log does: while the reader stands at
 //! the end, what is added below comes into view; scrolled away, the reader stays where they are and a key brings
-//! the end back.
+//! the end back. An app that keeps the area's handle ([`ScrollArea::track`]) scrolls to a place in it, and one that
+//! listens ([`ScrollArea::on_end`]) knows whether the reader stands at the end.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui_kit::assets::IconName;
 use gpui_kit::base::{Scrollbar, ScrollbarMode};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-
-use gpui_kit::assets::IconName;
 
 use super::{Key, grown};
 use crate::ring::KeyedRing as _;
@@ -38,10 +41,24 @@ pub struct ScrollArea {
     id: ElementId,
     content: AnyElement,
     across: bool,
-    height: Option<f32>,
+    height: Height,
     name: SharedString,
     follow_end: Option<SharedString>,
+    track: Option<ScrollHandle>,
+    on_end: Option<Told>,
 }
+
+/// How high a scroll area is, px at the words' own size.
+#[derive(Clone, Copy)]
+enum Height {
+    /// As high as what holds it.
+    Full,
+    Fixed(f32),
+    /// As high as its content, at most this.
+    Most(f32),
+}
+
+type Told = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// Whether a reader at `offset` (GPUI's: zero at the top, more negative further down) stands at the end, where the
 /// area could scroll as far as `most`.
@@ -61,9 +78,11 @@ impl ScrollArea {
             id: id.into(),
             content: content.into_any_element(),
             across: false,
-            height: None,
+            height: Height::Full,
             name: name.into(),
             follow_end: None,
+            track: None,
+            on_end: None,
         }
     }
 
@@ -77,7 +96,28 @@ impl ScrollArea {
 
     /// Its height, px; unless told, as high as what holds it.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
+        self.height = Height::Fixed(height);
+        self
+    }
+
+    /// As high as its content, at most `most` px: beyond that it scrolls. In place of [`Self::height`]; for an area
+    /// that scrolls up and down.
+    pub fn max_height(mut self, most: f32) -> Self {
+        self.height = Height::Most(most);
+        self
+    }
+
+    /// Scrolls by `handle`, which the app keeps, in place of one of its own: the app reads where the reader stands
+    /// and scrolls to a place in the content. What [`Self::follow_end`] does stays the same.
+    pub fn track(mut self, handle: &ScrollHandle) -> Self {
+        self.track = Some(handle.clone());
+        self
+    }
+
+    /// Called when the reader comes to the end (`true`) or leaves it (`false`), after the frame that shows it; first
+    /// once the area has been laid out. An area that has nothing to scroll is at its end.
+    pub fn on_end(mut self, told: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_end = Some(Rc::new(told));
         self
     }
 
@@ -149,13 +189,53 @@ pub(super) fn scrolled_by(area: &ScrollHandle, across: bool, key: &str) -> bool 
     true
 }
 
+/// Tells `told` once the area `id` scrolled by `handle` has been laid out with its reader at the end or away from it,
+/// where that changed.
+fn telling_the_end(
+    id: &ElementId,
+    handle: &ScrollHandle,
+    across: bool,
+    told: Told,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let last = window
+        .use_keyed_state((id.clone(), "told"), cx, |_, _| {
+            Rc::new(Cell::new(None::<bool>))
+        })
+        .read(cx)
+        .clone();
+    let handle = handle.clone();
+    // Laid out after what scrolls: the offset and the end are this frame's.
+    canvas(
+        move |_, window, cx| {
+            let (offset, most) = (handle.offset(), handle.max_offset());
+            let now = if across {
+                at_end(offset.x, most.x)
+            } else {
+                at_end(offset.y, most.y)
+            };
+            if last.replace(Some(now)) != Some(now) {
+                window.defer(cx, move |window, cx| told(now, window, cx));
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
 impl RenderOnce for ScrollArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let handle = window
+        let own = window
             .use_keyed_state((self.id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
+        let handle = self.track.unwrap_or(own);
+        let told = self
+            .on_end
+            .map(|told| telling_the_end(&self.id, &handle, self.across, told, window, cx));
         let bar = dressed(
             if self.across {
                 Scrollbar::horizontal(&handle)
@@ -202,8 +282,9 @@ impl RenderOnce for ScrollArea {
             .relative()
             .w_full()
             .map(|frame| match self.height {
-                Some(height) => frame.h(grown(height)),
-                None => frame.h_full(),
+                Height::Full => frame.h_full(),
+                Height::Fixed(height) => frame.h(grown(height)),
+                Height::Most(most) => frame.flex().flex_col().max_h(grown(most)),
             })
             .child(
                 div()
@@ -221,7 +302,10 @@ impl RenderOnce for ScrollArea {
                         }
                     })
                     .keyed_ring(focused, window, cx)
-                    .size_full()
+                    .map(|area| match self.height {
+                        Height::Most(_) => area.w_full().min_h_0(),
+                        Height::Full | Height::Fixed(_) => area.size_full(),
+                    })
                     .map(|area| {
                         if self.across {
                             area.overflow_x_scroll()
@@ -232,6 +316,7 @@ impl RenderOnce for ScrollArea {
                     .track_scroll(&handle)
                     .child(self.content),
             )
+            .children(told)
             .child(div().absolute().inset_0().child(bar))
             .children(end_key)
     }
@@ -273,9 +358,150 @@ impl RenderOnce for AspectRatio {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::px;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
-    use super::at_end;
+    use gpui_kit::{
+        AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+        Pixels, Render, ScrollHandle, Styled as _, TestAppContext, VisualTestContext, Window,
+        WindowOptions, div, point, px,
+    };
+
+    use super::{ScrollArea, at_end};
+    use crate::testing::Opened as _;
+
+    /// A line's height, and the most the area is high, px.
+    const LINE: f32 = 20.;
+    const MOST: f32 = 100.;
+
+    struct Page {
+        lines: usize,
+        handle: ScrollHandle,
+        told: Rc<RefCell<Vec<bool>>>,
+        follows: bool,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let lines = div().children((0..self.lines).map(|_| div().h(px(LINE))));
+            let told = Rc::clone(&self.told);
+            let area = ScrollArea::new("area", "Verlauf", lines)
+                .max_height(MOST)
+                .track(&self.handle)
+                .on_end(move |at_end, _, _| told.borrow_mut().push(at_end));
+            let area = if self.follows {
+                area.follow_end("Zum Neuesten")
+            } else {
+                area
+            };
+            div()
+                .w(px(200.))
+                .child(div().debug_selector(|| "area".into()).child(area))
+        }
+    }
+
+    fn opened(lines: usize, cx: &mut TestAppContext) -> (VisualTestContext, Entity<Page>) {
+        let made: Rc<RefCell<Option<Entity<Page>>>> = Rc::default();
+        let making = Rc::clone(&made);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    let page = cx.new(|_| Page {
+                        lines,
+                        handle: ScrollHandle::new(),
+                        told: Rc::default(),
+                        follows: false,
+                    });
+                    *making.borrow_mut() = Some(page.clone());
+                    page
+                })
+            })
+            .opened(cx)
+            .0;
+        let visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        (visual, made.take().expect("the page is made"))
+    }
+
+    fn height(visual: &mut VisualTestContext) -> Pixels {
+        let area = visual.debug_bounds("area").expect("it is drawn");
+        area.size.height
+    }
+
+    #[gpui_kit::test]
+    fn an_area_with_a_greatest_height_is_as_high_as_its_content_until_then(
+        cx: &mut TestAppContext,
+    ) {
+        let (mut visual, page) = opened(2, cx);
+        assert_eq!(height(&mut visual), px(2. * LINE));
+        visual.update(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.lines = 40;
+                cx.notify();
+            })
+        });
+        visual.run_until_parked();
+        assert_eq!(height(&mut visual), px(MOST));
+        let most = visual.update(|_, cx| page.read(cx).handle.max_offset().y);
+        assert_eq!(
+            most,
+            px(40. * LINE - MOST),
+            "the app's own handle scrolls it"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_place_the_app_scrolls_to_is_not_taken_back_to_the_end(cx: &mut TestAppContext) {
+        let (mut visual, page) = opened(40, cx);
+        let grow = |page: &mut Page, cx: &mut Context<Page>| {
+            page.follows = true;
+            page.lines += 1;
+            cx.notify();
+        };
+        visual.update(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.handle.scroll_to_bottom();
+                cx.notify();
+            })
+        });
+        visual.run_until_parked();
+        let handle = visual.update(|_, cx| page.read(cx).handle.clone());
+        // At the end, one more line is followed.
+        visual.update(|_, cx| page.update(cx, grow));
+        visual.run_until_parked();
+        assert_eq!(handle.offset().y, -handle.max_offset().y);
+        // The app goes to a place, and more comes: the place stays.
+        handle.set_offset(point(px(0.), px(-120.)));
+        visual.update(|_, cx| page.update(cx, grow));
+        visual.run_until_parked();
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        assert_eq!(handle.offset().y, px(-120.));
+    }
+
+    #[gpui_kit::test]
+    fn the_app_is_told_once_as_the_reader_comes_to_the_end_or_leaves_it(cx: &mut TestAppContext) {
+        let (mut visual, page) = opened(40, cx);
+        let (handle, told) = visual.update(|_, cx| {
+            let page = page.read(cx);
+            (page.handle.clone(), Rc::clone(&page.told))
+        });
+        assert_eq!(told.take(), [false], "it opens at its top");
+        for (y, expected) in [
+            (-50., vec![]),
+            (-700., vec![true]),
+            (-700., vec![]),
+            (-600., vec![false]),
+        ] {
+            handle.set_offset(point(px(0.), px(y)));
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+            assert_eq!(told.take(), expected, "at {y}");
+        }
+    }
 
     #[test]
     fn a_reader_stands_at_the_end_where_the_offset_reaches_it_or_nothing_scrolls() {

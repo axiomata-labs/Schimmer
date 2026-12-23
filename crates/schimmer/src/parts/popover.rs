@@ -238,6 +238,7 @@ pub struct Dialog {
     keys: Vec<AnyElement>,
     open: bool,
     on_close: Option<Closed>,
+    focus_into: Option<FocusHandle>,
 }
 
 impl Dialog {
@@ -250,6 +251,7 @@ impl Dialog {
             keys: Vec::new(),
             open: false,
             on_close: None,
+            focus_into: None,
         }
     }
 
@@ -268,6 +270,12 @@ impl Dialog {
     /// Whether it is open.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
+        self
+    }
+
+    /// What in it takes the focus as it opens — a field it asks to be filled —; unless told, the dialog itself.
+    pub fn focus_into(mut self, focus: FocusHandle) -> Self {
+        self.focus_into = Some(focus);
         self
     }
 
@@ -352,7 +360,7 @@ fn scrolling(
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let (state, shown) = turned(&self.id, self.open, None, window, cx);
+        let (state, shown) = turned(&self.id, self.open, self.focus_into, window, cx);
         let focus = state.read(cx).focus.clone();
         // The window's room inside the frame an app's window may wear (Linux): the overlay covers that, not the frame.
         let room = crate::shell::room(window);
@@ -480,9 +488,9 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::{
-        AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-        Pixels, Render, Size, TestAppContext, VisualTestContext, Window, WindowOptions, div, px,
-        size,
+        AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+        ParentElement as _, Pixels, Render, Size, TestAppContext, VisualTestContext, Window,
+        WindowOptions, div, px, size,
     };
 
     use super::Dialog;
@@ -492,19 +500,27 @@ mod tests {
     struct Page {
         lines: usize,
         open: bool,
+        /// What takes the focus as it opens.
+        into: Option<FocusHandle>,
     }
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            Dialog::new("dialog", "Wirklich löschen?")
-                .body(div().children((0..self.lines).map(|line| {
-                    div()
-                        .debug_selector(move || format!("line-{line}"))
-                        .child(format!("Zeile {line}"))
-                })))
+            let field = self.into.as_ref().map(|into| div().track_focus(into));
+            let lines = (0..self.lines).map(|line| {
+                div()
+                    .debug_selector(move || format!("line-{line}"))
+                    .child(format!("Zeile {line}"))
+            });
+            let dialog = Dialog::new("dialog", "Wirklich löschen?")
+                .body(div().children(lines).children(field))
                 .key(Key::new("keep", "Behalten"))
                 .key(Key::new("delete", "Löschen").primary())
-                .open(self.open)
+                .open(self.open);
+            match &self.into {
+                Some(into) => dialog.focus_into(into.clone()),
+                None => dialog,
+            }
         }
     }
 
@@ -524,7 +540,11 @@ mod tests {
                 cx.set_reduce_motion(true);
                 gpui_kit::component::Theme::update(cx, |theme| theme.font_size = px(16. * words));
                 gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-                    let page = cx.new(|_| Page { lines, open: true });
+                    let page = cx.new(|_| Page {
+                        lines,
+                        open: true,
+                        into: None,
+                    });
                     *making.borrow_mut() = Some(page.clone());
                     page
                 })
@@ -605,6 +625,19 @@ mod tests {
             (again.top() - first.top()).abs() <= px(1.),
             "{again:?} {first:?}"
         );
+    }
+
+    #[gpui_kit::test]
+    fn what_the_app_names_takes_the_focus_as_it_opens(cx: &mut TestAppContext) {
+        let (mut visual, page) = opened(1, size(px(480.), px(360.)), 1., cx);
+        turn(&mut visual, &page, false);
+        let field = visual.update(|_, cx| {
+            let field = cx.focus_handle();
+            page.update(cx, |page, _| page.into = Some(field.clone()));
+            field
+        });
+        turn(&mut visual, &page, true);
+        assert!(visual.update(|window, _| field.is_focused(window)));
     }
 
     #[gpui_kit::test]
