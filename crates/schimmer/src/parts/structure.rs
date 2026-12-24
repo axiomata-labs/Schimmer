@@ -19,7 +19,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::shelf::on_shelf;
-use super::{DISABLED, Key, Link, focus_of, grown, line};
+use super::{DISABLED, Key, Link, beside_root, focus_of, grown, line};
 use crate::motion::TURN;
 use crate::ring::KeyedRing as _;
 use crate::shell::{OnCard, Palette};
@@ -793,8 +793,8 @@ struct RowCarried {
 }
 
 impl Render for RowCarried {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        beside_root(cx)
             .px(grown(ROW_PAD))
             .py(grown(ROW_GAP))
             .rounded(grown(ROW_CORNER))

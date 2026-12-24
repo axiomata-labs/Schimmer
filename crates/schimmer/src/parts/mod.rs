@@ -193,6 +193,7 @@ pub use typeface::FontPicker;
 
 use std::panic::Location;
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, ParentElement as _, Pixels, Rems, SharedString, Styled as _, Window, div, rems,
@@ -345,6 +346,12 @@ fn focus_of(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone()
+}
+
+/// A box for what GPUI draws beside the window's root, not in it — a tooltip, what is dragged: the root's typeface does
+/// not reach it there.
+fn beside_root(cx: &App) -> Div {
+    div().font_family(cx.theme().font_family.clone())
 }
 
 /// `a` turned `t` of the way to `b`.

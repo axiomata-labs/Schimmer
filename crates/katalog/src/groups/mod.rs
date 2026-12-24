@@ -126,6 +126,8 @@ pub struct Store {
     pub shelf_closed: HashSet<SharedString>,
     /// What a key or the menu of a row on the shelf did last.
     pub shelf_said: SharedString,
+    /// The row dragged off the shelf last.
+    pub shelf_dropped: Option<SharedString>,
     pub colour: Hsla,
     /// The things chosen on the plane, by their place among `PLANE_THINGS`.
     pub plane_chosen: Vec<usize>,
@@ -393,6 +395,7 @@ impl Store {
             shelf_row: "2500".into(),
             shelf_closed: HashSet::from(["radio".into(), "older".into()]),
             shelf_said: SharedString::default(),
+            shelf_dropped: None,
             colour: hsla(0.56, 0.62, 0.5, 1.),
             plane_chosen: Vec::new(),
             crop: Bounds {

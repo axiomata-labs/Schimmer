@@ -25,7 +25,7 @@ use super::reading::interface_px;
 use super::space::dressed;
 use super::steps::StepState;
 use super::tabs::offset_to_show;
-use super::{Key, focus_of, grown, tip, words_scale};
+use super::{Key, beside_root, focus_of, grown, tip, words_scale};
 use crate::motion::{TURN, Turning};
 use crate::ring::KeyedRing as _;
 use crate::shell::{Ground, OnCard, Palette, Slab, live_dot, text_scale};
@@ -59,11 +59,13 @@ const GROUP_TOP: f32 = 8.;
 /// The height of a heading over rows, and the room over one that is not the first, px.
 const HEADING: f32 = 22.;
 const HEADING_TOP: f32 = 14.;
-/// How far the rows in a row stand further in, px.
-const INDENT: f32 = 10.;
 /// The side of the chevron of a row that holds others, and the room it stands in, px.
 const CHEVRON: f32 = 12.;
 const CHEVRON_ROOM: f32 = 14.;
+/// How far the rows in a row stand further in, px: they begin where its circle or its name does, after its chevron.
+const INDENT: f32 = CHEVRON_ROOM + ROW_GAP;
+/// How far right of the pointer and under it what a row carries is drawn, px: the pointer covers nothing of it.
+const BESIDE_POINTER: f32 = 12.;
 /// The room round the rows inside the part that scrolls, px: the shown one's shadow lies outside it.
 const ROUND: f32 = 4.;
 /// How far outside the rows the scrollbar stands, px: in the slab's own room, off the shown one's card.
@@ -86,6 +88,8 @@ const HOVERED: &str = "shelf-row";
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Picked = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type Opened = Rc<dyn Fn(&SharedString, bool, &mut Window, &mut App)>;
+/// Lets the drawn row be dragged: it knows the kind of what is carried, which the row does not.
+type Carry = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div>>;
 
 /// What stands before a row's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +103,22 @@ struct RowKey {
     icon: IconName,
     name: SharedString,
     act: Act,
+}
+
+/// What a dragged row carries, drawn at the pointer wherever the row was taken hold of.
+struct AtPointer {
+    carried: AnyView,
+    /// Where the pointer took hold, from the row's corner: GPUI draws what is dragged from that corner on.
+    held: Point<Pixels>,
+}
+
+impl Render for AtPointer {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        beside_root(cx)
+            .pl(self.held.x + px(BESIDE_POINTER))
+            .pt(self.held.y + px(BESIDE_POINTER))
+            .child(self.carried.clone())
+    }
 }
 
 /// A row of a [`Shelf`]: its name, a quiet line under it, a sign before it and something at its end — or a group with
@@ -118,6 +138,7 @@ pub struct ShelfRow {
     tip: Option<SharedString>,
     menu: Vec<MenuItem>,
     take: Option<Taken>,
+    carry: Option<Carry>,
     /// The rows it holds, where it holds any.
     rows: Vec<ShelfRow>,
     holds: bool,
@@ -146,6 +167,7 @@ impl ShelfRow {
             tip: None,
             menu: Vec::new(),
             take: None,
+            carry: None,
             rows: Vec::new(),
             holds: false,
             open: false,
@@ -237,6 +259,20 @@ impl ShelfRow {
     ) -> Self {
         self.menu = items.into_iter().collect();
         self.take = Some(Rc::new(take));
+        self
+    }
+
+    /// Dragged, it carries `carried`, which is drawn at the pointer as it renders itself; what takes it listens with
+    /// GPUI's `on_drop::<T>`. A click still chooses the row: only a press that moves drags it, and one on its chevron
+    /// or its keys never does. Nobody drags from the keyboard, so what a drop does belongs into the row's menu
+    /// ([`Self::menu`]) or on a key as well.
+    pub fn carries<T: Clone + Render>(mut self, carried: T) -> Self {
+        self.carry = Some(Box::new(move |row| {
+            row.on_drag(carried, |carried, held, _, cx| {
+                let carried = cx.new(|_| carried.clone()).into();
+                cx.new(|_| AtPointer { carried, held })
+            })
+        }));
         self
     }
 
@@ -1196,9 +1232,11 @@ impl Drawing<'_> {
         let chevron = row
             .holds
             .then(|| self.chevron(&row, step, &palette, window, cx));
-        let sign = row
-            .sign
-            .map(|sign| ring(sign, chosen || within, row.live.is_some(), &palette));
+        let sign = row.sign.map(|sign| {
+            let key = row.key.clone();
+            ring(sign, chosen || within, row.live.is_some(), &palette)
+                .debug_selector(move || format!("shelf-sign:{key}"))
+        });
         let dot = row
             .live
             .as_ref()
@@ -1268,6 +1306,7 @@ impl Drawing<'_> {
             .keyed_ring(ringed && self.focused, window, cx)
             .when_some(row.tip, |line, text| line.tooltip(tip(text)))
             .on_click(self.click(step))
+            .when_some(row.carry, |line, carry| carry(line))
             .when(!row.menu.is_empty(), |line| {
                 line.on_mouse_down(MouseButton::Right, self.asks_menu(step))
             })
@@ -1308,6 +1347,7 @@ impl Drawing<'_> {
                     .text_color(palette.quiet)
                     .rotate(radians(QUARTER_TURN * turned)),
             )
+            .on_mouse_down(MouseButton::Left, own_press)
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 ringed(window, cx);
@@ -1344,10 +1384,12 @@ impl Drawing<'_> {
         let keys = has_keys.then(|| {
             let keys = keys.into_iter().enumerate().map(|(index, key)| {
                 let id = ElementId::from((id.clone(), format!("key:{index}")));
-                Key::icon_only(id, key.icon, key.name)
+                let key = Key::icon_only(id, key.icon, key.name)
                     .small()
                     .quiet()
-                    .on_click(move |_, window, cx| (key.act)(window, cx))
+                    .on_click(move |_, window, cx| (key.act)(window, cx));
+                // Round each key alone: beside them, where the note stood, the row is pressed as anywhere else.
+                div().on_mouse_down(MouseButton::Left, own_press).child(key)
             });
             h_flex()
                 .children(keys)
@@ -1489,6 +1531,11 @@ impl Drawing<'_> {
     }
 }
 
+/// Keeps a press on something in a row from the row: a hand that trembles would drag the row, and the click be lost.
+fn own_press(_: &MouseDownEvent, _: &mut Window, cx: &mut App) {
+    cx.stop_propagation();
+}
+
 /// Opens the menu of `row` at `position`, the light on its item `first`.
 fn open_menu(
     kept: &Entity<Kept>,
@@ -1559,6 +1606,7 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::assets::IconName;
+    use gpui_kit::component::ActiveTheme as _;
     use gpui_kit::{
         App, AppContext as _, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement,
         Modifiers, MouseButton, ParentElement as _, Pixels, Render, RenderOnce, SharedString,
@@ -1962,6 +2010,157 @@ mod tests {
     }
 
     /// Two projects: one open, with a day of two conversations open and one closed, one that is closed.
+    /// What a row carries: its name, on a chip of a known size, found as "chip" where it is set in the app's typeface.
+    #[derive(Clone)]
+    struct Take(&'static str);
+
+    const CHIP: f32 = 40.;
+
+    impl Render for Take {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let in_the_apps = window.text_style().font_family == cx.theme().font_family;
+            div()
+                .debug_selector(move || if in_the_apps { "chip" } else { "strange" }.into())
+                .size(px(CHIP))
+                .child(self.0)
+        }
+    }
+
+    /// A shelf with a row that holds others, all of which can be dragged into the well beside it.
+    #[derive(Default)]
+    struct Takes {
+        told: Vec<String>,
+    }
+
+    impl Render for Takes {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = cx.entity();
+            let tells = |what: &'static str| {
+                let page = page.clone();
+                move |cx: &mut App| page.update(cx, |page, _| page.told.push(what.into()))
+            };
+            let (removes, opens) = (tells("remove"), tells("open"));
+            let picks = page.clone();
+            let shelf = Shelf::new("takes", "Aufnahmen")
+                .rows([
+                    ShelfRow::new("project", "Projekt")
+                        .icon(IconName::Folder)
+                        .note("vor zwölf Minuten")
+                        .carries(Take("project"))
+                        .key(IconName::CircleX, "Entfernen", move |_, cx| removes(cx))
+                        .rows([ShelfRow::new("take", "Aufnahme").icon(IconName::Mic)])
+                        .open(true),
+                    ShelfRow::new("plain", "Ohne Zeichen")
+                        .rows([ShelfRow::new("in-plain", "Darin").icon(IconName::Mic)])
+                        .open(true),
+                ])
+                .on_open(move |_, _, _, cx| opens(cx))
+                .on_pick(move |key, _, cx| {
+                    picks.update(cx, |page, _| page.told.push(format!("pick {key}")));
+                });
+            div()
+                .flex()
+                .size_full()
+                .child(div().w(px(260.)).h(px(300.)).child(shelf))
+                .child(
+                    div()
+                        .id("well")
+                        .debug_selector(|| "well".into())
+                        .size(px(300.))
+                        .on_drop::<Take>(cx.listener(|page, take: &Take, _, _| {
+                            page.told.push(format!("drop {}", take.0));
+                        })),
+                )
+        }
+    }
+
+    impl Takes {
+        fn opened(cx: &mut TestAppContext) -> (gpui_kit::Entity<Self>, VisualTestContext) {
+            let page = cx.update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                cx.new(|_| Self::default())
+            });
+            let shown = page.clone();
+            let window = cx
+                .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, move |_, _| shown))
+                .opened(cx)
+                .0;
+            let visual = VisualTestContext::from_window(window, cx);
+            visual.run_until_parked();
+            (page, visual)
+        }
+    }
+
+    /// Presses at `from`, moves to `to` and lets go there; returns where the chip was drawn on the way.
+    fn drag(
+        from: gpui_kit::Point<Pixels>,
+        to: gpui_kit::Point<Pixels>,
+        visual: &mut VisualTestContext,
+    ) -> Option<Bounds<Pixels>> {
+        let none = Modifiers::none();
+        visual.simulate_mouse_move(from, None, none);
+        visual.simulate_mouse_down(from, MouseButton::Left, none);
+        visual.simulate_mouse_move(from + point(px(3.), px(0.)), MouseButton::Left, none);
+        visual.simulate_mouse_move(to, MouseButton::Left, none);
+        let chip = visual.debug_bounds("chip");
+        visual.simulate_mouse_up(to, MouseButton::Left, none);
+        chip
+    }
+
+    #[gpui_kit::test]
+    fn a_dragged_row_is_dropped_and_not_chosen(cx: &mut TestAppContext) {
+        let (page, mut visual) = Takes::opened(cx);
+        let told = |visual: &mut VisualTestContext| {
+            page.update(visual, |page, _| std::mem::take(&mut page.told))
+        };
+        let row = visual.debug_bounds("shelf-row:project").expect("drawn");
+        let well = visual.debug_bounds("well").expect("drawn").center();
+
+        visual.simulate_click(row.center(), Modifiers::none());
+        assert_eq!(told(&mut visual), ["pick project"], "a click chooses still");
+
+        // Taken hold of near its beginning or far along it, it is drawn at the pointer.
+        for along in [80., 160.] {
+            let chip = drag(row.origin + point(px(along), px(16.)), well, &mut visual);
+            assert_eq!(told(&mut visual), ["drop project"]);
+            let apart = chip.expect("drawn on its way").origin - well;
+            assert!(apart.x > px(0.) && apart.x < px(CHIP), "{apart:?}");
+            assert!(apart.y > px(0.) && apart.y < px(CHIP), "{apart:?}");
+        }
+
+        let take = visual.debug_bounds("shelf-row:take").expect("drawn");
+        assert_eq!(drag(take.center(), well, &mut visual), None);
+        assert_eq!(told(&mut visual), [""; 0], "a row that carries nothing");
+    }
+
+    #[gpui_kit::test]
+    fn a_trembling_press_on_a_key_or_the_chevron_drags_nothing(cx: &mut TestAppContext) {
+        let (page, mut visual) = Takes::opened(cx);
+        let row = visual.debug_bounds("shelf-row:project").expect("drawn");
+        let key = point(row.right() - px(22.), row.center().y);
+        let chevron = point(row.left() + px(17.), row.center().y);
+        for (at, does) in [(key, "remove"), (chevron, "open")] {
+            assert_eq!(drag(at, at + point(px(4.), px(0.)), &mut visual), None);
+            let told = page.update(&mut visual, |page, _| std::mem::take(&mut page.told));
+            assert_eq!(told, [does]);
+        }
+        // Beside the key, where the note stood until the pointer came, the row is the row.
+        let beside = key - point(px(40.), px(0.));
+        visual.simulate_mouse_move(beside, None, Modifiers::none());
+        visual.simulate_click(beside, Modifiers::none());
+        page.read_with(&visual, |page, _| assert_eq!(page.told, ["pick project"]));
+    }
+
+    #[gpui_kit::test]
+    fn a_row_in_another_begins_no_further_left_than_its_holders_sign(cx: &mut TestAppContext) {
+        let (_, mut visual) = Takes::opened(cx);
+        let mut left = |name| visual.debug_bounds(name).expect("drawn").left();
+        assert_eq!(left("shelf-sign:take"), left("shelf-sign:project"));
+        // Where the holder has no sign, its name stands in that place.
+        assert_eq!(left("shelf-sign:in-plain"), left("shelf-sign:project"));
+    }
+
     fn projects() -> Vec<ShelfRow> {
         let said = |key: &'static str| ShelfRow::new(key, key).about("gestern");
         vec![

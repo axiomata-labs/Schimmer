@@ -32,7 +32,8 @@ a key to an editor's surface.
   - Forms, menus, a command palette and a finder whose rows the app finds (`Finder`, as on ⌘P), popovers, dialogs
     and toasts, of which a named one takes the place of the last (`Toast::named`).
   - What stands beside a page and leads through it (`Shelf`): rows with a sign, a state, a menu and keys of their own,
-    in groups or in one another; the one shown lies on it as a card, and of thousands only those in sight are drawn.
+    in groups or in one another; the one shown lies on it as a card, of thousands only those in sight are drawn, and
+    a row may be dragged off it onto what takes it (`ShelfRow::carries`).
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.

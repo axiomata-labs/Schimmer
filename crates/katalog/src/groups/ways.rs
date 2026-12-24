@@ -45,6 +45,7 @@ pub fn group() -> Group {
                     state!("Conversations", shelf_talks),
                     state!("Files", shelf_files),
                     state!("5,000 rows", shelf_many),
+                    state!("Dragged off", shelf_dragged),
                     state!("Nothing yet", shelf_empty),
                 ],
             },
@@ -223,6 +224,49 @@ fn shelf_many(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .chosen(Some(ctx.store.shelf_row.clone()))
         .on_pick(move |key, _, cx| set(key.clone(), cx));
     beside_a_page(shelf, cx)
+}
+
+fn shelf_dragged(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    /// What a row carries: what takes it knows it by its type, and it draws itself on its way.
+    #[derive(Clone)]
+    struct Take(SharedString);
+
+    impl Render for Take {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            Badge::new(self.0.clone())
+        }
+    }
+
+    let dropped = ctx.set(|store, name| store.shelf_dropped = Some(name));
+    let rows = ["Opening", "Second voice", "Applause"].map(|name| {
+        ShelfRow::new(name, name)
+            .icon(IconName::Mic)
+            .carries(Take(name.into()))
+    });
+    let palette = Palette::of(cx);
+    let into = match &ctx.store.shelf_dropped {
+        Some(name) => format!("Put in: {name}"),
+        None => "Drag a take here".into(),
+    };
+    h_flex()
+        .items_start()
+        .gap(grown(24.))
+        .child(beside_a_page(
+            Shelf::new("drag-shelf", "Takes").rows(rows),
+            cx,
+        ))
+        .child(
+            div()
+                .id("takes-well")
+                .p(grown(24.))
+                .rounded(grown(18.))
+                .bg(palette.well)
+                .text_color(palette.quiet)
+                .drag_over::<Take>(move |well, _, _, _| well.text_color(palette.ink))
+                .on_drop::<Take>(move |take, _, cx| dropped(take.0.clone(), cx))
+                .child(into),
+        )
+        .into_any_element()
 }
 
 fn shelf_empty(_: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {

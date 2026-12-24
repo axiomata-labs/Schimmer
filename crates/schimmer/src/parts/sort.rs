@@ -31,7 +31,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DISABLED, focus_of, grown};
+use super::{DISABLED, beside_root, focus_of, grown};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -318,8 +318,8 @@ struct CarriedLane {
 }
 
 impl Render for CarriedLane {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        carried_card(&self.name, &self.palette)
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        beside_root(cx).child(carried_card(&self.name, &self.palette))
     }
 }
 
@@ -688,12 +688,14 @@ struct Carried {
 impl Render for Carried {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match &self.draw {
-            Some(draw) => div()
+            Some(draw) => beside_root(cx)
                 .when_some(self.width, |whole, width| whole.w(width))
                 .opacity(CARRIED_WHOLE)
                 .child(draw(window, cx))
                 .into_any_element(),
-            None => carried_card(&self.name, &self.palette).into_any_element(),
+            None => beside_root(cx)
+                .child(carried_card(&self.name, &self.palette))
+                .into_any_element(),
         }
     }
 }

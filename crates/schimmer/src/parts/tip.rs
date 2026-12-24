@@ -7,13 +7,12 @@
 //! `.tooltip(move |window, cx| Tip::new(name.clone()).keys("cmd-backspace").build(window, cx))`.
 
 use gpui_kit::base::Tooltip as BaseTooltip;
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::menu::menu_open;
 use super::overlay::sheet;
-use super::{Kbd, grown};
+use super::{Kbd, beside_root, grown};
 use crate::motion::comes;
 use crate::shell::Palette;
 
@@ -64,35 +63,31 @@ impl Render for Tip {
         }
         let palette = Palette::of(cx);
         // The wrapper keeps the sheet off the pointer and off what it names: GPUI places the view's own box there.
-        // A tooltip lies beside the window's root, not in it, so it takes the typeface itself.
-        div()
-            .font_family(cx.theme().font_family.clone())
-            .p(grown(TIP_OFFSET))
-            .child(
-                BaseTooltip::new("schimmer-tip").child(comes(
-                    "schimmer-tip-comes",
-                    sheet(&palette)
-                        .debug_selector(|| "tip".into())
-                        .rounded(grown(TIP_CORNER))
-                        .flex()
-                        .items_center()
-                        .gap(grown(TIP_GAP))
-                        .max_w(grown(TIP_MAX))
-                        .px(grown(TIP_PAD_X))
-                        .py(grown(TIP_PAD_Y))
-                        .text_sm()
-                        .child(
-                            // GPUI lays a tooltip out as narrow as it can be, which for words is their whole line:
-                            // only told that they may be narrower do they wrap at the sheet's edge.
-                            div()
-                                .min_w_0()
-                                .debug_selector(|| "tip-words".into())
-                                .child(self.text.clone()),
-                        )
-                        .when_some(self.keys.clone(), |sheet, keys| sheet.child(Kbd::new(keys))),
-                    cx,
-                )),
-            )
+        beside_root(cx).p(grown(TIP_OFFSET)).child(
+            BaseTooltip::new("schimmer-tip").child(comes(
+                "schimmer-tip-comes",
+                sheet(&palette)
+                    .debug_selector(|| "tip".into())
+                    .rounded(grown(TIP_CORNER))
+                    .flex()
+                    .items_center()
+                    .gap(grown(TIP_GAP))
+                    .max_w(grown(TIP_MAX))
+                    .px(grown(TIP_PAD_X))
+                    .py(grown(TIP_PAD_Y))
+                    .text_sm()
+                    .child(
+                        // GPUI lays a tooltip out as narrow as it can be, which for words is their whole line:
+                        // only told that they may be narrower do they wrap at the sheet's edge.
+                        div()
+                            .min_w_0()
+                            .debug_selector(|| "tip-words".into())
+                            .child(self.text.clone()),
+                    )
+                    .when_some(self.keys.clone(), |sheet, keys| sheet.child(Kbd::new(keys))),
+                cx,
+            )),
+        )
     }
 }
 

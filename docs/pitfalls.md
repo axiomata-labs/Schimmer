@@ -262,6 +262,8 @@ red, are kept as the run's artifact.
   for, so a menu out of larger content came out larger too, but nothing else that stood round it: `Reading` finds what
   holds as it is laid out, and keeps it for painting. And while GPUI paints what was deferred it knows no typeface at
   all — read `text_style` in `prepaint`.
+- **What is dragged is drawn beside the window's root, as a tooltip is**: the root's typeface does not reach it, and it
+  came out in the system's (2026-12-24, tabs, a tree's rows and cards on a board too). `parts::beside_root` gives it.
 - **The system names more typefaces than GPUI can load.** On a Mac 49 of 205 families have no "m" — Arabic, Hebrew,
   signs —, and choosing one silently gives Helvetica. `TextSystem::resolve_font` does not say so; the font its id
   belongs to (`get_font_for_id`) does. It panics where none of GPUI's own fallbacks is installed. Trying all of them

@@ -30,7 +30,9 @@ use gpui_kit::*;
 
 use super::split::SplitWay;
 use super::tabs::bring_into_view;
-use super::{Alive, ContextMenu, MenuItem, focus_of, grown, grown_px, line, roving, stepped};
+use super::{
+    Alive, ContextMenu, MenuItem, beside_root, focus_of, grown, grown_px, line, roving, stepped,
+};
 use crate::lang;
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
@@ -513,8 +515,8 @@ struct Carried {
 }
 
 impl Render for Carried {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        carried_tab(&self.title, self.icon, &self.palette)
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        beside_root(cx).child(carried_tab(&self.title, self.icon, &self.palette))
     }
 }
 
