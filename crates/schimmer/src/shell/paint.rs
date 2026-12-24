@@ -8,7 +8,7 @@ use std::panic::Location;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, Element, ElementId, Global, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Rgba, Window, hsla, px,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Rgba, Styled, Window, hsla, px,
 };
 
 use super::code::{CodeScheme, CodeTheme};
@@ -39,6 +39,10 @@ const RAIL_FALL: f32 = 0.05;
 /// How much darker a deep slab's ground is than a slab's, in lightness (0–1): enough for a dark figure to stand out
 /// against it, near enough that it still reads as a slab of the same window.
 const DEEP_FALL: f32 = 0.06;
+/// The shadow under a card that lies on a deep slab ([`Palette::lifted`]): how dark, how far down and how soft, px.
+const LIFTED_SHADE: f32 = 0.1;
+const LIFTED_DOWN: f32 = 1.;
+const LIFTED_BLUR: f32 = 3.;
 /// How strongly a tone tints a ground and its edge ([`Palette::tinted`]).
 const TONE_WASH: f32 = 0.12;
 const TONE_EDGE: f32 = 0.28;
@@ -212,6 +216,11 @@ impl Global for OwnColours {}
 struct OnCards(usize);
 
 impl Global for OnCards {}
+
+/// On how many cards, one in the other, the parts laid out now stand ([`OnCard`]).
+pub(crate) fn cards_around(cx: &App) -> usize {
+    cx.try_global::<OnCards>().map_or(0, |cards| cards.0)
+}
 
 /// How many grounds of code are being laid out or drawn around the parts drawn now ([`OnCode`]): more than none, and
 /// [`Palette::of`] is the palette [`Palette::for_code`].
@@ -779,6 +788,19 @@ impl Palette {
         } else {
             self.slab
         }
+    }
+
+    /// `element` as a card lying on a deep slab ([`super::Ground::Deep`]): a card's ground and ink, a fine edge and a
+    /// light shadow — the row shown of a [`crate::parts::Shelf`], or of a list an app draws on such a slab itself. What
+    /// is in it goes into an [`OnCard`]. The edge takes 1 px all round: the other rows leave it that room.
+    pub fn lifted<E: Styled>(&self, element: E) -> E {
+        let shade = BoxShadow::new(px(0.), px(LIFTED_DOWN), grey(0., LIFTED_SHADE));
+        element
+            .bg(self.card)
+            .text_color(self.card_ink)
+            .border_1()
+            .border_color(self.card_ink.opacity(self.edge))
+            .shadow(vec![shade.blur_radius(px(LIFTED_BLUR))])
     }
 
     /// The ground and the edge of what wears a tone — a notice of success, of care, of a failure —: the tone as a

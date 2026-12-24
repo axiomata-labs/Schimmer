@@ -12,14 +12,16 @@
 //! with suggestions, chips in a field, a password, a place for files, a shortcut; then commands and tools — a command
 //! palette, a menu bar, dropdown and split keys, a toggle group, a toolbar, a hover card; then days and times — a
 //! calendar, a date field for a day or a span, a time field; then structure and ways — a breadcrumb, pages, a stepper,
-//! a tree, a long list that draws only what is in sight; then room — a scroll area with Schimmer's scrollbar, a dock of
+//! a tree, a long list that draws only what is in sight, and the shelf that stands beside a page and leads through it
+//! ([`Shelf`]); then room — a scroll area with Schimmer's scrollbar, a dock of
 //! areas with tabs, a frame of a fixed shape; then colour — a picker and a field that opens it; then text and what
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
 //! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; content in a
-//! typeface and a size of its own, and a picker of typefaces; a media player's controls and a video's surface; small ones — a rating of stars, an activity feed, a stack of avatars, a picture to
-//! crop; and a developer's tools — a file's changes (a diff), drawn with the lines of code an editor will share, a
-//! graph of what comes after what, laid out in columns on a plane, and a terminal's screen (`terminal`, feature
-//! `terminal`), and an editor's surface (`editor`, feature `editor`).
+//! typeface and a size of its own, and a picker of typefaces; a media player's controls and a video's surface; small
+//! ones — a rating of stars, an activity feed, a stack of avatars, a picture to crop; and a developer's tools — a
+//! file's changes (a diff), drawn with the lines of code an editor will share, a graph of what comes after what, laid
+//! out in columns on a plane, and a terminal's screen (`terminal`, feature `terminal`), and an editor's surface
+//! (`editor`, feature `editor`).
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -80,6 +82,7 @@ mod reading;
 mod selecting;
 mod setting;
 mod sheet;
+mod shelf;
 mod shortcut;
 mod skeleton;
 mod slider;
@@ -167,6 +170,7 @@ pub use reading::Reading;
 pub use selecting::Selectable;
 pub use setting::SettingRow;
 pub use sheet::Sheet;
+pub use shelf::{Shelf, ShelfRow};
 pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;

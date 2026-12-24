@@ -787,11 +787,9 @@ impl Gallery {
                     .child(Spinner::new("spinner", "Wird gesucht")),
             )
             .child(
-                Card::new().child(
-                    EmptyState::new(IconName::Mic, "Noch keine eigene Stimme.")
-                        .lead("Sprich eine Minute vor, dann klingt sie wie du.")
-                        .key(Key::new("record", "Aufnehmen").primary()),
-                ),
+                EmptyState::new(IconName::Mic, "Noch keine eigene Stimme.")
+                    .lead("Sprich eine Minute vor, dann klingt sie wie du.")
+                    .key(Key::new("record", "Aufnehmen").primary()),
             )
             .into_any_element()
     }

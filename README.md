@@ -22,7 +22,8 @@ a key to an editor's surface.
   - Slabs over the desktop and a rail on the left, top or bottom that folds — or a dock at the top. In a low window
     the folded rail shows its signs alone, and the page chosen is always in sight.
   - Slabs give way as drawers when the window narrows, or fold out of the row by hand behind a tab on their
-    neighbour's edge, and floats lie over the window or over one slab, which they follow (`Float::over_slab`).
+    neighbour's edge — one may do both —, and floats lie over the window or over one slab, which they follow
+    (`Float::over_slab`).
   - The system's blur is masked to the slabs.
   - A margin around them resizes the window, with its own frame on Linux.
 - **The parts a full GUI framework needs**
@@ -30,6 +31,8 @@ a key to an editor's surface.
     (`NumberField::regional`) —, and tabs that grow fainter towards the side where more follow.
   - Forms, menus, a command palette and a finder whose rows the app finds (`Finder`, as on ⌘P), popovers, dialogs
     and toasts, of which a named one takes the place of the last (`Toast::named`).
+  - What stands beside a page and leads through it (`Shelf`): rows with a sign, a state, a menu and keys of their own,
+    in groups or in one another; the one shown lies on it as a card, and of thousands only those in sight are drawn.
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.
@@ -125,6 +128,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Network** — what belongs together, dots round a middle, coloured by group. | **Board** — lanes of a set width that refuse what may not go there and move by their heads; labels in hues. |
 | ![Panes: code at the left, a terminal at work above a diff at the right, and a tab dragged onto the code's right edge, which marks half of it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/panes.png) | ![A conversation in larger words than its settings above it: a picker of its typeface and a choice of its size, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/reading.png) |
 | **Panes** — splits across and down as deep as wanted, groups of tabs; a tab dragged to an edge splits a group. | **Reading** — content in a typeface and a size of its own, apart from the interface's. |
+| ![A shelf of projects: a project open with today's conversations, one running, one failed and shown as a card, one that waits](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf.png) | ![A shelf of settings in the light theme: signs in circles, groups with a heading, the part shown lying on it as a card](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-settings.png) |
+| **Shelf** — what stands beside a page: rows in rows, how each stands, a menu and keys per row. | **Shelf, settings** — the part shown lies on it as a card; in a window it folds, or is a drawer. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 

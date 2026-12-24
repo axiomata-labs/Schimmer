@@ -371,7 +371,7 @@ pub(crate) fn bring_into_view(
 
 /// The offset at which an item laid out from `left` to `right` is seen whole inside a row from `start` to `end`,
 /// `room` from its ends, moving the row no more than it must; scrolled `offset` now.
-fn offset_to_show(
+pub(super) fn offset_to_show(
     offset: Pixels,
     start: Pixels,
     end: Pixels,

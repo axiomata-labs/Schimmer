@@ -12,7 +12,8 @@ use schimmer::files::{self, Pick};
 use schimmer::menus;
 use schimmer::parts::terminal::{TerminalView, program_takes};
 use schimmer::parts::{
-    Head, Kbd, Key, SettingRow, Sheet, Switch, TextField, Toast, Tool, Toolbar, grown, show_toast,
+    Head, Kbd, Key, SettingRow, Sheet, Shelf, ShelfRow, Switch, TextField, Toast, Tool, Toolbar,
+    grown, show_toast,
 };
 use schimmer::shell::{Palette, Shell, Side, Slab};
 use schimmer::window::{self, Opening, Place};
@@ -51,9 +52,10 @@ pub fn group() -> Group {
             },
             Entry {
                 title: "Folding slab",
-                about: "A slab folded out of the row by hand and opened again by a tab on its neighbour's edge — \
-                        gliding, a stop for the Tab key, named for a screen reader. Beside it a board whose lanes \
-                        have a set width and scroll their own cards.",
+                about: "A shelf folded out of the row by hand and opened again by a tab on its neighbour's edge — \
+                        gliding, a stop for the Tab key, named for a screen reader —, and a drawer behind a key \
+                        where the window is too narrow for it. Beside it a board whose lanes have a set width and \
+                        scroll their own cards.",
                 states: vec![state!("Board window", folding_window)],
             },
             Entry {
@@ -113,10 +115,9 @@ fn toast_if_none<T: 'static>(opened: Task<Result<T>>, cx: &mut App) {
     .detach();
 }
 
-/// How large the window with a folding slab opens — room for a task's details beside the board —, and the least its
-/// list of boards and the details take, px.
+/// How large the window with a folding slab opens — room for a task's details beside the board —, and the least the
+/// details take, px.
 pub const FOLDING_WINDOW: (f32, f32) = (1440., 640.);
-const BOARDS_LIST: f32 = 220.;
 const DETAIL: f32 = 320.;
 
 /// A window of two slabs: a list of boards that folds out of the row by hand, and a board.
@@ -124,6 +125,8 @@ pub struct Folding {
     /// The desktop painted behind it, dark or light, where it is drawn into a picture.
     desk: Option<bool>,
     folded: bool,
+    /// The board shown.
+    board: SharedString,
     tasks: Vec<(&'static str, Vec<&'static str>)>,
     /// The task whose details stand in the slab at the right.
     detail: Option<&'static str>,
@@ -143,6 +146,7 @@ impl Folding {
         Self {
             desk,
             folded,
+            board: "Studio".into(),
             tasks,
             detail,
             focus: cx.focus_handle(),
@@ -159,17 +163,25 @@ impl Render for Folding {
             cx.entity().downgrade(),
             cx.entity().downgrade(),
         );
-        let boards = v_flex()
-            .gap(grown(4.))
-            .child(div().text_lg().pb(grown(8.)).child("Boards"))
-            .children(
-                ["Garden", "Radio play", "Studio", "Travel"]
-                    .map(|name| div().py(grown(6.)).child(name)),
-            );
+        let (window, pages) = (
+            cx.entity().downgrade(),
+            ["Garden", "Radio play", "Studio", "Travel"],
+        );
+        let boards = Shelf::new("boards", "Boards")
+            .rows(pages.map(|name| ShelfRow::new(name, name).icon(IconName::LayoutDashboard)))
+            .chosen(Some(self.board.clone()))
+            .on_pick(move |name, _, cx| {
+                window
+                    .update(cx, |folding, cx| {
+                        folding.board = name.clone();
+                        cx.notify();
+                    })
+                    .ok();
+            });
         let board = v_flex()
             .size_full()
             .gap(grown(16.))
-            .child(div().text_lg().pl(grown(12.)).child("Studio"))
+            .child(div().text_lg().pl(grown(12.)).child(self.board.clone()))
             .child(div().flex_1().min_h_0().child(super::space::task_board(
                 "folding-tasks",
                 &self.tasks,
@@ -243,21 +255,16 @@ impl Render for Folding {
             })
             .child(
                 Shell::new("folding")
-                    .slab(
-                        Slab::new("boards", boards)
-                            .min(BOARDS_LIST)
-                            .grow(0.)
-                            .folds("Boards")
-                            .folded(self.folded)
-                            .on_fold(move |folded, _, cx| {
-                                folds
-                                    .update(cx, |folding, cx| {
-                                        folding.folded = folded;
-                                        cx.notify();
-                                    })
-                                    .ok();
-                            }),
-                    )
+                    .slab(boards.slab(cx).folds("Boards").folded(self.folded).on_fold(
+                        move |folded, _, cx| {
+                            folds
+                                .update(cx, |folding, cx| {
+                                    folding.folded = folded;
+                                    cx.notify();
+                                })
+                                .ok();
+                        },
+                    ))
                     .slab(Slab::new("board", board))
                     .when_some(detail, |shell, detail| shell.slab(detail)),
             )

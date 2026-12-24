@@ -6,7 +6,8 @@
 //! it, Enter or Space chooses. The long list: thousands of rows of one height, of which only those in sight are drawn;
 //! one stop for the Tab key, ↑ ↓ Page Up Page Down Home End choose and keep the chosen one in sight.
 //!
-//! A chosen row — in the tree, in the long list — looks as one in the table does: a well and an upright line of ink.
+//! A chosen row — in the tree, in the long list — looks as one in the table does: a well and an upright line of ink. On
+//! a [`super::Shelf`] it lies on a card, as the shelf's own rows do.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -17,10 +18,11 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::shelf::on_shelf;
 use super::{DISABLED, Key, Link, focus_of, grown, line};
 use crate::motion::TURN;
 use crate::ring::KeyedRing as _;
-use crate::shell::Palette;
+use crate::shell::{OnCard, Palette};
 
 /// The room between a breadcrumb's steps, px.
 const CRUMB_GAP: f32 = 6.;
@@ -73,6 +75,17 @@ pub(super) fn mark(palette: &Palette) -> Div {
         .w(grown(MARK))
         .rounded_full()
         .bg(palette.chosen)
+}
+
+/// `row` as it lies where it is chosen (`here`) or is not: on its list's ground with a well and the line of ink, on a
+/// shelf (`shelved`) as a card, for whose edge every row there keeps the room.
+fn lies<E: Styled + ParentElement>(row: E, here: bool, shelved: bool, palette: &Palette) -> E {
+    match (here, shelved) {
+        (true, true) => palette.lifted(row),
+        (true, false) => row.bg(palette.well).child(mark(palette)),
+        (false, true) => row.border_1().border_color(transparent_black()),
+        (false, false) => row,
+    }
 }
 
 /// The way to the page shown.
@@ -1135,6 +1148,7 @@ impl RenderOnce for Tree {
             }
         };
         let toggle = Rc::new(toggle);
+        let shelved = on_shelf(cx);
         let loading = self
             .loading
             .clone()
@@ -1166,6 +1180,13 @@ impl RenderOnce for Tree {
                         .into_any_element()
                 });
                 let here = chosen.as_deref() == Some(row.path.as_slice());
+                // Where it lies on a card, what it says wears the card's ink.
+                let ground = palette;
+                let palette = if here && shelved {
+                    palette.on_card()
+                } else {
+                    palette
+                };
                 let (path, opening, chevron_focus, chevron_toggle) = (
                     row.path.clone(),
                     state.clone(),
@@ -1241,12 +1262,12 @@ impl RenderOnce for Tree {
                     .pr(grown(ROW_PAD))
                     .rounded(grown(ROW_CORNER))
                     .text_sm()
+                    .map(|row| lies(row, here, shelved, &ground))
                     .text_color(if item.faint {
                         palette.quiet
                     } else {
                         palette.ink
                     })
-                    .when(here, |row| row.bg(palette.well).child(mark(&palette)))
                     .when(!here, |row| row.hover(move |style| style.bg(palette.well)))
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
@@ -1563,6 +1584,8 @@ impl RenderOnce for LongList {
         }
         let ring = ringed.read(cx).ring;
         let (row, pick) = (self.row, self.pick.clone());
+        // Asked now: the rows are made later, when nobody counts any more what stands around the list.
+        let shelved = on_shelf(cx);
         let clicked_focus = focus.clone();
         let list = uniform_list(
             (self.id.clone(), "rows"),
@@ -1584,7 +1607,7 @@ impl RenderOnce for LongList {
                             .px(grown(ROW_PAD))
                             .rounded(grown(ROW_CORNER))
                             .text_sm()
-                            .when(here, |row| row.bg(palette.well).child(mark(&palette)))
+                            .map(|row| lies(row, here, shelved, &palette))
                             .when(!here && pick.is_some(), |row| {
                                 row.hover(move |style| style.bg(palette.well))
                             })
@@ -1596,7 +1619,14 @@ impl RenderOnce for LongList {
                                 })
                             })
                             .keyed_ring(focused && ring == Some(index), window, cx)
-                            .child(row(index, window, cx))
+                            .map(|line| {
+                                let row = row(index, window, cx);
+                                if here && shelved {
+                                    line.child(OnCard::new(row))
+                                } else {
+                                    line.child(row)
+                                }
+                            })
                     })
                     .collect()
             },

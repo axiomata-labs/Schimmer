@@ -8,8 +8,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::grown;
-use crate::shell::Palette;
+use super::{Card, grown};
+use crate::shell::{Palette, cards_around};
 
 /// A section heading's room above and below, px: more above, so it belongs to what follows.
 const HEADING_ABOVE: f32 = 8.;
@@ -129,7 +129,8 @@ impl RenderOnce for SectionHeading {
 }
 
 /// Where nothing is yet: a sign in a circle, a sentence that says what will be here and how it comes, and the key that
-/// brings it.
+/// brings it. It lies on a card of its own in the middle of the room it is given; on a card already — in a dialog, in a
+/// popover — it adds none.
 #[derive(IntoElement)]
 pub struct EmptyState {
     icon: IconName,
@@ -168,6 +169,15 @@ impl EmptyState {
 
 impl RenderOnce for EmptyState {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        if cards_around(cx) == 0 {
+            // Laid out again inside the card, where it takes the card's colours.
+            let card = Card::new()
+                .w_full()
+                .max_w(grown(EMPTY_MEASURE + 2. * EMPTY_PAD))
+                .p(grown(0.))
+                .child(self);
+            return div().flex().justify_center().w_full().child(card);
+        }
         let palette = Palette::of(cx);
         div()
             .flex()
@@ -415,7 +425,63 @@ impl RenderOnce for Avatar {
 
 #[cfg(test)]
 mod tests {
-    use super::{initials, stacked};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::assets::IconName;
+    use gpui_kit::{
+        App, AppContext as _, Context, IntoElement, ParentElement as _, Render, RenderOnce,
+        TestAppContext, Window, WindowOptions, div,
+    };
+
+    use super::{EmptyState, initials, stacked};
+    use crate::parts::Card;
+    use crate::shell::cards_around;
+    use crate::testing::Opened as _;
+
+    /// A part that notes on how many cards it was laid out.
+    #[derive(IntoElement)]
+    struct Probe(Rc<Cell<Option<usize>>>);
+
+    impl RenderOnce for Probe {
+        fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+            self.0.set(Some(cards_around(cx)));
+            div()
+        }
+    }
+
+    /// An empty state on a page, and one on a card.
+    #[derive(Clone, Default)]
+    struct Page {
+        alone: Rc<Cell<Option<usize>>>,
+        on_card: Rc<Cell<Option<usize>>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let empty = |cards: &Rc<Cell<Option<usize>>>| {
+                EmptyState::new(IconName::Inbox, "Noch nichts.").key(Probe(Rc::clone(cards)))
+            };
+            div()
+                .child(empty(&self.alone))
+                .child(Card::new().child(empty(&self.on_card)))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn an_empty_state_lies_on_one_card_wherever_it_stands(cx: &mut TestAppContext) {
+        let page = Page::default();
+        let shown = page.clone();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| shown))
+        })
+        .opened(cx);
+        cx.run_until_parked();
+        assert_eq!(page.alone.get(), Some(1), "it brings its own");
+        assert_eq!(page.on_card.get(), Some(1), "it adds none to the one there");
+    }
 
     #[test]
     fn a_stack_draws_one_more_in_place_of_a_plus_one() {

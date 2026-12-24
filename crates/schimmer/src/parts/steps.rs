@@ -62,7 +62,7 @@ pub enum StepState {
 
 impl StepState {
     /// Its name in the library's words.
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         let words = crate::lang::words();
         match self {
             Self::Running => words.step_running,

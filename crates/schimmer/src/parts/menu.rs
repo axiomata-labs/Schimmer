@@ -29,7 +29,7 @@ pub(super) const PICKER_WIDTH: f32 = 200.;
 const PICKER_LEAD: f32 = 14.;
 const PICKER_END: f32 = 10.;
 /// A context menu's least width, px.
-const CONTEXT_WIDTH: f32 = 200.;
+pub(super) const CONTEXT_WIDTH: f32 = 200.;
 /// The share of its coming in which a sheet fades in: it is seen at once, and unrolls on.
 const FADE_IN: f32 = 0.5;
 /// A half turn: the picker's chevron turns over as the sheet comes.

@@ -17,7 +17,7 @@ pub mod ways;
 pub mod windows;
 
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -119,6 +119,13 @@ pub struct Store {
     pub folder: Option<Vec<usize>>,
     pub row: Option<usize>,
     pub list_row: Option<usize>,
+    /// The rows shown on the shelf samples, and which of the rows that hold others are closed.
+    pub shelf_part: SharedString,
+    pub shelf_talk: SharedString,
+    pub shelf_row: SharedString,
+    pub shelf_closed: HashSet<SharedString>,
+    /// What a key or the menu of a row on the shelf did last.
+    pub shelf_said: SharedString,
     pub colour: Hsla,
     /// The things chosen on the plane, by their place among `PLANE_THINGS`.
     pub plane_chosen: Vec<usize>,
@@ -381,6 +388,11 @@ impl Store {
             folder: Some(vec![0, 1]),
             row: Some(2),
             list_row: Some(3),
+            shelf_part: "looks".into(),
+            shelf_talk: "tests".into(),
+            shelf_row: "2500".into(),
+            shelf_closed: HashSet::from(["radio".into(), "older".into()]),
+            shelf_said: SharedString::default(),
             colour: hsla(0.56, 0.62, 0.5, 1.),
             plane_chosen: Vec::new(),
             crop: Bounds {

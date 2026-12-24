@@ -72,6 +72,8 @@ GALLERY = [
     "board",
     "panes",
     "reading",
+    "shelf",
+    "shelf-settings",
 ]
 
 

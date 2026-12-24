@@ -305,3 +305,9 @@ red, are kept as the run's artifact.
   the press is on its way (`shell::press_on_text`), and every surface with an app's content on it — a slab, a float, a
   dialog, a sheet — asks before it keeps one (`shell::keeps_press`). Test a part that listens above itself inside a
   `Shell`.
+- **A press gives the focus to the innermost part first.** A row that asks for the focus to stay where it is
+  (`window.prevent_default()` in its own `on_mouse_down`) is heard after the key in it, which has taken the focus by
+  then. Ask while the press is on its way down: `capture_any_mouse_down` on what holds both (`parts/shelf.rs`). Any
+  button gives the focus, the right one too.
+- **Enter clicks as it is let go.** `simulate_keystrokes("enter")` only presses it: a part with `on_click` alone needs a
+  `KeyUpEvent` after it in a test, one with `on_key_down` does not.

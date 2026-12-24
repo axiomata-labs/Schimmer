@@ -45,6 +45,7 @@ pub use frame::{DRAWN_FRAME, WindowKeyNames, room};
 pub(crate) use needs::readable_scale;
 pub use needs::{Needs, needs, set_needs, set_text_scale, text_scale};
 pub(crate) use paint::OnCode;
+pub(crate) use paint::cards_around;
 #[cfg(any(feature = "editor", feature = "terminal"))]
 pub(crate) use paint::letter_on;
 pub use paint::{Colours, Look, OnCard, OwnColours, Palette, ink_on, light_ground};
@@ -527,7 +528,9 @@ impl Slab {
         self
     }
 
-    /// Whether it is folded out of the row ([`Slab::folds`]).
+    /// Whether it is folded out of the row ([`Slab::folds`]). Where a slab that also yields ([`Slab::yields`]) has no
+    /// room beside the others, it is a drawer behind its key, folded or not, and its tab is gone; the fold holds again
+    /// as soon as the window is wide enough.
     pub fn folded(mut self, folded: bool) -> Self {
         self.fold_mut().folded = folded;
         self
@@ -590,7 +593,8 @@ impl Slab {
         self
     }
 
-    /// It may leave the row when the window gets narrow: a key named `name` with `icon` then opens it as a drawer.
+    /// It may leave the row when the window gets narrow: a key named `name` with `icon` then opens it as a drawer, as
+    /// wide as it stands in the row.
     pub fn yields(mut self, name: impl Into<SharedString>, icon: IconName) -> Self {
         self.yields = Some((name.into(), icon));
         self
@@ -1081,62 +1085,11 @@ impl RenderOnce for Shell {
             .iter()
             .any(|slab| slab.fold.is_none() && slab.yields.is_none());
         let still = cx.reduce_motion();
-        // A slab that comes into the row — the row holds one more than last frame, not one in another's place, as a
-        // page changed — glides in, as one opened by its tab.
-        let ids: Vec<SharedString> = self.slabs.iter().map(|slab| slab.id.clone()).collect();
-        let glides: Vec<(f32, bool)> = state.update(cx, |state, _| {
-            let added = !state.known.is_empty() && ids.len() > state.known.len();
-            for slab in &self.slabs {
-                let id = &slab.id;
-                // One that comes folded stays out of the row: it does not glide in to vanish then.
-                let folded = slab.fold.as_ref().is_some_and(|fold| fold.folded);
-                // A drawer is not in the row: nothing of it would glide.
-                if added && !state.known.contains(id) && !folded && slab.yields.is_none() {
-                    let mut coming = Turning::default();
-                    coming.turn_in(true, FOLDS, FOLDS);
-                    state.slab_comes.insert(id.clone(), coming);
-                }
-            }
-            state.known = ids.clone();
-            state
-                .slab_comes
-                .retain(|id, coming| ids.contains(id) && coming.shown(still).1);
-            self.slabs
-                .iter()
-                .map(|slab| {
-                    if let Some(coming) = state.slab_comes.get(&slab.id) {
-                        let (come, moving) = coming.shown(still);
-                        return (1. - come, moving);
-                    }
-                    let Some(fold) = slab.fold.as_ref().filter(|_| foldable) else {
-                        return (0., false);
-                    };
-                    let turning = state.slab_folds.entry(slab.id.clone()).or_insert_with(|| {
-                        let mut turning = Turning::default();
-                        turning.set(fold.folded);
-                        turning
-                    });
-                    turning.turn_in(fold.folded, FOLDS, FOLDS);
-                    turning.shown(still)
-                })
-                .collect()
-        });
-        // The slabs laid out: all but those folded all the way.
-        let shown: Vec<usize> = (0..self.slabs.len())
-            .filter(|index| glides[*index] != (1., false))
-            .collect();
         let want_of = |slab: &Slab, kept: &HashMap<SharedString, f32>| Want {
             min: slab.min,
             grow: slab.grow,
             yields: slab.yields.is_some(),
             width: kept.get(&slab.id).copied().filter(|_| seams),
-        };
-        let wants: Vec<Want> = {
-            let kept = &state.read(cx).widths;
-            shown
-                .iter()
-                .map(|index| want_of(&self.slabs[*index], kept))
-                .collect()
         };
         // The rail grows with the words it holds.
         let words = crate::parts::words_scale(window);
@@ -1152,6 +1105,89 @@ impl RenderOnce for Shell {
             } else {
                 laid
             }
+        };
+        // Which slabs have no room in the row beside those that stand in it. One of them is a drawer behind its key,
+        // also where the owner folded it: opened by its tab it would be one, and nothing would seem to happen. The
+        // fold is kept for the wider window.
+        let no_room: Vec<bool> = {
+            let kept = &state.read(cx).widths;
+            let folded =
+                |slab: &Slab| foldable && slab.fold.as_ref().is_some_and(|fold| fold.folded);
+            (0..self.slabs.len())
+                .map(|index| {
+                    if self.slabs[index].yields.is_none() {
+                        return false;
+                    }
+                    let beside: Vec<usize> = (0..self.slabs.len())
+                        .filter(|at| *at == index || !folded(&self.slabs[*at]))
+                        .collect();
+                    let wants: Vec<Want> = beside
+                        .iter()
+                        .map(|at| want_of(&self.slabs[*at], kept))
+                        .collect();
+                    arranged(&wants)
+                        .widths
+                        .iter()
+                        .zip(&beside)
+                        .any(|(width, at)| *at == index && width.is_none())
+                })
+                .collect()
+        };
+        // A slab that comes into the row — the row holds one more than last frame, not one in another's place, as a
+        // page changed — glides in, as one opened by its tab.
+        let ids: Vec<SharedString> = self.slabs.iter().map(|slab| slab.id.clone()).collect();
+        let glides: Vec<(f32, bool)> = state.update(cx, |state, _| {
+            let added = !state.known.is_empty() && ids.len() > state.known.len();
+            for (slab, no_room) in self.slabs.iter().zip(&no_room) {
+                let id = &slab.id;
+                // One that comes folded stays out of the row: it does not glide in to vanish then.
+                let folded = slab.fold.as_ref().is_some_and(|fold| fold.folded);
+                // A drawer is not in the row: nothing of it would glide.
+                if added && !state.known.contains(id) && !folded && !no_room {
+                    let mut coming = Turning::default();
+                    coming.turn_in(true, FOLDS, FOLDS);
+                    state.slab_comes.insert(id.clone(), coming);
+                }
+            }
+            state.known = ids.clone();
+            state
+                .slab_comes
+                .retain(|id, coming| ids.contains(id) && coming.shown(still).1);
+            self.slabs
+                .iter()
+                .zip(&no_room)
+                .map(|(slab, no_room)| {
+                    if let Some(coming) = state.slab_comes.get(&slab.id) {
+                        let (come, moving) = coming.shown(still);
+                        return (1. - come, moving);
+                    }
+                    let Some(fold) = slab.fold.as_ref().filter(|_| foldable) else {
+                        return (0., false);
+                    };
+                    let turning = state.slab_folds.entry(slab.id.clone()).or_insert_with(|| {
+                        let mut turning = Turning::default();
+                        turning.set(fold.folded);
+                        turning
+                    });
+                    if *no_room {
+                        turning.set(fold.folded);
+                        return (0., false);
+                    }
+                    turning.turn_in(fold.folded, FOLDS, FOLDS);
+                    turning.shown(still)
+                })
+                .collect()
+        });
+        // The slabs laid out: all but those folded all the way.
+        let shown: Vec<usize> = (0..self.slabs.len())
+            .filter(|index| glides[*index] != (1., false))
+            .collect();
+        let wants: Vec<Want> = {
+            let kept = &state.read(cx).widths;
+            shown
+                .iter()
+                .map(|index| want_of(&self.slabs[*index], kept))
+                .collect()
         };
         let mut laid = arranged(&wants);
         // The row as it will stand once the slabs on their way are folded or open: what stands between.
@@ -1329,13 +1365,19 @@ impl RenderOnce for Shell {
         let mut row_width = 0.;
         let mut drawers: Vec<(SharedString, SharedString, IconName)> = Vec::new();
         let mut open_drawer: Option<(f32, AnyElement)> = None;
-        let mut drawer_in_row = false;
         // Which slabs stand in the row, by their place among all: the tabs of those folded by hand hang on them.
         let mut in_row_at = vec![false; self.slabs.len()];
+        // Those that are drawers have their key instead of a tab.
+        let mut drawer_at = vec![false; self.slabs.len()];
         for (index, width) in shown.iter().zip(&laid.widths) {
             in_row_at[*index] = width.is_some();
+            drawer_at[*index] = width.is_none();
         }
-        let mut tabs = fold_tabs(&self.slabs, &in_row_at, foldable, &palette, window, cx);
+        let mut tabs = if foldable {
+            fold_tabs(&self.slabs, &in_row_at, &drawer_at, &palette, window, cx)
+        } else {
+            HashMap::new()
+        };
         // Floats over a slab are drawn in it, so they go where it goes; the others float over the window.
         let (mut over_slabs, floats): (Vec<Float>, Vec<Float>) = self
             .floats
@@ -1371,7 +1413,6 @@ impl RenderOnce for Shell {
             });
             match width {
                 Some(width) => {
-                    drawer_in_row |= drawer.as_ref() == Some(&slab.id);
                     row_width += width + if first { 0. } else { GAP };
                     in_row.push(InRow {
                         id: slab.id.clone(),
@@ -1401,18 +1442,21 @@ impl RenderOnce for Shell {
                         .unwrap_or_else(|| (SharedString::default(), IconName::PanelRight));
                     drawers.push((slab.id.clone(), name, icon));
                     if drawer.as_ref() == Some(&slab.id) {
-                        let min = slab.min;
+                        // As wide as it stands in the row where there is room.
+                        let kept = state.read(cx).widths.get(&slab.id).copied();
+                        let width = kept.filter(|_| seams).unwrap_or(slab.min).max(slab.min);
                         let view = slab_view(slab, None, None, held, &palette, &spots, &state)
                             .children(over)
                             .shadow(palette.float_shadow())
                             .into_any_element();
-                        open_drawer = Some((min, view));
+                        open_drawer = Some((width, view));
                     }
                 }
             }
         }
-        // A drawer whose slab is back in the row is closed: it does not open again by itself when the window narrows.
-        if drawer_in_row {
+        // A drawer whose slab is back in the row, or folded out of it, is closed: it does not open again by itself when
+        // the window narrows.
+        if open_drawer.is_none() && drawer.as_ref().is_some_and(|id| ids.contains(id)) {
             state.update(cx, |state, _| state.drawer = None);
         }
 
@@ -1950,23 +1994,20 @@ fn slab_view(
     noted(wrapper, spots, SLAB_RADIUS).child(surface)
 }
 
-/// The tabs of the slabs folded by hand, by the place of the slab they hang on: the one after the folded slab in the
-/// row, or the one before it where none follows — then on that one's far edge, mirrored. Several on one edge stand one
-/// below the other.
+/// The tabs of the slabs that fold by hand and are no drawers now (`drawer_at`), by the place of the slab they hang
+/// on: the one after the folded slab in the row, or the one before it where none follows — then on that one's far edge,
+/// mirrored. Several on one edge stand one below the other.
 fn fold_tabs(
     slabs: &[Slab],
     in_row_at: &[bool],
-    foldable: bool,
+    drawer_at: &[bool],
     palette: &Palette,
     window: &mut Window,
     cx: &mut App,
 ) -> HashMap<usize, Vec<AnyElement>> {
     let mut tabs: HashMap<usize, Vec<AnyElement>> = HashMap::new();
-    if !foldable {
-        return tabs;
-    }
     for (index, slab) in slabs.iter().enumerate() {
-        let Some(fold) = &slab.fold else {
+        let Some(fold) = slab.fold.as_ref().filter(|_| !drawer_at[index]) else {
             continue;
         };
         let after = (index + 1..slabs.len()).find(|at| in_row_at[*at]);
@@ -1993,6 +2034,7 @@ fn fold_tab(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let selector = id.clone();
     let id = ElementId::Name(SharedString::from(format!("{id}-fold")));
     let focus = focus_of(&id, window, cx);
     let focused = focus.is_focused(window);
@@ -2004,6 +2046,7 @@ fn fold_tab(
     let name = fold.name.clone();
     let (well, quiet) = (palette.well, palette.quiet);
     BaseButton::new(id)
+        .debug_selector(move || format!("fold-tab:{selector}"))
         .track_focus(&focus)
         .accessibility_label(name.clone())
         .aria_expanded(!folded)
@@ -2109,7 +2152,9 @@ fn drawer_keys(
             let focus = focus_of(&key_id, window, cx);
             let focused = focus.is_focused(window);
             let tip = name.clone();
+            let selector = id.clone();
             BaseButton::new(key_id)
+                .debug_selector(move || format!("drawer-key:{selector}"))
                 .selected(here)
                 .track_focus(&focus)
                 .accessibility_label(name)
@@ -2500,7 +2545,7 @@ struct PageAt {
 }
 
 /// The dot of the accent on a sign while something lives there: at its shoulder, standing out a little over its edge.
-fn live_dot(palette: &Palette) -> Div {
+pub(crate) fn live_dot(palette: &Palette) -> Div {
     div()
         .absolute()
         .top(grown(-LIVE_OUT))
@@ -2952,6 +2997,105 @@ mod tests {
             status.bottom(),
             player.bottom(),
             "the status stands in one line with a float over the window"
+        );
+    }
+
+    /// A window with a shelf that folds and yields beside a page.
+    struct Beside {
+        folded: bool,
+    }
+
+    /// The shelf's width in the row, and the least the page asks for, px.
+    const SHELF: f32 = 260.;
+    const PAGE: f32 = 500.;
+
+    impl Render for Beside {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let marked = |name: &'static str| div().debug_selector(move || name.into()).size_full();
+            let window = cx.entity();
+            Shell::new("beside")
+                .slab(
+                    Slab::new("shelf", marked("shelf"))
+                        .min(200.)
+                        .grow(0.)
+                        .width(Some(SHELF))
+                        .yields("Shelf", IconName::PanelLeft)
+                        .folds("Shelf")
+                        .folded(self.folded)
+                        .on_fold(move |folded, _, cx| {
+                            window.update(cx, |window, cx| {
+                                window.folded = folded;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .slab(Slab::new("page", marked("page")).min(PAGE))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_slab_that_folds_and_yields_is_a_drawer_where_it_has_no_room(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                // Folds and drawers are there at once: they come by the clock on the wall.
+                cx.set_reduce_motion(true);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Beside { folded: false })
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        let resize = |width: f32, visual: &mut VisualTestContext| {
+            visual.simulate_resize(size(px(width), px(600.)));
+            visual.run_until_parked();
+            visual.update(|window, _| window.refresh());
+            visual.run_until_parked();
+        };
+        let press = |name: &'static str, visual: &mut VisualTestContext| {
+            let at = visual.debug_bounds(name).expect("it is drawn").center();
+            visual.simulate_click(at, gpui_kit::Modifiers::none());
+            visual.run_until_parked();
+        };
+        let (wide, narrow) = (1100., 600.);
+        let (key, tab) = ("drawer-key:shelf", "fold-tab:shelf");
+
+        resize(wide, &mut visual);
+        let beside = visual.debug_bounds("shelf").expect("beside the page");
+        assert!(visual.debug_bounds(key).is_none());
+        press(tab, &mut visual);
+        assert!(visual.debug_bounds("shelf").is_none(), "folded by hand");
+        assert!(visual.debug_bounds(tab).is_some());
+
+        resize(narrow, &mut visual);
+        assert!(visual.debug_bounds("shelf").is_none());
+        assert!(
+            visual.debug_bounds(tab).is_none(),
+            "its key opens it here, not a tab that would seem to do nothing"
+        );
+        press(key, &mut visual);
+        let drawer = visual.debug_bounds("shelf").expect("open as a drawer");
+        assert_eq!(drawer.size.width, beside.size.width, "as wide as there");
+
+        resize(wide, &mut visual);
+        assert!(
+            visual.debug_bounds("shelf").is_none(),
+            "the owner's fold holds again"
+        );
+        resize(narrow, &mut visual);
+        assert!(
+            visual.debug_bounds("shelf").is_none(),
+            "the drawer closed with the wide window, it does not come back by itself"
+        );
+        resize(wide, &mut visual);
+        press(tab, &mut visual);
+        assert!(visual.debug_bounds("shelf").is_some());
+        resize(narrow, &mut visual);
+        assert!(
+            visual.debug_bounds("shelf").is_none() && visual.debug_bounds(key).is_some(),
+            "one that stands open is a drawer there, too"
         );
     }
 
