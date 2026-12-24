@@ -64,6 +64,9 @@ const NAME_DOT: f32 = 7.;
 /// The height of a group that folds, and the room over it, px.
 const GROUP: f32 = 26.;
 const GROUP_TOP: f32 = 8.;
+/// The room over a row with which the list comes back to a higher level, px: over one that lies in fewer rows than the
+/// line above it.
+const BACK_TOP: f32 = 8.;
 /// The height of a heading over rows, and the room over one that is not the first, px.
 const HEADING: f32 = 22.;
 const HEADING_TOP: f32 = 14.;
@@ -245,7 +248,8 @@ impl ShelfRow {
     }
 
     /// How what it leads to stands, in the circle in place of [`Self::icon`]: a dot for what runs or waits, a tick, a
-    /// cross. The circle stays as it is where the row is shown, so the state keeps its colour. A screen reader hears it.
+    /// cross. The circle stays as it is where the row is shown, so the state keeps its colour. A screen reader hears
+    /// it.
     pub fn state(mut self, state: StepState) -> Self {
         self.sign = Some(Sign::State(state));
         self
@@ -278,7 +282,8 @@ impl ShelfRow {
     }
 
     /// A key at its end that does `act`, seen while the pointer is on the row or the keys are, in place of what stands
-    /// there else: the Tab key goes on to it from the row. `name` says what it does. What it does belongs into the
+    /// there else: the Tab key goes on to it from the row. Where nothing else stands there, the row's name has all the
+    /// room and ends before the key only while that is seen. `name` says what it does. What it does belongs into the
     /// row's menu ([`Self::menu`]) as well.
     pub fn key(
         mut self,
@@ -528,12 +533,27 @@ impl Laid {
                 within,
                 folded,
             };
-            self.line(if group { GROUP_TOP } else { 0. }, height, held);
+            let over = if group {
+                GROUP_TOP
+            } else if self.level().is_some_and(|before| before > level) {
+                BACK_TOP
+            } else {
+                0.
+            };
+            self.line(over, height, held);
             self.steps[step].top = self.lines.last().map_or(0., |line| line.top);
             if open {
                 let deeper = (level + 1, if group { indent } else { indent + 1 });
                 self.rows(inside, deeper, Some(step), chosen);
             }
+        }
+    }
+
+    /// In how many rows the last line lies, where it is a row.
+    fn level(&self) -> Option<usize> {
+        match self.lines.last()?.holds {
+            Held::Row { level, .. } => Some(level),
+            Held::Heading(_) => None,
         }
     }
 
@@ -563,16 +583,24 @@ enum Asked {
     Pick(usize),
 }
 
+/// Where `key` takes a ring that is on row `at`, the last being `last`: to the next, or a page on.
+fn stepped(at: usize, last: usize, key: &str) -> Option<usize> {
+    match key {
+        "down" => Some((at + 1).min(last)),
+        "up" => Some(at.saturating_sub(1)),
+        "pagedown" => Some((at + PAGE_ROWS).min(last)),
+        "pageup" => Some(at.saturating_sub(PAGE_ROWS)),
+        _ => None,
+    }
+}
+
 /// What `key` asks of the shelf whose ring is on row `at` of `steps`.
 fn asked(steps: &[Step], at: usize, key: &str) -> Option<Asked> {
     let row = steps.get(at)?;
     let last = steps.len() - 1;
     let ring = |to: usize| (to != at).then_some(Asked::Ring(to));
     match key {
-        "down" => ring((at + 1).min(last)),
-        "up" => ring(at.saturating_sub(1)),
-        "pagedown" => ring((at + PAGE_ROWS).min(last)),
-        "pageup" => ring(at.saturating_sub(PAGE_ROWS)),
+        "down" | "up" | "pagedown" | "pageup" => ring(stepped(at, last, key)?),
         "home" => ring(0),
         "end" => ring(last),
         "right" if row.holds && !row.open => Some(Asked::Open(at, true)),
@@ -873,13 +901,42 @@ impl Shelf {
     }
 
     /// The key of the row the ring is on while the focus is elsewhere: in a search whose field answers ↑ and ↓ itself
-    /// and is written in all the while. Where it changes, that row comes into sight; the app moves it and does what
-    /// Enter asks. Once the Tab key reaches the rows, their own keys go on from there. As with [`Self::chosen`], no
-    /// closed row is opened for it. A screen reader follows the focus and hears nothing of the ring: GPUI tells it only
-    /// of a row in what has the focus.
+    /// and is written in all the while. Where it changes, that row comes into sight; the app moves it
+    /// ([`Self::ring_after`]) and does what Enter asks. Once the Tab key reaches the rows, their own keys go on from
+    /// there. As with [`Self::chosen`], no closed row is opened for it. A screen reader follows the focus and hears
+    /// nothing of the ring: GPUI tells it only of a row in what has the focus.
     pub fn ringed(mut self, key: Option<SharedString>) -> Self {
         self.led = key;
         self
+    }
+
+    /// The row the ring of a search ([`Self::ringed`]) goes to from `at` as `pressed` is heard in its field: ↑ and ↓
+    /// take it to the next of `rows`, Page Up and Page Down as far as in the list itself, and at either end it stays.
+    /// `rows` are the keys of the rows found, top to bottom; where the ring is on none of them, it begins on the
+    /// first. `None` where the key is another, which is the field's or the app's:
+    ///
+    /// ```
+    /// # use schimmer::parts::Shelf;
+    /// # use gpui_kit::{Keystroke, SharedString};
+    /// let found: [SharedString; 2] = ["notes".into(), "tests".into()];
+    /// let down = Keystroke::parse("down").expect("a key");
+    /// let led = Shelf::ring_after(&found, None, &down);
+    /// assert_eq!(led, Some("notes".into()));
+    /// assert_eq!(Shelf::ring_after(&found, led.as_ref(), &down), Some("tests".into()));
+    /// ```
+    pub fn ring_after(
+        rows: &[SharedString],
+        at: Option<&SharedString>,
+        pressed: &Keystroke,
+    ) -> Option<SharedString> {
+        if pressed.modifiers.modified() {
+            return None;
+        }
+        let last = rows.len().checked_sub(1)?;
+        let at = at.and_then(|at| rows.iter().position(|row| row == at));
+        let to = stepped(at.unwrap_or(0), last, &pressed.key)?;
+        // Where the ring is on none of them, whichever of these keys it is begins it.
+        rows.get(if at.is_some() { to } else { 0 }).cloned()
     }
 
     /// Called with the key of the row a click, Enter or Space chooses; never with that of a [`ShelfRow::group`].
@@ -909,8 +966,8 @@ impl Shelf {
         self
     }
 
-    /// A press on its rows leaves the focus where it is: in the field of the conversation beside it, say, so one goes on
-    /// writing. The Tab key reaches the rows all the same.
+    /// A press on its rows leaves the focus where it is: in the field of the conversation beside it, say, so one goes
+    /// on writing. The Tab key reaches the rows all the same.
     pub fn leaves_focus(mut self) -> Self {
         self.leaves_focus = true;
         self
@@ -918,7 +975,8 @@ impl Shelf {
 
     /// Its slab: on the deep ground, as wide as a shelf is — the owner draws it wider or narrower by the seam beside
     /// it —, and a drawer where the window has no room for it, behind a key named as the shelf is. An app that lets it
-    /// be folded by hand adds [`Slab::folds`], one that keeps its width [`Slab::width`] and [`Slab::on_resize`].
+    /// be folded by hand adds [`Slab::folds`], one that keeps its width [`Slab::width`] and [`Slab::on_resize`], one
+    /// that wants no drawer [`Slab::stays`].
     pub fn slab(self, cx: &App) -> Slab {
         let scale = text_scale(cx);
         let (id, name) = (self.id.clone(), self.name.clone());
@@ -1390,8 +1448,6 @@ impl Drawing<'_> {
                 .debug_selector(move || format!("{which}:{key}"))
         };
         let mark = row.mark.as_ref().map(|mark| marked("shelf-mark", mark));
-        // After the name, which stays where it is as the row opens and the sign goes.
-        let folded = folded.as_ref().map(|mark| marked("shelf-folded", mark));
         let dot = row
             .live
             .as_ref()
@@ -1401,12 +1457,46 @@ impl Drawing<'_> {
             .about
             .map(|about| Under::Line(vec![ShelfWords::new(about)]));
         let under = about.into_iter().chain(row.under).filter(|_| !row.group);
-        let name = div()
-            .min_w_0()
-            .truncate()
-            .line_height(grown(NAME_LINE))
-            .when(row.holds, |name| name.font_weight(FontWeight::MEDIUM))
-            .child(row.name);
+        let name = |which: &'static str| {
+            let key = row.key.clone();
+            let name = div()
+                .debug_selector(move || format!("{which}:{key}"))
+                .min_w_0()
+                .truncate()
+                .line_height(grown(NAME_LINE))
+                .when(row.holds, |name| name.font_weight(FontWeight::MEDIUM))
+                .child(row.name.clone());
+            // The sign after the name, which stays where it is as the row opens and the sign goes.
+            let folded = folded.as_ref().map(|mark| marked("shelf-folded", mark));
+            h_flex()
+                .h(grown(NAME_LINE))
+                .gap(grown(ROW_GAP))
+                .child(name)
+                .children(folded)
+        };
+        let keys = row_keys(&id, row.keys);
+        // Alone at the row's end, its keys have no room of their own there: the name gives way to them.
+        let (alone, keys) = match keys {
+            Some(keys) if row.note.is_none() && row.end.is_none() => (Some(keys), None),
+            keys => (None, keys),
+        };
+        let name = match alone {
+            Some(keys) => div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .child(unseen_with_keys(name("shelf-name").w_full(), ringed))
+                // Laid out twice, one of them drawn: GPUI knows what is under the pointer only as it paints, too late
+                // for a name to be cut anew.
+                .child(seen_with_keys(
+                    name("shelf-name-cut")
+                        .absolute()
+                        .inset_0()
+                        .child(keys.flex_none().ml_auto()),
+                    ringed,
+                )),
+            None => name("shelf-name").flex_1().min_w_0(),
+        };
         let words_of = row.key.clone();
         let words = v_flex()
             .debug_selector(move || format!("shelf-words:{words_of}"))
@@ -1418,11 +1508,10 @@ impl Drawing<'_> {
                     .gap(grown(ROW_GAP))
                     .children(mark)
                     .children(dot)
-                    .child(name)
-                    .children(folded),
+                    .child(name),
             )
             .children(under.map(|under| under.drawn(&palette)));
-        let end = self.end(&id, (row.note, row.end), row.keys, ringed, &palette);
+        let end = end((row.note, row.end), keys, ringed, &palette);
         let inside = h_flex()
             .size_full()
             .gap(grown(ROW_GAP))
@@ -1517,58 +1606,6 @@ impl Drawing<'_> {
                     opened(&steps[step].key, !steps[step].open, window, cx);
                 }
             })
-    }
-
-    /// What stands at a row's end: its note and what the app puts there, or its keys while they are seen.
-    fn end(
-        &self,
-        id: &ElementId,
-        (note, own): (Option<SharedString>, Option<AnyElement>),
-        keys: Vec<RowKey>,
-        ringed: bool,
-        palette: &Palette,
-    ) -> Option<Div> {
-        let seen = ringed;
-        let has_keys = !keys.is_empty();
-        if note.is_none() && own.is_none() && !has_keys {
-            return None;
-        }
-        let rests = h_flex()
-            .justify_end()
-            .gap(grown(ROW_GAP))
-            .children(note.map(|note| quiet(note, palette)))
-            .children(own)
-            .when(has_keys, |rests| {
-                rests
-                    .group_hover(HOVERED, |rests| rests.invisible())
-                    .when(seen, |rests| rests.invisible())
-            });
-        let keys = has_keys.then(|| {
-            let keys = keys.into_iter().enumerate().map(|(index, key)| {
-                let id = ElementId::from((id.clone(), format!("key:{index}")));
-                let key = Key::icon_only(id, key.icon, key.name)
-                    .small()
-                    .quiet()
-                    .on_click(move |_, window, cx| (key.act)(window, cx));
-                // Round each key alone: beside them, where the note stood, the row is pressed as anywhere else.
-                div().on_mouse_down(MouseButton::Left, own_press).child(key)
-            });
-            h_flex()
-                .children(keys)
-                .invisible()
-                .group_hover(HOVERED, |keys| keys.visible())
-                .when(seen, |keys| keys.visible())
-        });
-        // One over the other, as wide as the wider of them: the words beside them do not move as the pointer comes.
-        Some(
-            div()
-                .flex_none()
-                .grid()
-                .grid_cols(1)
-                .items_center()
-                .child(rests.col_start(1).row_start(1))
-                .children(keys.map(|keys| keys.justify_end().col_start(1).row_start(1))),
-        )
     }
 
     /// Puts the ring on row `step`, and the focus in the list unless a press leaves it where it is.
@@ -1693,6 +1730,66 @@ impl Drawing<'_> {
     }
 }
 
+/// The keys at a row's end, where it has any.
+fn row_keys(id: &ElementId, keys: Vec<RowKey>) -> Option<Div> {
+    if keys.is_empty() {
+        return None;
+    }
+    let keys = keys.into_iter().enumerate().map(|(index, key)| {
+        let id = ElementId::from((id.clone(), format!("key:{index}")));
+        let key = Key::icon_only(id, key.icon, key.name)
+            .small()
+            .quiet()
+            .on_click(move |_, window, cx| (key.act)(window, cx));
+        // Round each key alone: beside them, where the note stood, the row is pressed as anywhere else.
+        div().on_mouse_down(MouseButton::Left, own_press).child(key)
+    });
+    Some(h_flex().children(keys))
+}
+
+/// `keys` or what stands with them, seen while the pointer is on the row they are in or the ring is (`ringed`).
+fn seen_with_keys(keys: Div, ringed: bool) -> Div {
+    keys.invisible()
+        .group_hover(HOVERED, |keys| keys.visible())
+        .when(ringed, |keys| keys.visible())
+}
+
+/// `rests`, seen while the keys of the row it is in are not ([`seen_with_keys`]).
+fn unseen_with_keys(rests: Div, ringed: bool) -> Div {
+    rests
+        .group_hover(HOVERED, |rests| rests.invisible())
+        .when(ringed, |rests| rests.invisible())
+}
+
+/// What stands at a row's end: its note and what the app puts there, or its keys while they are seen.
+fn end(
+    (note, own): (Option<SharedString>, Option<AnyElement>),
+    keys: Option<Div>,
+    ringed: bool,
+    palette: &Palette,
+) -> Option<Div> {
+    if note.is_none() && own.is_none() && keys.is_none() {
+        return None;
+    }
+    let rests = h_flex()
+        .justify_end()
+        .gap(grown(ROW_GAP))
+        .children(note.map(|note| quiet(note, palette)))
+        .children(own)
+        .when(keys.is_some(), |rests| unseen_with_keys(rests, ringed));
+    let keys = keys.map(|keys| seen_with_keys(keys, ringed));
+    // One over the other, as wide as the wider of them: the words beside them do not move as the pointer comes.
+    Some(
+        div()
+            .flex_none()
+            .grid()
+            .grid_cols(1)
+            .items_center()
+            .child(rests.col_start(1).row_start(1))
+            .children(keys.map(|keys| keys.justify_end().col_start(1).row_start(1))),
+    )
+}
+
 /// Keeps a press on something in a row from the row: a hand that trembles would drag the row, and the click be lost.
 fn own_press(_: &MouseDownEvent, _: &mut Window, cx: &mut App) {
     cx.stop_propagation();
@@ -1771,13 +1868,14 @@ mod tests {
     use gpui_kit::component::ActiveTheme as _;
     use gpui_kit::{
         App, AppContext as _, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement,
-        Modifiers, MouseButton, ParentElement as _, Pixels, Render, RenderOnce, SharedString,
-        Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, point, px,
+        Keystroke, Modifiers, MouseButton, ParentElement as _, Pixels, Render, RenderOnce,
+        SharedString, Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div,
+        point, px,
     };
 
     use super::{
-        ABOUT_LINE, APART, Asked, GROUP, GROUP_TOP, HEADING, HEADING_TOP, Held, Kept, Laid,
-        NAME_LINE, Shelf, ShelfMark, ShelfRow, ShelfWords, asked, on_shelf,
+        ABOUT_LINE, APART, Asked, BACK_TOP, GROUP, GROUP_TOP, HEADING, HEADING_TOP, Held, Kept,
+        Laid, NAME_LINE, Shelf, ShelfMark, ShelfRow, ShelfWords, asked, on_shelf,
     };
     use crate::parts::overlay::MenuItem;
     use crate::parts::{hits_in, words_scale};
@@ -2228,7 +2326,6 @@ mod tests {
         assert!(opened.row("menu-sheet").is_some());
     }
 
-    /// Two projects: one open, with a day of two conversations open and one closed, one that is closed.
     /// What a row carries: its name, on a chip of a known size, found as "chip" where it is set in the app's typeface.
     #[derive(Clone)]
     struct Take(&'static str);
@@ -2380,6 +2477,149 @@ mod tests {
         assert_eq!(left("shelf-sign:in-plain"), left("shelf-sign:project"));
     }
 
+    /// Rows that all have a key, on a shelf that scrolls: the first says nothing else at its end, the next two do, one
+    /// is closed over a row with a sign, and all after them are as the first, with a short name.
+    #[derive(Default)]
+    struct Keyed {
+        told: Vec<String>,
+    }
+
+    impl Render for Keyed {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = cx.entity();
+            let keyed = |key: String, name: &'static str| {
+                let (page, does) = (page.clone(), format!("archive {key}"));
+                ShelfRow::new(key, name).key(IconName::Inbox, "Archivieren", move |_, cx| {
+                    page.update(cx, |page, _| page.told.push(does.clone()));
+                })
+            };
+            let rows = [
+                keyed("alone".into(), LONG).passage(ShelfWords::new(LONG), 2),
+                keyed("noted".into(), LONG).note("12"),
+                keyed("ended".into(), LONG).end(div().size(px(8.))),
+                keyed("closed".into(), LONG)
+                    .rows([ShelfRow::new("in", "Darin").mark(ShelfMark::Waiting, "wartet")]),
+            ];
+            let more = (0..30).map(|index| keyed(index.to_string(), "Kurz"));
+            let picks = page.clone();
+            let shelf = Shelf::new("keyed", "Sitzungen")
+                .rows(rows)
+                .rows(more)
+                .on_pick(move |key, _, cx| {
+                    picks.update(cx, |page, _| page.told.push(format!("pick {key}")));
+                });
+            div().w(px(260.)).h(px(400.)).child(shelf)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_name_gives_way_to_a_key_only_while_that_is_seen(cx: &mut TestAppContext) {
+        let page = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            cx.new(|_| Keyed::default())
+        });
+        let shown = page.clone();
+        let window = cx
+            .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, move |_, _| shown))
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let told = |visual: &mut VisualTestContext| {
+            page.update(visual, |page, _| std::mem::take(&mut page.told))
+        };
+        let none = Modifiers::none();
+        let key_width = px(24.);
+
+        // At rest the name goes as far as the words under it, but where something else stands at the row's end, whose
+        // room the key takes.
+        let row = visual.debug_bounds("shelf-row:alone").expect("drawn");
+        let words = visual.debug_bounds("shelf-words:alone").expect("drawn");
+        let name = visual.debug_bounds("shelf-name:alone").expect("drawn");
+        assert!(row.right() - words.right() < key_width, "{words:?}");
+        assert!(words.right() - name.right() < px(1.), "{name:?}");
+        assert_eq!(visual.debug_bounds("shelf-name-cut:alone"), None);
+        for (row, name) in [
+            ("shelf-row:noted", "shelf-name:noted"),
+            ("shelf-row:ended", "shelf-name:ended"),
+        ] {
+            let rests = visual.debug_bounds(name).expect("drawn");
+            assert!(words.right() - rests.right() > key_width, "{rests:?}");
+            let row = visual.debug_bounds(row).expect("drawn").center();
+            visual.simulate_mouse_move(row, None, none);
+            assert_eq!(visual.debug_bounds(name), Some(rests), "it never moves");
+        }
+
+        // What is folded away in a closed row is told after its name in either case, and the key covers nothing of it.
+        let closed = visual.debug_bounds("shelf-row:closed").expect("drawn");
+        let folded = visual.debug_bounds("shelf-folded:closed").expect("at rest");
+        assert!(words.right() - folded.right() < px(1.), "{folded:?}");
+        visual.simulate_mouse_move(closed.center(), None, none);
+        assert!(visual.debug_bounds("shelf-name-cut:closed").is_some());
+        let folded = visual
+            .debug_bounds("shelf-folded:closed")
+            .expect("there too");
+        assert!(words.right() - folded.right() > key_width, "{folded:?}");
+
+        // Under the pointer the name ends before the key, and what stands under it stays as it was.
+        visual.simulate_mouse_move(row.center(), None, none);
+        assert_eq!(visual.debug_bounds("shelf-name:alone"), None);
+        let cut = visual.debug_bounds("shelf-name-cut:alone").expect("drawn");
+        assert_eq!(cut.origin, name.origin);
+        assert!(words.right() - cut.right() > key_width, "{cut:?}");
+        assert_eq!(visual.debug_bounds("shelf-words:alone"), Some(words));
+
+        // The key stands on the name's line, and is the key there; beside it the row is the row.
+        let key = point(words.right() - key_width / 2., name.center().y);
+        visual.simulate_mouse_move(key, None, none);
+        visual.simulate_click(key, none);
+        assert_eq!(told(&mut visual), ["archive alone"]);
+        visual.simulate_click(key - point(key_width * 2., px(0.)), none);
+        assert_eq!(told(&mut visual), ["pick alone"]);
+
+        // The keys are on the row now, so it goes on being cut, and the Tab key goes on to its key.
+        visual.simulate_mouse_move(point(px(400.), px(300.)), None, none);
+        assert_eq!(visual.debug_bounds("shelf-name:alone"), None);
+        visual.simulate_keystrokes("tab enter");
+        visual.simulate_event(gpui_kit::KeyUpEvent {
+            keystroke: gpui_kit::Keystroke::parse("enter").expect("a key"),
+        });
+        assert_eq!(told(&mut visual), ["archive alone"]);
+        visual.simulate_keystrokes("down");
+        assert_eq!(visual.debug_bounds("shelf-name:alone"), Some(name));
+    }
+
+    #[gpui_kit::test]
+    fn a_name_gives_way_as_its_row_comes_under_a_pointer_that_rests(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                    cx.new(|_| Keyed::default())
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.run_until_parked();
+        let at = visual.debug_bounds("shelf-row:0").expect("drawn");
+        let next = visual.debug_bounds("shelf-row:1").expect("drawn");
+        visual.simulate_mouse_move(at.center(), None, Modifiers::none());
+        assert!(visual.debug_bounds("shelf-name-cut:0").is_some());
+        visual.simulate_event(gpui_kit::ScrollEvent {
+            position: at.center(),
+            delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), at.top() - next.top())),
+            ..Default::default()
+        });
+        visual.run_until_parked();
+        assert_eq!(visual.debug_bounds("shelf-row:1"), Some(at));
+        assert!(visual.debug_bounds("shelf-name-cut:1").is_some());
+        assert_eq!(visual.debug_bounds("shelf-name:1"), None);
+        assert!(visual.debug_bounds("shelf-name:0").is_some());
+    }
+
     /// Rows that say more than a name: a sign, lines of short words and a long passage; and one that is closed.
     struct Says;
 
@@ -2508,6 +2748,7 @@ mod tests {
         assert_eq!(told(vec![own.spoken("Nord")]), ["Nord, fails"]);
     }
 
+    /// Two projects: one open, with a day of two conversations open and one closed, one that is closed.
     fn projects() -> Vec<ShelfRow> {
         let said = |key: &'static str| ShelfRow::new(key, key).about("gestern");
         vec![
@@ -2591,6 +2832,65 @@ mod tests {
         assert_eq!(laid.in_sight(b.top + 1., b.top + 2.), 3..4);
         assert_eq!(laid.in_sight(0., 1e6), 0..5);
         assert!(laid.in_sight(1e6, 2e6).is_empty());
+    }
+
+    #[test]
+    fn a_row_that_comes_back_to_a_higher_level_stands_a_little_apart() {
+        let said = |key: &'static str| ShelfRow::new(key, key);
+        let rows = vec![
+            said("north")
+                .rows([
+                    said("a").rows([said("deep")]).open(true),
+                    said("b"),
+                    ShelfRow::group("older", "older", [said("c")]),
+                ])
+                .open(true),
+            said("south").rows([said("d")]),
+            said("west"),
+        ];
+        let laid = Laid::of(vec![(None, rows)], None);
+        let ends = laid.lines.iter().map(|line| line.top + line.height + APART);
+        let over: Vec<f32> = laid
+            .lines
+            .iter()
+            .skip(1)
+            .zip(ends)
+            .map(|(line, end)| line.top - end)
+            .collect();
+        assert_eq!(
+            keys(&laid),
+            ["north", "a", "deep", "b", "older", "south", "west"]
+        );
+        assert_eq!(over, [0., 0., BACK_TOP, GROUP_TOP, BACK_TOP, 0.]);
+    }
+
+    #[test]
+    fn the_ring_of_a_search_goes_as_the_lists_own_does() {
+        let keys = |count: usize| -> Vec<SharedString> {
+            (0..count).map(|index| index.to_string().into()).collect()
+        };
+        let rows = keys(30);
+        let after = |at: &'static str, pressed: &'static str| {
+            let pressed = Keystroke::parse(pressed).expect("a key");
+            Shelf::ring_after(&rows, Some(&at.into()), &pressed).map(String::from)
+        };
+        let to = |key: &str| Some(key.to_owned());
+        assert_eq!(after("4", "down"), to("5"));
+        assert_eq!(after("4", "up"), to("3"));
+        assert_eq!(after("4", "pagedown"), to("14"));
+        assert_eq!(after("14", "pageup"), to("4"));
+        // At an end it stays there, and the key is the search's all the same.
+        assert_eq!(after("0", "up"), to("0"));
+        assert_eq!(after("25", "pagedown"), to("29"));
+        // On none of them, it begins on the first.
+        assert_eq!(after("gone", "pagedown"), to("0"));
+        // These are the field's, or the app's.
+        for other in ["home", "end", "left", "enter", "a", "shift-down", "alt-up"] {
+            assert_eq!(after("4", other), None, "{other}");
+            assert_eq!(after("gone", other), None, "{other}");
+        }
+        let down = Keystroke::parse("down").expect("a key");
+        assert_eq!(Shelf::ring_after(&[], None, &down), None);
     }
 
     #[test]

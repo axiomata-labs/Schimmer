@@ -36,7 +36,7 @@ a key to an editor's surface.
     a row may be dragged off it onto what takes it (`ShelfRow::carries`). Under a name stand lines of short words or a
     passage with the words looked for marked (`ShelfWords`), before it a small sign of how it stands (`ShelfMark`) —
     a closed row shows the one in it that wants the reader most —, and a search leads through the rows from its field
-    (`Shelf::ringed`).
+    (`Shelf::ringed`, `Shelf::ring_after`).
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.

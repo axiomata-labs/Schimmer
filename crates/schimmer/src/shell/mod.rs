@@ -600,6 +600,14 @@ impl Slab {
         self
     }
 
+    /// It stays in the row however narrow the window gets: takes [`Slab::yields`] back from a slab made with it, as
+    /// that of a shelf is ([`crate::parts::Shelf::slab`]). For an app that folds it itself ([`Slab::folded`]) or has
+    /// room for it always.
+    pub fn stays(mut self) -> Self {
+        self.yields = None;
+        self
+    }
+
     /// Its width as the app kept it ([`Slab::on_resize`]), px: taken whenever it differs from what the app gave last,
     /// so a width restored after the first frame still arrives.
     pub fn width(mut self, width: Option<f32>) -> Self {
@@ -3000,9 +3008,10 @@ mod tests {
         );
     }
 
-    /// A window with a shelf that folds and yields beside a page.
+    /// A window with a shelf that folds and yields beside a page, or stays.
     struct Beside {
         folded: bool,
+        stays: bool,
     }
 
     /// The shelf's width in the row, and the least the page asks for, px.
@@ -3013,22 +3022,22 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let marked = |name: &'static str| div().debug_selector(move || name.into()).size_full();
             let window = cx.entity();
+            let shelf = Slab::new("shelf", marked("shelf"))
+                .min(200.)
+                .grow(0.)
+                .width(Some(SHELF))
+                .yields("Shelf", IconName::PanelLeft)
+                .folds("Shelf")
+                .folded(self.folded)
+                .on_fold(move |folded, _, cx| {
+                    window.update(cx, |window, cx| {
+                        window.folded = folded;
+                        cx.notify();
+                    });
+                });
+            let shelf = if self.stays { shelf.stays() } else { shelf };
             Shell::new("beside")
-                .slab(
-                    Slab::new("shelf", marked("shelf"))
-                        .min(200.)
-                        .grow(0.)
-                        .width(Some(SHELF))
-                        .yields("Shelf", IconName::PanelLeft)
-                        .folds("Shelf")
-                        .folded(self.folded)
-                        .on_fold(move |folded, _, cx| {
-                            window.update(cx, |window, cx| {
-                                window.folded = folded;
-                                cx.notify();
-                            });
-                        }),
-                )
+                .slab(shelf)
                 .slab(Slab::new("page", marked("page")).min(PAGE))
         }
     }
@@ -3042,7 +3051,10 @@ mod tests {
                 // Folds and drawers are there at once: they come by the clock on the wall.
                 cx.set_reduce_motion(true);
                 gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-                    cx.new(|_| Beside { folded: false })
+                    cx.new(|_| Beside {
+                        folded: false,
+                        stays: false,
+                    })
                 })
             })
             .opened(cx)
@@ -3097,6 +3109,36 @@ mod tests {
             visual.debug_bounds("shelf").is_none() && visual.debug_bounds(key).is_some(),
             "one that stands open is a drawer there, too"
         );
+    }
+
+    #[gpui_kit::test]
+    fn a_slab_that_stays_is_no_drawer_and_folds_all_the_same(cx: &mut TestAppContext) {
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                cx.set_reduce_motion(true);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Beside {
+                        folded: false,
+                        stays: true,
+                    })
+                })
+            })
+            .opened(cx)
+            .0;
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.simulate_resize(size(px(600.), px(600.)));
+        visual.run_until_parked();
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        assert!(visual.debug_bounds("shelf").is_some(), "in the row still");
+        assert!(visual.debug_bounds("drawer-key:shelf").is_none());
+        let tab = visual.debug_bounds("fold-tab:shelf").expect("it folds");
+        visual.simulate_click(tab.center(), gpui_kit::Modifiers::none());
+        visual.run_until_parked();
+        assert!(visual.debug_bounds("shelf").is_none());
+        assert!(visual.debug_bounds("fold-tab:shelf").is_some());
     }
 
     #[gpui_kit::test]

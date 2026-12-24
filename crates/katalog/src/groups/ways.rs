@@ -209,32 +209,42 @@ fn shelf_beside(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
             store.shelf_closed.insert(key);
         }
     });
+    let said = ctx.set(|store, said: String| store.shelf_said = said.into());
     let open = |key: &str| !ctx.store.shelf_closed.contains(key);
+    // The name has all the room, and ends before the key only while the pointer or the ring is on the row.
+    let talk = |key: &'static str, name: &'static str| {
+        let said = said.clone();
+        let archives = move |cx: &mut App| said(format!("Archived: {name}"), cx);
+        let takes = archives.clone();
+        ShelfRow::new(key, name)
+            .key(IconName::Inbox, "Archive", move |_, cx| archives(cx))
+            .menu([MenuItem::new("Archive")], move |_, _, cx| takes(cx))
+    };
     let today = [
-        ShelfRow::new("tests", "Find out why the tests are slow")
+        talk("tests", "Find out why the tests are slow")
             .mark(ShelfMark::Working, "working")
             .line([ShelfWords::new("now")]),
-        ShelfRow::new("notes", "Release notes")
+        talk("notes", "Release notes")
             .mark(ShelfMark::Serving, "a command is running")
             .line([
                 ShelfWords::new("12 min"),
                 ShelfWords::new("release/0.5").icon(IconName::GitBranch),
             ])
             .line([ShelfWords::new("open in the terminal")]),
-        ShelfRow::new("grid", "Grid by the slab's width")
+        talk("grid", "Grid by the slab's width")
             .mark(ShelfMark::Failed, "failed")
             .line([ShelfWords::new("1 h")]),
-        ShelfRow::new("names", "Better names").line([ShelfWords::new("3 h")]),
+        talk("names", "Better names").line([ShelfWords::new("3 h")]),
     ];
     let week = [
-        ShelfRow::new("nightly", "Nightly builds")
+        talk("nightly", "Nightly builds")
             .mark(ShelfMark::Resting, "rests until the next round")
             .line([ShelfWords::new("Mon")]),
-        ShelfRow::new("glass", "Glass on Linux")
+        talk("glass", "Glass on Linux")
             .mark(ShelfMark::Waiting, "waits for you")
             .line([ShelfWords::new("Sun")]),
     ];
-    let before = [ShelfRow::new("rows", "Rows that say more")
+    let before = [talk("rows", "Rows that say more")
         .mark(ShelfMark::Done, "done")
         .line([ShelfWords::new("Nov 30")])];
     let shelf = Shelf::new("beside-shelf", "Sessions")
@@ -255,7 +265,12 @@ fn shelf_beside(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .beside(["notes", "names"])
         .on_open(move |key, open, _, cx| opens((key.clone(), open), cx))
         .on_pick(move |key, _, cx| set(key.clone(), cx));
-    beside_a_page(shelf, cx)
+    h_flex()
+        .items_start()
+        .gap(grown(24.))
+        .child(beside_a_page(shelf, cx))
+        .child(words("beside-said", ctx.store.shelf_said.clone()))
+        .into_any_element()
 }
 
 fn shelf_searched(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
@@ -291,39 +306,35 @@ fn shelf_searched(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .collect();
     let keys: Vec<SharedString> = found.iter().map(|((key, ..), _)| (*key).into()).collect();
     // The ring stays on its row as long as that is found, and begins on the first.
-    let led = ctx.store.shelf_led.as_ref();
-    let at = led
-        .and_then(|led| keys.iter().position(|key| key == led))
-        .unwrap_or(0);
     let searches = !sought.is_empty();
-    let led = keys.get(at).cloned().filter(|_| searches);
+    let led = ctx.store.shelf_led.clone();
+    let led = led
+        .filter(|led| keys.contains(led))
+        .or_else(|| keys.first().cloned())
+        .filter(|_| searches);
     let rows = found.into_iter().map(|((key, name, text), hits)| {
         ShelfRow::new(*key, *name).when(searches, |row| {
             row.passage(ShelfWords::new(*text).lit(hits), 2)
         })
     });
-    let taken = set.clone();
+    let (taken, at) = (set.clone(), led.clone());
     let shelf = Shelf::new("searched-shelf", "Sessions")
         .fixed(
-            // The field is written in all the while: ↑ and ↓ move the ring, Enter shows its row.
+            // The field is written in all the while: ↑, ↓ and the Page keys move the ring, Enter shows its row.
             div()
                 .on_key_down(move |event, _, cx| {
-                    let to = match event.keystroke.key.as_str() {
-                        _ if !searches => return,
-                        "up" => at.saturating_sub(1),
-                        "down" => at + 1,
-                        "enter" => at,
-                        _ => return,
-                    };
-                    let Some(key) = keys.get(to).cloned() else {
+                    // Where nothing is sought there is no ring.
+                    let Some(at) = &at else {
                         return;
                     };
-                    cx.stop_propagation();
-                    if to == at {
-                        taken(key, cx);
+                    if let Some(to) = Shelf::ring_after(&keys, Some(at), &event.keystroke) {
+                        lead(to, cx);
+                    } else if event.keystroke.key == "enter" {
+                        taken(at.clone(), cx);
                     } else {
-                        lead(key, cx);
+                        return;
                     }
+                    cx.stop_propagation();
                 })
                 .child(SearchField::new(&ctx.store.shelf_sought, "Search sessions")),
         )
