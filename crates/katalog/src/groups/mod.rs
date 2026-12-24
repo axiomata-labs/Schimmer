@@ -124,6 +124,9 @@ pub struct Store {
     pub shelf_talk: SharedString,
     pub shelf_row: SharedString,
     pub shelf_closed: HashSet<SharedString>,
+    /// What is searched for on the shelf, and the row the search's ring was last put on.
+    pub shelf_sought: Entity<InputState>,
+    pub shelf_led: Option<SharedString>,
     /// What a key or the menu of a row on the shelf did last.
     pub shelf_said: SharedString,
     /// The row dragged off the shelf last.
@@ -393,7 +396,13 @@ impl Store {
             shelf_part: "looks".into(),
             shelf_talk: "tests".into(),
             shelf_row: "2500".into(),
-            shelf_closed: HashSet::from(["radio".into(), "older".into()]),
+            shelf_closed: HashSet::from(["radio", "older", "week", "before"].map(Into::into)),
+            shelf_sought: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Search sessions")
+                    .default_value("retry")
+            }),
+            shelf_led: Some("queue".into()),
             shelf_said: SharedString::default(),
             shelf_dropped: None,
             colour: hsla(0.56, 0.62, 0.5, 1.),

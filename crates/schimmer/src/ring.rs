@@ -14,6 +14,16 @@ pub(crate) trait KeyedRing: Styled + ParentElement + Sized {
             self
         }
     }
+
+    /// The same ring on what the keys are on while the focus stays elsewhere, in a field that leads through a list
+    /// say: it stands as long as it is `led` there, wherever the pointer went since.
+    fn led_ring(self, led: bool, window: &Window, cx: &App) -> Self {
+        if led {
+            self.focus_ring_style(window, cx)
+        } else {
+            self
+        }
+    }
 }
 
 impl<T: Styled + ParentElement + Sized> KeyedRing for T {}

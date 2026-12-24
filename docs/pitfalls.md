@@ -120,7 +120,8 @@ red, are kept as the run's artifact.
   `IconName` — `Bold`, `Italic`, `Command`, `Image` — draws nothing until the app embeds it:
   `gpui_kit::assets::icon_assets!(ExtraIcons, [Bold, ...])` and an `AssetSource` that asks it before `Assets` (the
   gallery's `GalleryAssets`). A part of Schimmer uses default icons only, or says which one an app must add — the
-  media player's mute key needs `Volume2` and `VolumeX`.
+  media player's mute key needs `Volume2` and `VolumeX`, a shelf's signs for what waits and what rests (`ShelfMark`)
+  `CircleQuestionMark` and `Repeat`.
 - **Bound actions run before key listeners.** gpui-kit's input takes Enter and Escape as actions — and sends them on
   to a form or a dialog around it — before a part's `on_key_down` sees them. A part that must answer them first takes
   them in a keystroke interceptor (`parts/intercept.rs`).

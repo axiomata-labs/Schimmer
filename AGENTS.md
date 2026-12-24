@@ -42,8 +42,9 @@ shows every part in its states with its code — each sample's body is the code 
   it by itself), steps of work that unfold what came of them (`WorkSteps`), words looked for and marked in Markdown,
   code and messages (`Sought`, `into_sight` to go to one), what stands beside a page and leads through it (`Shelf`,
   `parts/shelf.rs`, "Spalte" in German: rows in groups or in rows, the one shown lying on it as a card —
-  `Palette::lifted`, which `Tree` and `LongList` wear there too —, only those in sight drawn; `Shelf::slab` makes its
-  slab, which folds and is a drawer where there is no room), a media player's controls and a video's surface
+  `Palette::lifted`, which `Tree` and `LongList` wear there too —, only those in sight drawn; lines the
+  app describes under a name, `ShelfWords`, a small sign before it, `ShelfMark`; `Shelf::slab` makes its slab,
+  which folds and is a drawer where there is no room), a media player's controls and a video's surface
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
   finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), content in a typeface and a
   size of its own (`Reading`, `parts/reading.rs`; what opens out of it is wrapped in `reading::interface`) and a picker

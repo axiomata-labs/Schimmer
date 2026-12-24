@@ -170,7 +170,7 @@ pub use reading::Reading;
 pub use selecting::Selectable;
 pub use setting::SettingRow;
 pub use sheet::Sheet;
-pub use shelf::{Shelf, ShelfRow};
+pub use shelf::{Shelf, ShelfMark, ShelfRow, ShelfWords};
 pub use shortcut::ShortcutField;
 pub use skeleton::Skeleton;
 pub use slider::Slider;

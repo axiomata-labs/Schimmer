@@ -63,6 +63,8 @@ shot panes --entry Panes --state "Dragged to an edge" $WIDE
 shot reading --light --entry Reading $WIDE
 shot shelf --entry Shelf --state Conversations $WIDE
 shot shelf-settings --light --entry Shelf --state Settings $WIDE
+shot shelf-beside --entry Shelf --state "Side by side" $WIDE
+shot shelf-searched --light --entry Shelf --state Searched $WIDE
 
 # The everyday parts: a card without its code, the rows of the README's table alternating Graphit and Papier.
 shot part-key --entry Key $NARROW

@@ -2,10 +2,12 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
     Badge, Breadcrumb, EmptyState, Key, LongList, MenuItem, Pagination, ScrollArea, SearchField,
-    Shelf, ShelfRow, StepState, Stepper, Tree, TreeItem, TreeMove, grown, words,
+    Shelf, ShelfMark, ShelfRow, ShelfWords, StepState, Stepper, Tree, TreeItem, TreeMove, grown,
+    hits_in, words,
 };
 use schimmer::shell::Palette;
 
@@ -37,12 +39,14 @@ pub fn group() -> Group {
             Entry {
                 title: "Shelf",
                 about: "What stands beside a page and leads through it: the row shown lies on it as a card. \
-                        Rows hold rows, a right click or ⇧F10 opens a row's menu, and only those in sight are \
-                        drawn. In a window it is a slab that folds, and a drawer where there is no room \
-                        (Windows, Folding slab).",
+                        Rows hold rows, a right click or ⇧F10 opens a row's menu, a closed row shows the sign in it \
+                        that wants the reader most, and only those in sight are drawn. In a window it is a slab \
+                        that folds, and a drawer where there is no room (Windows, Folding slab).",
                 states: vec![
                     state!("Settings", shelf_settings),
                     state!("Conversations", shelf_talks),
+                    state!("Side by side", shelf_beside),
+                    state!("Searched", shelf_searched),
                     state!("Files", shelf_files),
                     state!("5,000 rows", shelf_many),
                     state!("Dragged off", shelf_dragged),
@@ -194,6 +198,140 @@ fn shelf_talks(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
         .child(beside_a_page(shelf, cx))
         .child(words("talks-said", ctx.store.shelf_said.clone()))
         .into_any_element()
+}
+
+fn shelf_beside(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let set = ctx.set(|store, key| store.shelf_talk = key);
+    let opens = ctx.set(|store, (key, open): (SharedString, bool)| {
+        if open {
+            store.shelf_closed.remove(&key);
+        } else {
+            store.shelf_closed.insert(key);
+        }
+    });
+    let open = |key: &str| !ctx.store.shelf_closed.contains(key);
+    let today = [
+        ShelfRow::new("tests", "Find out why the tests are slow")
+            .mark(ShelfMark::Working, "working")
+            .line([ShelfWords::new("now")]),
+        ShelfRow::new("notes", "Release notes")
+            .mark(ShelfMark::Serving, "a command is running")
+            .line([
+                ShelfWords::new("12 min"),
+                ShelfWords::new("release/0.5").icon(IconName::GitBranch),
+            ])
+            .line([ShelfWords::new("open in the terminal")]),
+        ShelfRow::new("grid", "Grid by the slab's width")
+            .mark(ShelfMark::Failed, "failed")
+            .line([ShelfWords::new("1 h")]),
+        ShelfRow::new("names", "Better names").line([ShelfWords::new("3 h")]),
+    ];
+    let week = [
+        ShelfRow::new("nightly", "Nightly builds")
+            .mark(ShelfMark::Resting, "rests until the next round")
+            .line([ShelfWords::new("Mon")]),
+        ShelfRow::new("glass", "Glass on Linux")
+            .mark(ShelfMark::Waiting, "waits for you")
+            .line([ShelfWords::new("Sun")]),
+    ];
+    let before = [ShelfRow::new("rows", "Rows that say more")
+        .mark(ShelfMark::Done, "done")
+        .line([ShelfWords::new("Nov 30")])];
+    let shelf = Shelf::new("beside-shelf", "Sessions")
+        .rows([
+            ShelfRow::group("today", "Today", today)
+                .note("4")
+                .open(open("today")),
+            // Closed, it shows that one in it waits.
+            ShelfRow::group("week", "This week", week)
+                .note("2")
+                .open(open("week")),
+            ShelfRow::group("before", "Before", before)
+                .note("1")
+                .open(open("before")),
+        ])
+        .chosen(Some(ctx.store.shelf_talk.clone()))
+        // Two more stand beside the one shown.
+        .beside(["notes", "names"])
+        .on_open(move |key, open, _, cx| opens((key.clone(), open), cx))
+        .on_pick(move |key, _, cx| set(key.clone(), cx));
+    beside_a_page(shelf, cx)
+}
+
+fn shelf_searched(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    const TALKS: [(&str, &str, &str); 4] = [
+        (
+            "retry",
+            "Downloads that stop",
+            "… so the retry waits twice as long each time, and gives up after the fifth …",
+        ),
+        (
+            "queue",
+            "A queue for the uploads",
+            "… one that failed goes to the end of the queue; a retry by hand comes first …",
+        ),
+        (
+            "words",
+            "Words for what went wrong",
+            "… \"Retry\" on the key, and under it what happened, in one sentence …",
+        ),
+        (
+            "tests",
+            "Slow tests",
+            "… three of them wait for a clock on the wall …",
+        ),
+    ];
+    let set = ctx.set(|store, key| store.shelf_talk = key);
+    let lead = ctx.set(|store, key: SharedString| store.shelf_led = Some(key));
+    let sought = ctx.store.shelf_sought.read(cx).value();
+    let found: Vec<_> = TALKS
+        .iter()
+        .map(|talk| (talk, hits_in(talk.2, &sought)))
+        .filter(|(_, hits)| sought.is_empty() || !hits.is_empty())
+        .collect();
+    let keys: Vec<SharedString> = found.iter().map(|((key, ..), _)| (*key).into()).collect();
+    // The ring stays on its row as long as that is found, and begins on the first.
+    let led = ctx.store.shelf_led.as_ref();
+    let at = led
+        .and_then(|led| keys.iter().position(|key| key == led))
+        .unwrap_or(0);
+    let searches = !sought.is_empty();
+    let led = keys.get(at).cloned().filter(|_| searches);
+    let rows = found.into_iter().map(|((key, name, text), hits)| {
+        ShelfRow::new(*key, *name).when(searches, |row| {
+            row.passage(ShelfWords::new(*text).lit(hits), 2)
+        })
+    });
+    let taken = set.clone();
+    let shelf = Shelf::new("searched-shelf", "Sessions")
+        .fixed(
+            // The field is written in all the while: ↑ and ↓ move the ring, Enter shows its row.
+            div()
+                .on_key_down(move |event, _, cx| {
+                    let to = match event.keystroke.key.as_str() {
+                        _ if !searches => return,
+                        "up" => at.saturating_sub(1),
+                        "down" => at + 1,
+                        "enter" => at,
+                        _ => return,
+                    };
+                    let Some(key) = keys.get(to).cloned() else {
+                        return;
+                    };
+                    cx.stop_propagation();
+                    if to == at {
+                        taken(key, cx);
+                    } else {
+                        lead(key, cx);
+                    }
+                })
+                .child(SearchField::new(&ctx.store.shelf_sought, "Search sessions")),
+        )
+        .rows(rows)
+        .chosen(Some(ctx.store.shelf_talk.clone()))
+        .ringed(led)
+        .on_pick(move |key, _, cx| set(key.clone(), cx));
+    beside_a_page(shelf, cx)
 }
 
 fn shelf_files(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {

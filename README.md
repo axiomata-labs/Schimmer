@@ -33,7 +33,10 @@ a key to an editor's surface.
     and toasts, of which a named one takes the place of the last (`Toast::named`).
   - What stands beside a page and leads through it (`Shelf`): rows with a sign, a state, a menu and keys of their own,
     in groups or in one another; the one shown lies on it as a card, of thousands only those in sight are drawn, and
-    a row may be dragged off it onto what takes it (`ShelfRow::carries`).
+    a row may be dragged off it onto what takes it (`ShelfRow::carries`). Under a name stand lines of short words or a
+    passage with the words looked for marked (`ShelfWords`), before it a small sign of how it stands (`ShelfMark`) —
+    a closed row shows the one in it that wants the reader most —, and a search leads through the rows from its field
+    (`Shelf::ringed`).
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.
@@ -131,6 +134,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Panes** — splits across and down as deep as wanted, groups of tabs; a tab dragged to an edge splits a group. | **Reading** — content in a typeface and a size of its own, apart from the interface's. |
 | ![A shelf of projects: a project open with today's conversations, one running, one failed and shown as a card, one that waits](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf.png) | ![A shelf of settings in the light theme: signs in circles, groups with a heading, the part shown lying on it as a card](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-settings.png) |
 | **Shelf** — what stands beside a page: rows in rows, how each stands, a menu and keys per row. | **Shelf, settings** — the part shown lies on it as a card; in a window it folds, or is a drawer. |
+| ![A shelf of sessions: one at work shown as a card, two more on a quiet ground, one that failed, and two closed groups with the sign of what is in them](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-beside.png) | ![A search on a shelf in the light theme: under each name the passage found with the word in it marked, a ring round the second](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-searched.png) |
+| **Shelf, side by side** — small signs before the names; a closed group shows the one that wants the reader most. | **Shelf, searched** — ↑ and ↓ lead through what was found, and the field is written in all the while. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 

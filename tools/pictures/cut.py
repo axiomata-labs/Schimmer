@@ -74,6 +74,8 @@ GALLERY = [
     "reading",
     "shelf",
     "shelf-settings",
+    "shelf-beside",
+    "shelf-searched",
 ]
 
 
