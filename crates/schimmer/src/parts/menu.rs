@@ -696,13 +696,14 @@ mod tests {
         let middle = at(name, visual).center();
         visual.simulate_mouse_down(middle, button, Modifiers::none());
         visual.simulate_mouse_up(middle, button, Modifiers::none());
-        assert!(
-            at("menu-sheet", visual).size.height < px(super::super::overlay::ITEM_HEIGHT),
-            "it is drawn on its way first"
-        );
-        // A menu comes by the clock on the wall.
+        let coming = at("menu-sheet", visual).size.height;
+        // A menu comes by the clock on the wall: how far it had come at first is the machine's speed.
         std::thread::sleep(COMES);
         drawn(visual);
+        assert!(
+            coming < at("menu-sheet", visual).size.height,
+            "it is drawn on its way first"
+        );
     }
 
     fn drawn(visual: &mut VisualTestContext) {

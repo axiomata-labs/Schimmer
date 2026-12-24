@@ -849,6 +849,8 @@ mod tests {
                 gpui_kit::init(cx);
                 crate::theme::install(cx);
                 crate::parts::words_at_own_size(cx);
+                // A dialog comes by the clock on the wall: a slow machine would press where its words stood before.
+                cx.set_reduce_motion(true);
                 gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                     cx.new(|_| Page(page))
                 })
