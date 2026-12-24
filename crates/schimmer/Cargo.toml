@@ -1,6 +1,6 @@
 [package]
 name = "schimmer"
-version = "0.4.9"
+version = "0.4.10"
 edition.workspace = true
 rust-version.workspace = true
 description = "A GUI library on GPUI: slabs floating over the desktop, two themes, motion and the parts of a full app"
