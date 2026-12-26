@@ -48,8 +48,10 @@ shows every part in its states with its code — each sample's body is the code 
   (`MediaPlayer`), a rating of stars, an activity feed, a stack of avatars, a card at work that glows (`Alive`), a
   finder whose rows the app finds (`Finder`, ⌘P) and a search's hits by file (`SearchHits`), content in a typeface and a
   size of its own (`Reading`, `parts/reading.rs`; what opens out of it is wrapped in `reading::interface`) and a picker
-  of typefaces (`FontPicker`, from `font::families`), a picture to crop
-  (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, long lines scrolled across or broken, moved
+  of typefaces (`FontPicker`, from `font::families`), pictures that open in a light box an app may also open itself
+  (`LightBox`, `parts/light_box.rs`: zoomed, moved and gone through by keys, wheel, trackpad and hand, with keys of the
+  app's own), code in a sentence that is a link where the app knows where it leads (`Markdown::on_code`), a picture to
+  crop (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, long lines scrolled across or broken, moved
   by the app with a `DiffPlace`; its lines of code in `parts/lines.rs`, which the editor shares; an app's own schemes of
   code over them, `shell::code_theme`), a graph of what comes after what (`GraphView`, laid out in columns on a
   `Plane`), a studio's panes as a tree — splits across and down, groups of tabs, a tab dragged to a group's edge splits

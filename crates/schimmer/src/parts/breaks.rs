@@ -8,8 +8,8 @@ use std::ops::Range;
 use std::panic::Location;
 
 use gpui_kit::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Role, SharedString, Text, Window, accesskit,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hitbox, InspectorElementId,
+    InteractiveText, IntoElement, LayoutId, Pixels, Role, SharedString, Text, Window, accesskit,
 };
 
 use super::selecting::Piece;
@@ -226,6 +226,77 @@ impl Element for Words {
                 .paint(id, inspected, bounds, laid, prepainted, window, cx),
             Laid::Set(words) => words.paint(window, cx),
         }
+    }
+}
+
+/// Words with links in them that are pressed: drawn by GPUI's [`InteractiveText`], which would have a screen reader
+/// read the signs that say where a line may break along with them.
+pub(super) struct LinkedWords {
+    drawn: InteractiveText,
+    said: SharedString,
+}
+
+impl LinkedWords {
+    /// `drawn`, read as `said`.
+    pub(super) fn new(drawn: InteractiveText, said: SharedString) -> Self {
+        Self { drawn, said }
+    }
+}
+
+impl Element for LinkedWords {
+    type RequestLayoutState = ();
+    type PrepaintState = Hitbox;
+
+    fn id(&self) -> Option<ElementId> {
+        self.drawn.id()
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        self.drawn.source_location()
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.drawn.a11y_role()
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        node.set_value(self.said.to_string());
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspected: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        self.drawn.request_layout(id, inspected, window, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspected: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Hitbox {
+        self.drawn.prepaint(id, inspected, bounds, laid, window, cx)
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspected: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut (),
+        hitbox: &mut Hitbox,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.drawn
+            .paint(id, inspected, bounds, laid, hitbox, window, cx);
     }
 }
 

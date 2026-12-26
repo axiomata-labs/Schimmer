@@ -34,14 +34,21 @@ itself and its order of work: [`docs/plans/library.md`](plans/library.md). Every
   VoiceOver. A part names itself (`accessibility_label`, `aria_label`) or draws its words with `parts::words(id,
   text)`, GPUI's `Text`, read as a label; a key, a cell or an option is then named by the words under it. An app does
   the same for its own words in a table's cell or a list's row (`docs/accessibility.md`).
-- **The tree is built only while something asks for it.** GPUI builds no accessibility tree in tests (the test
-  platform has no adapter) and in a window only once an assistive technology has asked it. `look::listen` asks the
-  window as VoiceOver does (`accessibilityChildren` on the content view) and writes the tree as JSON;
-  `tools/a11y/` runs it over every state of the catalog.
+- **The tree is built only while something asks for it**: in a window once an assistive technology has asked it, in a
+  test once `VisualTestContext::simulate_accessibility_activation` has; `Window::debug_a11y_tree_json` then gives the
+  last frame's. `look::listen` asks the window as VoiceOver does (`accessibilityChildren` on the content view) and
+  writes the tree as JSON; `tools/a11y/` runs it over every state of the catalog.
+- **A text with links is read as drawn, and its links not at all.** GPUI's `InteractiveText` is a label that says the
+  very letters it draws — with the signs without a width that say where a line may break (`parts/breaks.rs`) — and
+  tells nothing of its links. `LinkedWords` says the words as they were written, and `heard_links`
+  (`parts/markdown.rs`) lays a link's node over each, unseen, once the text beside it is laid out. Since 2026-12-26.
 - **Two nodes with one id end a debug build.** GPUI panics on a duplicate accessibility id in a debug build ("Duplicate
   a11y node id"), and only while the tree is built — with VoiceOver on. An id is scoped by the ids above it: words
   under an element without an id need an id of their own that differs from their siblings' (a form's fields side by
   side, two setting rows), e.g. `(field_id, "label")`.
+- **The framework's focus ring is not seen on a ground that is dark in both looks.** It wears the look's own ink,
+  which in Papier is dark: over the light box it was gone (2026-12-26). `KeyedRing::keyed_ring_on_dark` draws one in
+  the rail's ink there. The rail in Papier still wears the framework's, faint on its dark ground.
 - **GPUI reads none of the system's settings for access.** `App::reduce_motion` stays `false` unless someone sets it;
   macOS's reduced motion, more contrast and less transparency, GNOME's animations and high contrast reach no app by
   themselves. The shell reads them (`shell/needs.rs`) when it is dressed and every three seconds after. GNOME's text

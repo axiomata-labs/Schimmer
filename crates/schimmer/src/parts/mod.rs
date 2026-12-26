@@ -61,6 +61,7 @@ mod hover;
 mod intercept;
 mod kbd;
 mod key;
+mod light_box;
 pub(crate) mod lines;
 mod link;
 mod markdown;
@@ -148,6 +149,7 @@ pub use hover::HoverCard;
 pub use kbd::Kbd;
 pub use key::Key;
 pub(crate) use key::veiled;
+pub use light_box::{BoxNames, LightBox};
 pub use lines::{Span, Token};
 pub use link::Link;
 pub use markdown::Markdown;
@@ -161,7 +163,7 @@ pub use panes::{
     PaneBounds, PaneDrop, PaneGroup, PaneGroupBounds, PaneMove, PaneNode, PaneSide, PaneSplit,
     PaneTab, PaneTarget, Panes,
 };
-pub use picture::{BoxNames, Fit, Picture, Pictures};
+pub use picture::{Fit, Picture, Pictures};
 pub use plane::{Plane, PlaneView};
 pub use popover::{Dialog, Popover};
 pub use progress::{Progress, Spinner};

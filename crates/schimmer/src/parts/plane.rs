@@ -18,16 +18,16 @@ use crate::shell::Palette;
 
 /// How far the view may zoom out and in unless the app says otherwise: a tenth and eight times the plane's size.
 const ZOOM_LEAST: f32 = 0.1;
-const ZOOM_MOST: f32 = 8.;
+pub(super) const ZOOM_MOST: f32 = 8.;
 /// How much + and − zoom, as a factor.
-const ZOOM_STEP: f32 = 1.25;
+pub(super) const ZOOM_STEP: f32 = 1.25;
 /// How far the wheel or two fingers move, with ⌘ held, to zoom twice as near, px.
 const WHEEL_DOUBLES: f32 = 200.;
 /// How far a wheel's notch moves where the wheel says lines, px.
-const WHEEL_LINE: f32 = 40.;
+pub(super) const WHEEL_LINE: f32 = 40.;
 /// How far an arrow moves the plane, and with ⇧, px.
-const ARROW_STEP: f32 = 40.;
-const ARROW_FAR: f32 = 200.;
+pub(super) const ARROW_STEP: f32 = 40.;
+pub(super) const ARROW_FAR: f32 = 200.;
 /// The grid: the least room between two of its lines on the screen, px — closer, every fifth line stands alone —,
 /// how many lines make one strong line, and how strongly the lines show.
 const GRID_LEAST: f32 = 12.;
@@ -104,7 +104,12 @@ impl PlaneView {
     }
 
     /// The view at `zoom`, between `least` and `most`, with the point seen at `around` staying there.
-    fn zoomed_to(self, zoom: f32, around: Point<Pixels>, (least, most): (f32, f32)) -> Self {
+    pub(super) fn zoomed_to(
+        self,
+        zoom: f32,
+        around: Point<Pixels>,
+        (least, most): (f32, f32),
+    ) -> Self {
         let zoom = if zoom.is_nan() {
             least
         } else {
@@ -134,7 +139,7 @@ impl PlaneView {
     }
 
     /// The view with what is seen moved by `by` on the screen.
-    fn moved(self, by: Point<Pixels>) -> Self {
+    pub(super) fn moved(self, by: Point<Pixels>) -> Self {
         Self {
             origin: point(
                 self.origin.x - f32::from(by.x) / self.zoom,
@@ -277,6 +282,18 @@ struct Seen {
     bounds: Bounds<Pixels>,
     held: Option<Held>,
     grabbing: bool,
+}
+
+/// How many times as near the wheel, or two fingers, ask to zoom with ⌘ held (Ctrl elsewhere); `None` where they move
+/// what is seen.
+pub(super) fn wheel_zooms(event: &ScrollEvent) -> Option<f32> {
+    let zooming = if cfg!(target_os = "macos") {
+        event.modifiers.platform
+    } else {
+        event.modifiers.control
+    };
+    let delta = event.delta.pixel_delta(px(WHEEL_LINE));
+    zooming.then(|| 2_f32.powf(f32::from(delta.y) / WHEEL_DOUBLES))
 }
 
 /// Sets the view of `state` to `view` and tells the app, if it changed.
@@ -445,17 +462,12 @@ impl RenderOnce for Plane {
                 cx.stop_propagation();
                 let seen = wheel.read(cx);
                 let delta = event.delta.pixel_delta(px(WHEEL_LINE));
-                let zooming = if cfg!(target_os = "macos") {
-                    event.modifiers.platform
-                } else {
-                    event.modifiers.control
-                };
-                let view = if zooming {
-                    let factor = 2_f32.powf(f32::from(delta.y) / WHEEL_DOUBLES);
-                    seen.view
-                        .zoomed(factor, event.position - seen.bounds.origin, zooms)
-                } else {
-                    seen.view.moved(delta)
+                let view = match wheel_zooms(event) {
+                    Some(factor) => {
+                        seen.view
+                            .zoomed(factor, event.position - seen.bounds.origin, zooms)
+                    }
+                    None => seen.view.moved(delta),
                 };
                 show(&wheel, view, wheel_viewed.as_ref(), window, cx);
             })

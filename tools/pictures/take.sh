@@ -65,6 +65,8 @@ shot shelf --entry Shelf --state Conversations $WIDE
 shot shelf-settings --light --entry Shelf --state Settings $WIDE
 shot shelf-beside --entry Shelf --state "Side by side" $WIDE
 shot shelf-searched --light --entry Shelf --state Searched $WIDE
+shot light-box --entry Pictures --state "Light box" --drag 360,243,360,243 --keys "+ +" $WIDE
+shot pictures --light --entry Pictures --state "A set" $WIDE
 
 # The everyday parts: a card without its code, the rows of the README's table alternating Graphit and Papier.
 shot part-key --entry Key $NARROW

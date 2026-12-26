@@ -201,7 +201,7 @@ fn marked(look: HighlightStyle, current: bool, palette: &Palette) -> HighlightSt
 }
 
 /// Where `hit` stands in the window: over several lines, as wide as the text.
-fn place_of(hit: &Range<usize>, layout: &TextLayout) -> Option<Bounds<Pixels>> {
+pub(super) fn place_of(hit: &Range<usize>, layout: &TextLayout) -> Option<Bounds<Pixels>> {
     let (from, to) = (
         layout.position_for_index(hit.start)?,
         layout.position_for_index(hit.end)?,

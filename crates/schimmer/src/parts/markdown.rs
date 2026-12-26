@@ -3,7 +3,8 @@
 //! picture, in the palette's roles. It is read as GitHub writes it (GFM) by the `markdown` crate into a tree, and the
 //! tree is drawn here. A paragraph that holds links is one stop for the Tab key: ← → light one of its links, Enter
 //! or Space open it, as a click does — in the system's browser for the web and mail only, unless the app says
-//! otherwise ([`Markdown::on_link`]).
+//! otherwise ([`Markdown::on_link`]). Code among the words is a link too where the app knows where it leads
+//! ([`Markdown::on_code`]).
 //!
 //! This is the first step of the family's reader of Markdown (card #212, board #8 card #84): style rules in layers
 //! over the roles — a reader's wishes are settings, not a theme —, a model of the document a browser can write into,
@@ -20,9 +21,9 @@ use gpui_kit::*;
 use markdown::mdast::{AlignKind, Code, Node};
 use markdown::{ParseOptions, to_mdast};
 
-use super::breaks::Breaks;
+use super::breaks::{Breaks, LinkedWords};
 use super::selecting::{Joint, Piece, choosable, is_choosing};
-use super::sought::{Hits, marked_words};
+use super::sought::{Hits, marked_words, place_of};
 use super::{CodeView, Sought, grown, line, reading};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
@@ -45,6 +46,14 @@ const RULE: f32 = 1.;
 const LIT_RULE: f32 = 2.;
 
 type Opened = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+type Follows = Rc<dyn Fn(&Target, &mut Window, &mut App)>;
+
+/// Which code among the words leads somewhere, and how it is opened.
+#[derive(Clone)]
+pub(super) struct LeadingCode {
+    pub(super) leads: Rc<dyn Fn(&str) -> bool>,
+    pub(super) open: Opened,
+}
 
 /// Markdown, drawn.
 #[derive(IntoElement)]
@@ -53,6 +62,7 @@ pub struct Markdown {
     source: SharedString,
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
+    leading: Option<LeadingCode>,
     flat_code: bool,
     small: bool,
     sought: Option<Sought>,
@@ -66,6 +76,7 @@ impl Markdown {
             source: source.into(),
             copy: None,
             open: None,
+            leading: None,
             flat_code: false,
             small: false,
             sought: None,
@@ -117,6 +128,42 @@ impl Markdown {
         self.open = Some(Rc::new(open));
         self
     }
+
+    /// Code among the words that `leads` somewhere — `src/upload.rs:42`, a command, a name the app knows — is a link:
+    /// drawn as code still, with a link's line under it, a stop for ← → among the paragraph's links, and `open` takes
+    /// what stands in it. It is copied as it is written. `leads` is asked in every frame that draws the code: it
+    /// answers from what the app has at hand. Code in a link is that link's, and a block of code has none.
+    ///
+    /// ```
+    /// use schimmer::parts::Markdown;
+    ///
+    /// Markdown::new("answer", "The size is read in `src/upload.rs:42`.")
+    ///     .on_code(|code| code.contains(".rs"), |code, _, _| println!("{code}"));
+    /// ```
+    pub fn on_code(
+        self,
+        leads: impl Fn(&str) -> bool + 'static,
+        open: impl Fn(&str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.leading_code(LeadingCode {
+            leads: Rc::new(leads),
+            open: Rc::new(open),
+        })
+    }
+
+    pub(super) fn leading_code(mut self, leading: LeadingCode) -> Self {
+        self.leading = Some(leading);
+        self
+    }
+}
+
+/// What a link among the words leads to.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Target {
+    /// The address of a link.
+    Address(String),
+    /// What stands in code that leads somewhere.
+    Code(String),
 }
 
 /// Words with their looks, and the links among them, gathered from inline nodes.
@@ -124,7 +171,7 @@ impl Markdown {
 pub(crate) struct Inline {
     pub text: String,
     pub looks: Vec<(Range<usize>, HighlightStyle)>,
-    pub links: Vec<(Range<usize>, String)>,
+    pub links: Vec<(Range<usize>, Target)>,
     /// The stretches of code among the words, set in the typeface for code.
     pub code: Vec<Range<usize>>,
 }
@@ -205,7 +252,8 @@ impl Inline {
                         palette,
                         code_ground,
                     );
-                    self.links.push((start..self.text.len(), link.url.clone()));
+                    let target = Target::Address(link.url.clone());
+                    self.links.push((start..self.text.len(), target));
                     continue;
                 }
                 Node::Image(image) => {
@@ -238,6 +286,36 @@ impl Inline {
 }
 
 impl Inline {
+    /// Makes links of the code that `leads` somewhere, in its place among the others.
+    fn leading(&mut self, leads: &dyn Fn(&str) -> bool, palette: &Palette) {
+        for range in self.code.clone() {
+            let within = |link: &Range<usize>| link.start <= range.start && range.end <= link.end;
+            let code = &self.text[range.clone()];
+            if self.links.iter().any(|(link, _)| within(link)) || !leads(code) {
+                continue;
+            }
+            let target = Target::Code(code.to_owned());
+            for (_, look) in self.looks.iter_mut().filter(|(look, _)| *look == range) {
+                look.underline = Some(link_line(palette));
+            }
+            self.links.push((range, target));
+        }
+        self.links.sort_by_key(|(range, _)| range.start);
+    }
+
+    /// What each link is called for a screen reader: its words, or where it leads if it has none.
+    fn link_names(&self) -> Vec<SharedString> {
+        self.links
+            .iter()
+            .map(
+                |(range, target)| match (&self.text[range.clone()], target) {
+                    ("", Target::Address(address)) => address.clone().into(),
+                    (words, _) => words.to_owned().into(),
+                },
+            )
+            .collect()
+    }
+
     /// The words as they are drawn, with the signs of `breaks` in them that say where a line may break.
     fn drawn(mut self, breaks: &Breaks) -> Self {
         let looks = self.looks.iter_mut().map(|(range, _)| range);
@@ -259,13 +337,18 @@ impl Marks {
                 thickness: px(RULE),
                 color: None,
             }),
-            underline: self.link.then(|| UnderlineStyle {
-                thickness: px(RULE),
-                color: Some(palette.ink),
-                wavy: false,
-            }),
+            underline: self.link.then(|| link_line(palette)),
             ..Default::default()
         }
+    }
+}
+
+/// The quiet line under a link.
+fn link_line(palette: &Palette) -> UnderlineStyle {
+    UnderlineStyle {
+        thickness: px(RULE),
+        color: Some(palette.ink),
+        wavy: false,
     }
 }
 
@@ -318,12 +401,76 @@ fn texts_of(nodes: &[Node], texts: &mut Vec<String>) {
     }
 }
 
+/// `text` in its `looks`, the `code` in it in the typeface for code.
+fn styled(
+    text: String,
+    looks: Vec<(Range<usize>, HighlightStyle)>,
+    code: Vec<Range<usize>>,
+    cx: &App,
+) -> StyledText {
+    let mono = &cx.theme().mono_font_family;
+    let code: Vec<_> = code
+        .into_iter()
+        .map(|range| (range, mono.clone()))
+        .collect();
+    StyledText::new(text)
+        .with_highlights(looks)
+        .with_font_family_overrides(code)
+}
+
+/// The `links` of a text set in `layout`, each with its name, as a screen reader hears them — GPUI tells it nothing of
+/// links in a text —, for laying beside the text in an element that holds both. It is told of `lit`, where the keys
+/// are, and what it presses is handed to `open`. Nothing of them is seen, and the pointer goes through them.
+fn heard_links(
+    links: Vec<(Range<usize>, SharedString)>,
+    lit: Option<usize>,
+    layout: &TextLayout,
+    open: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let layout = layout.clone();
+    let open = Rc::new(open);
+    canvas(
+        // Laid out after the text beside it: its lines are this frame's.
+        move |_, window, cx| {
+            let mut heard = Vec::with_capacity(links.len());
+            for (index, (range, name)) in links.into_iter().enumerate() {
+                let Some(place) = place_of(&range, &layout) else {
+                    continue;
+                };
+                let open = Rc::clone(&open);
+                let mut link = div()
+                    .id(("link", index))
+                    .role(Role::Link)
+                    .aria_label(name)
+                    .when(lit == Some(index), |link| link.aria_active_descendant())
+                    .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                        open(index, window, cx);
+                    })
+                    .w(place.size.width)
+                    .h(place.size.height)
+                    .into_any_element();
+                link.prepaint_as_root(place.origin, place.size.into(), window, cx);
+                heard.push(link);
+            }
+            heard
+        },
+        |_, heard: Vec<AnyElement>, window, cx| {
+            for mut link in heard {
+                link.paint(window, cx);
+            }
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// What a block is drawn with, passed down the tree.
 struct Drawing<'a> {
     id: &'a ElementId,
     palette: Palette,
     copy: Option<(SharedString, SharedString)>,
     open: Opened,
+    leading: Option<LeadingCode>,
     flat_code: bool,
     small: bool,
     /// Counts the blocks drawn: each gets an id of its own.
@@ -367,33 +514,45 @@ impl Drawing<'_> {
         marks
     }
 
+    /// What opens a link of the words.
+    fn follows(&self) -> Follows {
+        let open = Rc::clone(&self.open);
+        let leading = self.leading.clone();
+        Rc::new(move |target, window, cx| match target {
+            Target::Address(address) => open(address, window, cx),
+            Target::Code(code) => {
+                if let Some(leading) = &leading {
+                    (leading.open)(code, window, cx);
+                }
+            }
+        })
+    }
+
     /// A paragraph of `nodes`: its words, its looks and its links.
     fn words(&mut self, nodes: &[Node], window: &mut Window, cx: &mut App) -> AnyElement {
-        let words = inline(nodes, &self.palette);
+        let mut words = inline(nodes, &self.palette);
+        if let Some(leading) = &self.leading {
+            words.leading(&*leading.leads, &self.palette);
+        }
         // Its words as a screen reader reads them: GPUI tells it nothing of drawn text by itself.
         let said = SharedString::from(words.text.clone());
+        let names = words.link_names();
         let breaks = Breaks::of(&words.text);
         let marks = self.marks(&words.text).drawn(&breaks);
         let words = words.drawn(&breaks);
         let piece = self.piece(said.clone());
-        let (text, looks) = (words.text, words.looks);
-        let mono = cx.theme().mono_font_family.clone();
-        let code: Vec<_> = words
-            .code
-            .into_iter()
-            .map(|range| (range, mono.clone()))
-            .collect();
-        let styled = |text: String, looks: Vec<(Range<usize>, HighlightStyle)>| {
-            StyledText::new(text)
-                .with_highlights(looks)
-                .with_font_family_overrides(code)
-        };
+        let id = self.next_id("words");
         if words.links.is_empty() {
-            let styled = styled(text, marks.over(looks, &self.palette));
+            let styled = styled(
+                words.text,
+                marks.over(words.looks, &self.palette),
+                words.code,
+                cx,
+            );
             let telling = marks.telling(styled.layout());
             let layout = styled.layout().clone();
             return div()
-                .id(self.next_id("words"))
+                .id(id)
                 .relative()
                 .role(Role::Label)
                 .aria_value(said)
@@ -401,8 +560,7 @@ impl Drawing<'_> {
                 .children(telling)
                 .into_any_element();
         }
-        let (ranges, addresses): (Vec<_>, Vec<_>) = words.links.into_iter().unzip();
-        let id = self.next_id("words");
+        let (ranges, targets): (Vec<_>, Vec<_>) = words.links.into_iter().unzip();
         // From the keys, a paragraph with links is one stop: ← → light one of its links, Enter or Space opens it.
         let focus = super::focus_of(&id, window, cx);
         let focused = focus.is_focused(window);
@@ -411,7 +569,7 @@ impl Drawing<'_> {
             .read(cx)
             .clone();
         let at = lit.get().min(ranges.len() - 1);
-        let mut looks = looks;
+        let mut looks = words.looks;
         if focused {
             // The lit link wears the well, where the keys are; its words keep their looks, or the lines would shift.
             for (_, look) in looks
@@ -425,48 +583,60 @@ impl Drawing<'_> {
                 }
             }
         }
-        let styled = styled(text, marks.over(looks, &self.palette));
+        let styled = styled(words.text, marks.over(looks, &self.palette), words.code, cx);
         let telling = marks.telling(styled.layout());
         let layout = styled.layout().clone();
-        let (open, key_open) = (Rc::clone(&self.open), Rc::clone(&self.open));
-        let (clicked, key_addresses, count) = (addresses.clone(), addresses, ranges.len());
+        let targets: Rc<[Target]> = targets.into();
+        let open = self.follows();
+        let heard = window.is_a11y_active().then(|| {
+            let links = ranges.iter().cloned().zip(names).collect();
+            let (open, targets) = (Rc::clone(&open), Rc::clone(&targets));
+            heard_links(
+                links,
+                focused.then_some(at),
+                &layout,
+                move |link, window, cx| {
+                    open(&targets[link], window, cx);
+                },
+            )
+        });
+        let (key_open, key_targets) = (Rc::clone(&open), Rc::clone(&targets));
+        let words =
+            InteractiveText::new(id.clone(), styled).on_click(ranges, move |index, window, cx| {
+                // Chosen from one letter of a link to another, it is not clicked.
+                if is_choosing(window, cx) {
+                    return;
+                }
+                if let Some(target) = targets.get(index) {
+                    cx.stop_propagation();
+                    open(target, window, cx);
+                }
+            });
+        let words = choosable(LinkedWords::new(words, said), &layout, breaks, piece);
         div()
-            .id((id.clone(), "keys"))
+            .id((id, "keys"))
             .relative()
-            // Read as its words, as a paragraph without links is; its links are opened with the arrows and Enter.
-            .role(Role::Label)
-            .aria_value(said)
+            // Its words and its links stand in it side by side: a screen reader goes into no words it reads.
+            .role(Role::Paragraph)
             .track_focus(&focus.tab_stop(true))
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let at = lit.get().min(count - 1);
+                let last = key_targets.len() - 1;
+                let at = lit.get().min(last);
                 match event.keystroke.key.as_str() {
                     "left" => lit.set(at.saturating_sub(1)),
-                    "right" => lit.set((at + 1).min(count - 1)),
-                    "enter" | "space" => key_open(&key_addresses[at], window, cx),
+                    "right" => lit.set((at + 1).min(last)),
+                    "enter" | "space" => key_open(&key_targets[at], window, cx),
                     _ => return,
                 }
                 cx.stop_propagation();
                 window.refresh();
             })
             .keyed_ring(focused, window, cx)
-            .child(choosable(
-                InteractiveText::new(id, styled).on_click(ranges, move |index, window, cx| {
-                    // Chosen from one letter of a link to another, it is not clicked.
-                    if is_choosing(window, cx) {
-                        return;
-                    }
-                    if let Some(address) = clicked.get(index) {
-                        cx.stop_propagation();
-                        open(address, window, cx);
-                    }
-                }),
-                &layout,
-                breaks,
-                piece,
-            ))
+            .child(words)
+            .children(heard)
             .children(telling)
             .into_any_element()
     }
@@ -746,6 +916,7 @@ impl RenderOnce for Markdown {
             palette,
             copy: self.copy,
             open,
+            leading: self.leading,
             flat_code: self.flat_code,
             small: self.small,
             count: 0,
@@ -778,13 +949,13 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::{
-        AppContext as _, Bounds, Context, IntoElement, Pixels, Render, TestAppContext,
-        VisualTestContext, Window, WindowOptions,
+        AppContext as _, Bounds, Context, IntoElement, Modifiers, Pixels, Render, TestAppContext,
+        VisualTestContext, Window, WindowOptions, point, px,
     };
     use markdown::mdast::Node;
     use markdown::{ParseOptions, to_mdast};
 
-    use super::{Markdown, Sought, inline, opens_by_itself, text_of, texts_of};
+    use super::{Inline, Markdown, Sought, Target, inline, opens_by_itself, text_of, texts_of};
     use crate::shell::Palette;
     use crate::testing::Opened as _;
 
@@ -920,7 +1091,10 @@ mod tests {
             &palette,
         );
         assert_eq!(words.text, "Ein starkes Wort und ein Link mit code.");
-        assert_eq!(words.links, vec![(21..29, "https://a.de".to_string())]);
+        assert_eq!(
+            words.links,
+            vec![(21..29, Target::Address("https://a.de".into()))]
+        );
         assert!(
             words
                 .looks
@@ -934,6 +1108,148 @@ mod tests {
                 .any(|(range, look)| *range == (34..38) && look.background_color.is_some())
         );
         assert_eq!(words.code, vec![34..38]);
+    }
+
+    const LEADING: &str = "Read `src/a.rs:4` or [the page](https://a.de), not `cargo --all`, [`b.rs`](b) nor `/c.rs`.";
+
+    #[gpui_kit::test]
+    fn code_that_leads_somewhere_is_a_link_in_its_place_and_drawn_as_code(cx: &mut TestAppContext) {
+        let palette = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            Palette::of(cx)
+        });
+        let plain = inline(&paragraph(LEADING), &palette);
+        let mut words = inline(&paragraph(LEADING), &palette);
+        words.leading(&|code| code.contains(".rs"), &palette);
+        assert_eq!(words.text, plain.text, "copied and read as it is written");
+        let targets: Vec<_> = words.links.iter().map(|(_, to)| to.clone()).collect();
+        assert_eq!(
+            targets,
+            [
+                Target::Code("src/a.rs:4".into()),
+                Target::Address("https://a.de".into()),
+                Target::Address("b".into()),
+                Target::Code("/c.rs".into()),
+            ],
+            "code in a link is that link's"
+        );
+        assert_eq!(
+            words.link_names(),
+            ["src/a.rs:4", "the page", "b.rs", "/c.rs"]
+        );
+        let look = |words: &Inline, code: &str| {
+            let at = words.text.find(code).expect("it stands there");
+            let look = words.looks.iter().find(|(range, _)| range.start == at);
+            look.expect("it has a look").1
+        };
+        let leads = look(&words, "src/a.rs:4");
+        assert!(leads.underline.is_some());
+        assert_eq!(leads.background_color, Some(palette.well));
+        assert_eq!(look(&words, "cargo"), look(&plain, "cargo"), "as before");
+        let mut none = inline(&paragraph(LEADING), &palette);
+        none.leading(&|_| false, &palette);
+        assert_eq!((none.links, none.looks), (plain.links, plain.looks));
+    }
+
+    #[test]
+    fn a_link_without_words_is_called_by_where_it_leads() {
+        let words = Inline {
+            links: vec![(0..0, Target::Address("https://a.de".into()))],
+            ..Inline::default()
+        };
+        assert_eq!(words.link_names(), ["https://a.de"]);
+    }
+
+    /// What a page with links and leading code opened, one after the other.
+    struct Leading {
+        opened: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Render for Leading {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (links, code) = (Rc::clone(&self.opened), Rc::clone(&self.opened));
+            Markdown::new("leading", LEADING)
+                .on_link(move |address, _, _| links.borrow_mut().push(format!("link {address}")))
+                .on_code(
+                    |code| code.contains(".rs"),
+                    move |leads, _, _| code.borrow_mut().push(format!("code {leads}")),
+                )
+        }
+    }
+
+    fn leading(cx: &mut TestAppContext) -> (VisualTestContext, Rc<RefCell<Vec<String>>>) {
+        let opened: Rc<RefCell<Vec<String>>> = Rc::default();
+        let kept = Rc::clone(&opened);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                crate::parts::words_at_own_size(cx);
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Leading { opened: kept })
+                })
+            })
+            .opened(cx)
+            .0;
+        (VisualTestContext::from_window(window, cx), opened)
+    }
+
+    #[gpui_kit::test]
+    fn the_arrows_go_through_links_and_leading_code_alike_and_enter_opens_each(
+        cx: &mut TestAppContext,
+    ) {
+        let (mut visual, opened) = leading(cx);
+        visual
+            .simulate_keystrokes("tab enter right space right enter right enter right enter left");
+        visual.simulate_keystrokes("enter");
+        assert_eq!(
+            *opened.borrow(),
+            [
+                "code src/a.rs:4",
+                "link https://a.de",
+                "link b",
+                "code /c.rs",
+                "code /c.rs",
+                "link b",
+            ]
+        );
+        opened.borrow_mut().clear();
+        // A press on the code opens it, too: it stands after "Read ".
+        visual.simulate_click(point(px(60.), px(10.)), Modifiers::none());
+        assert_eq!(*opened.borrow(), ["code src/a.rs:4"]);
+    }
+
+    #[gpui_kit::test]
+    fn a_screen_reader_hears_the_words_and_every_link_and_where_the_keys_are(
+        cx: &mut TestAppContext,
+    ) {
+        let (mut visual, _) = leading(cx);
+        visual.simulate_accessibility_activation();
+        visual.simulate_keystrokes("tab right");
+        visual.run_until_parked();
+        let tree = visual
+            .update(|window, _| window.debug_a11y_tree_json())
+            .expect("a tree is built");
+        let tree: serde_json::Value = serde_json::from_str(&tree).expect("it is JSON");
+        let nodes = tree["nodes"].as_object().expect("nodes");
+        let aria = |id: &str, what: &str| nodes[id]["aria"][what].as_str().unwrap_or_default();
+        let of = |role: &str| -> Vec<&String> {
+            let ids = nodes.keys().filter(|id| aria(id, "role") == role);
+            ids.collect()
+        };
+        let mut links: Vec<_> = of("Link").iter().map(|id| aria(id, "label")).collect();
+        links.sort_unstable();
+        assert_eq!(links, ["/c.rs", "b.rs", "src/a.rs:4", "the page"]);
+        let said: Vec<_> = of("Label").iter().map(|id| aria(id, "value")).collect();
+        assert_eq!(
+            said,
+            ["Read src/a.rs:4 or the page, not cargo --all, b.rs nor /c.rs."]
+        );
+        let lit = tree["active_descendant_focus"]
+            .as_str()
+            .expect("one is lit");
+        assert_eq!(aria(lit, "label"), "the page");
     }
 
     #[test]

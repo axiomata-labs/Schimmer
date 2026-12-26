@@ -9,6 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{ChatAttachment, PIECE_GAP};
+use crate::parts::markdown::LeadingCode;
 use crate::parts::selecting::{Ground, Piece, area};
 use crate::parts::sought::marked_words;
 use crate::parts::{Markdown, Sought, grown, reading};
@@ -54,6 +55,7 @@ pub struct ChatMessage {
     under: Option<AnyElement>,
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
+    leading: Option<LeadingCode>,
     named: bool,
     plain: bool,
     sought: Option<Sought>,
@@ -94,6 +96,7 @@ impl ChatMessage {
             under: None,
             copy: None,
             open: None,
+            leading: None,
             named: true,
             plain: false,
             sought: None,
@@ -150,6 +153,20 @@ impl ChatMessage {
         self.open = Some(Rc::new(open));
         self
     }
+
+    /// Code among its words that `leads` somewhere is a link that `open` takes, as [`Markdown::on_code`] says; a
+    /// [plain](Self::plain) message has no code.
+    pub fn on_code(
+        mut self,
+        leads: impl Fn(&str) -> bool + 'static,
+        open: impl Fn(&str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.leading = Some(LeadingCode {
+            leads: Rc::new(leads),
+            open: Rc::new(open),
+        });
+        self
+    }
 }
 
 impl RenderOnce for ChatMessage {
@@ -177,6 +194,7 @@ impl RenderOnce for ChatMessage {
                 .when_some(self.open, |words, open| {
                     words.on_link(move |address, window, cx| open(address, window, cx))
                 })
+                .when_some(self.leading, Markdown::leading_code)
                 .when_some(self.sought, Markdown::found)
                 .into_any_element()
         });

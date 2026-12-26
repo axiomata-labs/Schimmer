@@ -5,8 +5,8 @@ of the first pass over the whole catalog (card F14, 2026-12-05). What an app mus
 
 ## How it is checked
 
-GPUI builds an accessibility tree (AccessKit) only once an assistive technology asks a window for it, and never in a
-test. `look::listen` asks the window as VoiceOver asks it — `accessibilityChildren` on its content view, from inside
+GPUI builds an accessibility tree (AccessKit) only once an assistive technology asks a window for it, or a test does
+(`VisualTestContext::simulate_accessibility_activation`). `look::listen` asks the window as VoiceOver asks it — `accessibilityChildren` on its content view, from inside
 the process, so no permission for the Accessibility API is needed — draws a few frames and writes the tree as JSON.
 The catalog does that with `--a11y FILE.json`; [`tools/a11y/`](../tools/a11y/README.md) runs it over every state of
 every entry and lists what has no name, by the line of code that made it.
@@ -45,6 +45,14 @@ were drawn and never said. Markdown's headings, lists, tables and quotes were pl
 **After**: one part without a name — gpui-base's `TimeField` takes no name; Schimmer's `TimeField` names the group
 around it, so the time is heard inside a group with the field's name. The audit finds parts without a name, not
 words drawn as a plain string: those were looked for in the code, part by part.
+
+## Links in words (2026-12-26)
+
+Until 0.5 a paragraph with links was read, twice even, and nothing said that there were links in it. Now it is a
+paragraph whose words are read once, as they are written, with each link beside them as a link of its own, called by
+its words: to be gone to, and pressed, by a screen reader alone. Where the keys are in the paragraph, the link lit by
+← → is told as the one with the focus. Code that leads somewhere (`Markdown::on_code`) is such a link, too. Read in the
+tree, not yet heard with VoiceOver.
 
 ## The system's settings
 

@@ -206,6 +206,10 @@ pub struct Store {
     pub sheet: bool,
     /// Whether the sheet holding a terminal stands open.
     pub terminal_sheet: bool,
+    /// The picture the light box sample shows, while it is open.
+    pub light_box: Option<usize>,
+    /// The code of the Markdown sample that was followed last.
+    pub followed: Option<String>,
     pub chosen_paths: Vec<SharedString>,
     /// The conversation sample: what was said, the field, the files waiting in it, whether an answer is being
     /// written — `chat_turn` counts the answers begun, so a stopped one stops coming —, and what a screen reader says.
@@ -487,6 +491,8 @@ impl Store {
             count: 3,
             sheet: false,
             terminal_sheet: false,
+            light_box: None,
+            followed: None,
             chosen_paths: Vec::new(),
             chat: vec![
                 Said {

@@ -39,7 +39,11 @@ a key to an editor's surface.
     (`Shelf::ringed`, `Shelf::ring_after`).
   - Dates and times — a date that may be emptied again —, trees, breadcrumbs, long lists, a table and a data grid
     for many rows, and a search's hits grouped by file (`SearchHits`).
-  - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms.
+  - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms. Links are
+    gone through with the arrows and heard by a screen reader, and so is code in a sentence that leads somewhere — the
+    app says which and where (`Markdown::on_code`).
+  - Pictures alone or in a set, opening large in a light box (`LightBox`) that zooms and goes through them by keys,
+    wheel, trackpad and hand; an app opens one itself over its own list and gives it keys of its own.
   - Steps of work: what was done, to what and how it stands, each unfolding what came of it (`WorkSteps`).
   - A chat: messages in Markdown, an answer streaming in, and a field that offers commands and files as they are
     written (`/`, `@`), speaks into work under way and queues messages for after it.
@@ -136,6 +140,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Shelf** — what stands beside a page: rows in rows, how each stands, a menu and keys per row. | **Shelf, settings** — the part shown lies on it as a card; in a window it folds, or is a drawer. |
 | ![A shelf of sessions: one at work shown as a card, two more on a quiet ground, one that failed, and two closed groups with the sign of what is in them](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-beside.png) | ![A search on a shelf in the light theme: under each name the passage found with the word in it marked, a ring round the second](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/shelf-searched.png) |
 | **Shelf, side by side** — small signs before the names; a closed group shows the one that wants the reader most. | **Shelf, searched** — ↑ and ↓ lead through what was found, and the field is written in all the while. |
+| ![A light box over the window: dunes at one and a half times their size, which of the set it is, a key of the app's own beside the one that closes, and under it the caption and the zoom](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/light-box.png) | ![A set of four pictures with their captions, two side by side, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/pictures.png) |
+| **Light box** — a picture large over the window: zoomed, moved and gone through by keys, wheel and hand. | **Pictures** — a set with its captions; a press opens the light box. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
@@ -191,7 +197,7 @@ version:
 
 ```toml
 [dependencies]
-schimmer = { version = "0.4", features = ["editor", "terminal"] }
+schimmer = { version = "0.5", features = ["editor", "terminal"] }
 gpui-kit = "=0.13.0"
 ```
 

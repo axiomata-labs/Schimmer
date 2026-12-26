@@ -50,6 +50,7 @@ WHOLE = [
     "words-twice",
     "head-light",
     "slab-fold-light",
+    "light-box",
 ]
 GALLERY = [
     "editor",
@@ -76,6 +77,7 @@ GALLERY = [
     "shelf-settings",
     "shelf-beside",
     "shelf-searched",
+    "pictures",
 ]
 
 

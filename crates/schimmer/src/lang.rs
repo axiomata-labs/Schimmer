@@ -176,6 +176,13 @@ pub struct Words {
     /// A light box's keys: close it, back and on through a set.
     pub back: &'static str,
     pub on: &'static str,
+    /// Which picture of how many a light box shows (`{n}` of `{count}`), and its zoom: nearer, farther, a pixel of the
+    /// picture on each of the screen's, the whole picture in sight.
+    pub picture_of: &'static str,
+    pub zoom_in: &'static str,
+    pub zoom_out: &'static str,
+    pub original_size: &'static str,
+    pub whole_picture: &'static str,
     /// A colour picker's field of light and depth, its tracks, its hex field and its swatches.
     pub shade: &'static str,
     pub hue: &'static str,
@@ -309,6 +316,11 @@ pub static DE: Words = Words {
     speed: "Geschwindigkeit",
     back: "Zurück",
     on: "Weiter",
+    picture_of: "{n} von {count}",
+    zoom_in: "Vergrößern",
+    zoom_out: "Verkleinern",
+    original_size: "Originalgröße",
+    whole_picture: "Ganzes Bild",
     shade: "Sättigung und Helligkeit",
     hue: "Farbton",
     alpha: "Deckkraft",
@@ -399,6 +411,11 @@ pub static EN: Words = Words {
     speed: "Speed",
     back: "Back",
     on: "Next",
+    picture_of: "{n} of {count}",
+    zoom_in: "Zoom in",
+    zoom_out: "Zoom out",
+    original_size: "Original size",
+    whole_picture: "Whole picture",
     shade: "Saturation and brightness",
     hue: "Hue",
     alpha: "Opacity",

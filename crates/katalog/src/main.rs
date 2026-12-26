@@ -6,7 +6,8 @@
 //! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
 //! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
 //! `--contrast`; words written in the chat's field that suggests, its list open: `--entry Chat --state Suggestions
-//! --typed /`; a drag over the page before the picture is taken, to show text that is chosen: `--drag X,Y,X,Y`.
+//! --typed /`; a drag over the page before the picture is taken, to show text that is chosen: `--drag X,Y,X,Y` (a
+//! click where it ends as it begins), and keys pressed after it: `--keys "right 1"`.
 
 mod groups;
 mod sample;
@@ -644,6 +645,17 @@ fn main() {
             }
         }
     });
+    // GPUI reads a key from a text that stays; these are read once and stay as long as the catalog runs.
+    let keys: &'static str = value("--keys").unwrap_or_default().leak();
+    let keys: Vec<Keystroke> = keys
+        .split_whitespace()
+        .map(|key| {
+            Keystroke::parse(key).unwrap_or_else(|_| {
+                eprintln!("--keys wants keys as a binding is written, such as \"right cmd-c\"; not {key:?}");
+                std::process::exit(2);
+            })
+        })
+        .collect();
     let only = value("--entry");
     if flag("--entry") && only.is_none() {
         eprintln!("--entry wants the title of an entry");
@@ -715,6 +727,7 @@ fn main() {
         detail,
         typed,
         drag,
+        keys,
         only,
         only_state,
         desk: shot.is_some(),
@@ -775,6 +788,8 @@ struct Start {
     typed: Option<String>,
     /// Where the pointer is dragged from and to once the page stands.
     drag: Option<(Point<Pixels>, Point<Pixels>)>,
+    /// The keys pressed after that.
+    keys: Vec<Keystroke>,
     only: Option<String>,
     only_state: Option<String>,
     /// A picture is taken: the painted desktop lies behind the glass.
@@ -797,6 +812,7 @@ impl Start {
             detail,
             typed,
             drag,
+            keys,
             only,
             only_state,
             desk,
@@ -880,16 +896,20 @@ impl Start {
             })
         });
         let opened = handle_of(opened, cx);
-        let Some((from, to)) = drag else {
+        if drag.is_none() && keys.is_empty() {
             return opened;
-        };
+        }
         cx.spawn(async move |cx| {
             let window = opened.await?;
             cx.spawn(async move |cx| {
-                for event in dragged(from, to) {
-                    // Each is answered in a frame of its own, as a hand's are.
+                // Each is answered in a frame of its own, as a hand's are.
+                for event in drag.into_iter().flat_map(|(from, to)| dragged(from, to)) {
                     cx.background_executor().timer(STANDS).await;
                     window.update(cx, |_, window, cx| window.dispatch_event(event, cx))?;
+                }
+                for key in keys {
+                    cx.background_executor().timer(NEXT_KEY).await;
+                    window.update(cx, |_, window, cx| window.dispatch_keystroke(key, cx))?;
                 }
                 Result::<()>::Ok(())
             })
@@ -901,6 +921,8 @@ impl Start {
 
 /// How long the page is given to stand before the pointer comes, and between what it does.
 const STANDS: Duration = Duration::from_millis(130);
+/// How long after one key the next is pressed: many fit into the frames a picture waits for.
+const NEXT_KEY: Duration = Duration::from_millis(10);
 
 /// What a hand does that drags with the left button.
 fn dragged(from: Point<Pixels>, to: Point<Pixels>) -> [PlatformInput; 3] {

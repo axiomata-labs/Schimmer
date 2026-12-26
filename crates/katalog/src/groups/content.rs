@@ -1,15 +1,18 @@
 //! Text, content and charts.
 
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
-    BarChart, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput, ChatLog,
-    ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey, DropdownKey,
-    FontPicker, Gauge, Heatmap, Key, LineChart, Markdown, MediaNames, MediaPlayer, MenuItem,
-    PieChart, Points, Reading, ScatterChart, ScrollArea, SearchField, Selectable, Series, Sought,
-    Sparkline, StepState, WorkStep, WorkSteps, grown, into_sight, words as read,
+    BarChart, BoxNames, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput,
+    ChatLog, ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey,
+    DropdownKey, FontPicker, Gauge, Heatmap, Key, LightBox, LineChart, Markdown, MediaNames,
+    MediaPlayer, MenuItem, Pictures, PieChart, Points, Reading, ScatterChart, ScrollArea,
+    SearchField, Selectable, Series, Sought, Sparkline, StepState, WorkStep, WorkSteps, grown,
+    into_sight, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -26,10 +29,12 @@ pub fn group() -> Group {
             Entry {
                 title: "Markdown",
                 about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter. Where the app wants it, its \
-                        text is chosen with the pointer, over paragraphs, lists, tables and code, and ⌘C copies it.",
+                        text is chosen with the pointer, over paragraphs, lists, tables and code, and ⌘C copies it. \
+                        Code in a sentence is a link where the app knows where it leads.",
                 states: vec![
                     state!("Text", markdown),
                     state!("Text to choose", markdown_to_choose),
+                    state!("Code that leads somewhere", markdown_with_leading_code),
                 ],
             },
             Entry {
@@ -75,6 +80,13 @@ pub fn group() -> Group {
                 states: vec![state!("Recording", audio), state!("Video", video)],
             },
             Entry {
+                title: "Pictures",
+                about: "A picture opens large in a light box: ← → go through the set, + − and pinching zoom, 1 \
+                        shows it at its original size, 0 whole, Esc closes. An app may open one itself, with \
+                        keys of its own.",
+                states: vec![state!("A set", pictures), state!("Light box", light_box)],
+            },
+            Entry {
                 title: "Code and copy",
                 about: "Code with its words told apart, and a key that copies a text.",
                 states: vec![state!("Code", code), state!("Copy", copy)],
@@ -111,6 +123,31 @@ fn markdown(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
                 "[a link](https://example.org).\n\n- floating slabs\n- parts that are whole",
             ),
         ))
+        .into_any_element()
+}
+
+fn markdown_with_leading_code(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let follow = ctx.set(|store, code| store.followed = Some(code));
+    // The app knows its files: here a path with a line in it is one.
+    let words = Markdown::new(
+        "leading",
+        concat!(
+            "The size is read in `src/upload.rs:42` and kept in `src/store.rs:7`, as [the plan]",
+            "(https://example.org) says. `cargo test` passes.",
+        ),
+    )
+    .on_code(
+        |code| code.contains(".rs:"),
+        move |code, _, cx| follow(code.to_owned(), cx),
+    );
+    let followed = ctx.store.followed.clone();
+    div()
+        .flex()
+        .flex_col()
+        .gap(grown(8.))
+        .w(grown(520.))
+        .child(words)
+        .children(followed.map(|code| read("followed", format!("Opened: {code}"))))
         .into_any_element()
 }
 
@@ -753,6 +790,63 @@ fn video(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
     let player =
         player(ctx, "video", "Sunrise", media, |store| &mut store.video).surface(WIDESCREEN, frame);
     div().w(grown(560.)).child(player).into_any_element()
+}
+
+/// The pictures of the samples: their files, their names and what stands under them.
+const PICTURES: [(&str, &str, &str); 4] = [
+    ("dunes", "Dunes in the evening", "The last hour of light"),
+    ("sea", "The sea", "Wind from the west"),
+    ("forest", "A forest", "Early in the morning"),
+    ("night", "Night", "Far from any town"),
+];
+
+/// The file of the picture `name`.
+fn picture_file(name: &str) -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../schimmer/examples/pictures"
+    ))
+    .join(name)
+    .with_extension("png")
+}
+
+fn pictures(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let set = PICTURES.into_iter().fold(
+        Pictures::new("pictures", 3. / 2., BoxNames::default()).across(2),
+        |set, (file, name, caption)| set.picture(picture_file(file), name, Some(caption.into())),
+    );
+    div().w(grown(520.)).child(set).into_any_element()
+}
+
+fn light_box(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let show = ctx.set(|store, shown| store.light_box = shown);
+    let (moves, close) = (show.clone(), show.clone());
+    // The app's own list of them, here keys: the light box knows every picture, whatever the list draws.
+    let keys = PICTURES.into_iter().enumerate().map(|(at, (_, name, _))| {
+        let show = show.clone();
+        Key::new(("show", at), name).on_click(move |_, _, cx| show(Some(at), cx))
+    });
+    let shown = ctx.store.light_box;
+    let light_box = PICTURES
+        .into_iter()
+        .fold(
+            LightBox::new("light-box"),
+            |light_box, (file, name, caption)| {
+                light_box.picture(picture_file(file), name, Some(caption.into()))
+            },
+        )
+        .open(shown.is_some())
+        .at(shown.unwrap_or_default())
+        .tool(IconName::Copy, "Copy the name", |at, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(PICTURES[at].1.into()));
+        })
+        .on_move(move |to, _, cx| moves(Some(to), cx))
+        .on_close(move |_, cx| close(None, cx));
+    h_flex()
+        .gap(grown(8.))
+        .children(keys)
+        .child(light_box)
+        .into_any_element()
 }
 
 fn code(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
