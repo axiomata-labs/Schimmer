@@ -365,6 +365,7 @@ pub struct DiffPlace(Rc<Asks>);
 struct Asks {
     asked: RefCell<Vec<Asked>>,
     top: Cell<Option<usize>>,
+    current: Cell<Option<usize>>,
 }
 
 impl DiffPlace {
@@ -397,6 +398,11 @@ impl DiffPlace {
     /// The row at the top of the view when it was last drawn; none before, and none where there are no rows.
     pub fn top(&self) -> Option<usize> {
         self.0.top.get()
+    }
+
+    /// The current row when the view was last drawn.
+    pub(super) fn current(&self) -> Option<usize> {
+        self.0.current.get()
     }
 
     fn ask(&self, asked: Asked) {
@@ -1857,6 +1863,9 @@ impl RenderOnce for DiffView {
             held.answers(place, self.whole.is_some());
         }
         let current_row = held.current().filter(|row| *row < self.rows.len());
+        if let Some(place) = &self.place {
+            place.0.current.set(current_row);
+        }
         let current_item = current_row.and_then(|row| item_of.get(row).copied().flatten());
 
         let ask: Told<usize> = {

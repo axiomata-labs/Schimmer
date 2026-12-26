@@ -63,6 +63,12 @@ impl FilePlace {
     pub fn top(&self) -> Option<u32> {
         self.0.top().map(number_of)
     }
+
+    /// The line the reader is on when the view was last drawn: the one pressed, walked to with the keys, found or gone
+    /// to last; none before. An app that opens the file elsewhere opens it there.
+    pub fn current(&self) -> Option<u32> {
+        self.0.current().map(number_of)
+    }
 }
 
 /// The row line `line` stands in: rows are counted from 0. There is no line 0; it is taken for the first.
@@ -606,8 +612,10 @@ mod tests {
     ) {
         let (mut visual, _, place) = opened(numbered(300), Some(42), cx);
         assert_eq!(place.top(), Some(42));
+        assert_eq!(place.current(), Some(42));
         keys("tab down", &mut visual);
         assert_eq!(place.top(), Some(42), "the next line is in sight");
+        assert_eq!(place.current(), Some(43));
         keys("up up", &mut visual);
         assert_eq!(place.top(), Some(41));
         keys("pagedown pagedown", &mut visual);
@@ -755,7 +763,8 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_double_click_chooses_a_word_and_a_drag_what_it_goes_over(cx: &mut TestAppContext) {
-        let (mut visual, _, _) = opened("let first = second;\nlet third;", None, cx);
+        let (mut visual, _, place) = opened("let first = second;\nlet third;", None, cx);
+        assert_eq!(place.current(), None);
         // In the first line, a third into the room: past "let ".
         let over = point(px(70.), px(10.));
         visual.simulate_event(MouseDownEvent {
@@ -767,6 +776,7 @@ mod tests {
         visual.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
         keys(&format!("{COMMAND}-c"), &mut visual);
         assert_eq!(copied(&mut visual).as_deref(), Some("first"));
+        assert_eq!(place.current(), Some(1), "the line pressed");
         let to = point(px(390.), px(30.));
         visual.simulate_mouse_down(over, MouseButton::Left, Modifiers::none());
         visual.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
