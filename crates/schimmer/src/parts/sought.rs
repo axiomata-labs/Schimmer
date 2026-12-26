@@ -352,8 +352,19 @@ impl Letters {
         }
     }
 
+    /// The letter `text` begins with, in small, where one look tells that it is one byte and carries no accent: in
+    /// ASCII with ASCII after it. Nearly every letter of code is, and taking each apart takes long in a large file.
+    fn plain(text: &str) -> Option<char> {
+        let (letter, rest) = text.as_bytes().split_first()?;
+        let alone = letter.is_ascii() && rest.first().is_none_or(u8::is_ascii);
+        alone.then(|| char::from(letter.to_ascii_lowercase()))
+    }
+
     /// The letter `text` begins with, its accents with it.
     fn first<'a>(&self, text: &'a str) -> &'a str {
+        if Self::plain(text).is_some() {
+            return &text[..1];
+        }
         let belongs = |sign: char| {
             sign >= FIRST_ACCENT && (self.classes.get_u8(sign) != 0 || HANGUL_PARTS.contains(&sign))
         };
@@ -381,6 +392,13 @@ impl Letters {
                     return None;
                 }
                 (rest, wanted) = (after, wanted + 1);
+                continue;
+            }
+            if let Some(letter) = Self::plain(rest) {
+                if *next != letter {
+                    return None;
+                }
+                (rest, wanted) = (&rest[1..], wanted + 1);
                 continue;
             }
             let letter = self.first(rest);
