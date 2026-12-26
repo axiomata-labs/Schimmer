@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use schimmer::parts::editor::{
     CodeCard, CommandLine, CursorShape as EditorCursorShape, EditorCursor, EditorMark,
@@ -11,9 +12,9 @@ use schimmer::parts::editor::{
 };
 use schimmer::parts::terminal::{CursorShape, TerminalScreen, TerminalView};
 use schimmer::parts::{
-    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, GraphEdge, GraphNode,
-    GraphTone, GraphView, GraphWords, Hit, HitGroup, HunkAction, Key, NetworkEdge, NetworkNode,
-    NetworkView, SearchHits, Span, Token, Unfold, grown,
+    Change, DiffFold, DiffLayout, DiffLine, DiffRow, DiffView, DiffWords, FileView, GraphEdge,
+    GraphNode, GraphTone, GraphView, GraphWords, Hit, HitGroup, HunkAction, Key, NetworkEdge,
+    NetworkNode, NetworkView, SearchHits, Sought, Span, Token, Unfold, grown, hits_in,
 };
 use schimmer::shell::Palette;
 
@@ -59,6 +60,9 @@ const CONTEXT: usize = 2;
 /// How many lines the large diff has, and every how many lines one changed.
 const LARGE_LINES: u32 = 10_000;
 const LARGE_EVERY: u32 = 40;
+/// The large file: how many lines it has, and the one its key goes to.
+const FILE_LINES: u32 = 50_000;
+const FAR_LINE: u32 = 40_000;
 
 pub fn group() -> Group {
     Group {
@@ -99,6 +103,19 @@ pub fn group() -> Group {
                     state!("Large", diff_large),
                     state!("With comment", diff_insert),
                     state!("Long lines", diff_long),
+                ],
+            },
+            Entry {
+                title: "File",
+                about: "A file to read: its lines with their numbers, coloured by language, however many there are. An \
+                    app marks lines and goes to one, and marks what is looked for; long lines are scrolled across or \
+                    broken. ↑ ↓ Page Up Page Down Home End walk, ← → scroll across, dragging selects text, a \
+                    double-click a word, ⌘A everything, ⌘C copies.",
+                states: vec![
+                    state!("Marked", file),
+                    state!("Searched", file_searched),
+                    state!("Large", file_large),
+                    state!("Long lines", file_long),
                 ],
             },
             Entry {
@@ -1284,8 +1301,68 @@ fn diff_long(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// A diff in a frame of its size.
-fn framed(view: DiffView) -> AnyElement {
+fn file(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    framed(
+        FileView::new("file", "take.rs", TAKE_NEW)
+            .language("rust")
+            .marks(6..=9),
+    )
+}
+
+fn file_searched(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let all = hits_in(MIXER_NEW, "take").len();
+    let at = ctx.store.file_hit;
+    let to = ctx.set(|store, hit| store.file_hit = hit);
+    let back = to.clone();
+    let view = FileView::new("file-searched", "mixer.rs", MIXER_NEW)
+        .language("rust")
+        .found(Sought::new("take").current(at));
+    div()
+        .flex()
+        .flex_col()
+        .gap(grown(SAID_GAP))
+        .child(
+            h_flex()
+                .gap(grown(SAID_GAP))
+                .child(
+                    Key::icon_only("previous", IconName::ArrowUp, "Previous")
+                        .on_click(move |_, _, cx| back((at + all - 1) % all, cx)),
+                )
+                .child(
+                    Key::icon_only("next", IconName::ArrowDown, "Next")
+                        .on_click(move |_, _, cx| to((at + 1) % all, cx)),
+                )
+                .child(format!("“take”: {} of {all}", at + 1)),
+        )
+        .child(framed(view))
+        .into_any_element()
+}
+
+fn file_large(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let text = cx.default_global::<LargeFile>().0.clone();
+    let view = FileView::new("file-large", "table.rs", text)
+        .language("rust")
+        .marks(FAR_LINE..=FAR_LINE)
+        .track(&ctx.store.file_place);
+    let go = ctx.set(|store, line| store.file_place.go_to(line));
+    div()
+        .flex()
+        .flex_col()
+        .gap(grown(SAID_GAP))
+        .child(
+            Key::new("go", format!("To line {FAR_LINE}"))
+                .on_click(move |_, _, cx| go(FAR_LINE, cx)),
+        )
+        .child(framed(view))
+        .into_any_element()
+}
+
+fn file_long(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    framed(FileView::new("file-long", "notes.md", NOTES_NEW).wraps(true))
+}
+
+/// A diff or a file in a frame of its size.
+fn framed(view: impl IntoElement) -> AnyElement {
     div()
         .w(grown(DIFF_WIDTH))
         .h(grown(DIFF_HEIGHT))
@@ -1376,6 +1453,18 @@ impl Default for LargeDiff {
 }
 
 impl Global for LargeDiff {}
+
+/// The large file, made when it is first shown.
+struct LargeFile(SharedString);
+
+impl Default for LargeFile {
+    fn default() -> Self {
+        let line = |at| format!("let cell_{at} = sheet.value({at}).unwrap_or_default();\n");
+        Self((1..=FILE_LINES).map(line).collect::<String>().into())
+    }
+}
+
+impl Global for LargeFile {}
 
 const TAKE_OLD: &str = "use std::time::Duration;
 

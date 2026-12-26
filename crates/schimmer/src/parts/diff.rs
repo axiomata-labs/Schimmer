@@ -15,7 +15,9 @@
 //! the view from outside — keys of its own while the focus is elsewhere, a comment to bring into sight — with a
 //! [`DiffPlace`].
 //!
-//! The rows' kinds of words ([`Span`]) and their changed words are drawn by [`super::lines`], as the editor will.
+//! The rows' kinds of words ([`Span`]) and their changed words are drawn by [`super::lines`], as the editor will. A
+//! file that is only read ([`super::FileView`]) stands on the same ground: rows that did not change, with one column of
+//! numbers ([`WholeFile`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -29,7 +31,9 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::lines::{CHOSEN_WASH, Shown, Span, highlights};
+use super::file::{LONGEST, WholeFile};
+use super::lines::{CHOSEN_WASH, Shown, Span, chosen_over, highlights};
+use super::sought::is_accent;
 use super::space::dressed;
 use super::{Key, focus_of, grown, grown_px, line, words_scale};
 use crate::ring::KeyedRing as _;
@@ -420,6 +424,7 @@ pub struct DiffView {
     on_number: Option<Told<(DiffSide, u32)>>,
     on_open: Option<Told<(DiffSide, u32)>>,
     on_layout: Option<Told<DiffLayout>>,
+    whole: Option<Rc<WholeFile>>,
 }
 
 impl DiffView {
@@ -448,7 +453,14 @@ impl DiffView {
             on_number: None,
             on_open: None,
             on_layout: None,
+            whole: None,
         }
+    }
+
+    /// Its rows are the lines of a file that is only read.
+    pub(super) fn whole(mut self, file: WholeFile) -> Self {
+        self.whole = Some(Rc::new(file));
+        self
     }
 
     /// Unified or side by side.
@@ -680,6 +692,8 @@ struct Held {
     /// The item on its way into sight, and the frames left for it; how high what the app laid under it is, px.
     reaching: Cell<Option<(usize, u8)>>,
     under: Cell<Pixels>,
+    /// The place in a line to be brought into sight once its item is: the item, and its bytes in the line given.
+    within: RefCell<Option<(usize, Range<usize>)>>,
     items: RefCell<Rc<[Item]>>,
     /// Each row's item.
     item_of: RefCell<Rc<[Option<usize>]>>,
@@ -714,6 +728,7 @@ impl Held {
             drawn: Cell::new(0),
             reaching: Cell::new(None),
             under: Cell::new(Pixels::ZERO),
+            within: RefCell::new(None),
             items: RefCell::new(Rc::new([])),
             item_of: RefCell::new(Rc::new([])),
             across: Cell::new(0.),
@@ -773,17 +788,27 @@ impl Held {
         self.reaching.set(Some((item, REACH_FRAMES)));
     }
 
-    /// Does what the app asked of `place` since the last frame.
-    fn answers(&self, place: &DiffPlace) {
+    /// Does what the app asked of `place` since the last frame. In a `whole` file a row past the end is the last, and
+    /// the one gone to is the current one: the keys go on from there.
+    fn answers(&self, place: &DiffPlace, whole: bool) {
+        let last = self.item_of.borrow().len().saturating_sub(1);
+        let to = |row: usize| {
+            let row = if whole { row.min(last) } else { row };
+            let item = self.item_with(row)?;
+            if whole {
+                self.asked.set(Some(row));
+            }
+            Some(item)
+        };
         for asked in place.0.asked.take() {
             match asked {
                 Asked::Start(row) => {
-                    if let Some(item) = self.item_with(row) {
+                    if let Some(item) = to(row) {
                         self.goes_to(item);
                     }
                 }
                 Asked::Reach(row) => {
-                    if let Some(item) = self.item_with(row) {
+                    if let Some(item) = to(row) {
                         self.reveals(item);
                     }
                 }
@@ -803,7 +828,9 @@ impl Held {
     /// After the list was laid out: goes on to the row on its way into sight, whose height is known now, and says
     /// whether that takes another frame.
     fn after(&self, place: Option<&DiffPlace>) -> bool {
-        let again = self.reaches();
+        let wider = self.widens();
+        // The line itself comes first: the places in it are known once it stands where it stays.
+        let again = self.reaches() || self.reaches_within() || wider;
         let width = self.list.viewport_bounds().size.width;
         if self.width.replace(width) != width {
             // The list forgets every height with its width: what was laid out since is all it knows.
@@ -815,7 +842,18 @@ impl Held {
             let _ = self.list.clone().with_uniform_item_height(self.usual.get());
         }
         if let Some(place) = place {
-            let top = self.list.logical_scroll_top().item_ix;
+            let ListOffset {
+                item_ix: mut top,
+                offset_in_item: passed,
+            } = self.list.logical_scroll_top();
+            // The layout rounds: a row of which nothing is left in sight is not the one at the top.
+            let next = top + 1 < self.items.borrow().len();
+            if next
+                && let Some(row) = self.list.bounds_for_item(top)
+                && passed + px(EDGE_SLACK) >= row.size.height
+            {
+                top += 1;
+            }
             let row = self
                 .items
                 .borrow()
@@ -841,6 +879,55 @@ impl Held {
         self.reaching
             .set(left.checked_sub(1).map(|left| (item, left)));
         true
+    }
+
+    /// Takes the width of the lines laid out for the widest where one is wider than was counted — not every letter is
+    /// as wide as the others, a Chinese one is wider —, and says whether one was.
+    fn widens(&self) -> bool {
+        if self.wraps.get() {
+            return false;
+        }
+        let laid = self.laid.borrow();
+        let widths = laid.iter().map(|laid| laid.layout.bounds().size.width);
+        let widest = f32::from(widths.max().unwrap_or_default());
+        let wider = widest > self.widest.get() + EDGE_SLACK;
+        if wider {
+            self.widest.set(widest);
+        }
+        wider
+    }
+
+    /// Scrolls to a place in a line that is in sight: down in a broken one higher than the view, across in another.
+    /// Says whether it moved.
+    fn reaches_within(&self) -> bool {
+        let Some((item, at)) = self.within.take() else {
+            return false;
+        };
+        let laid = self.laid.borrow();
+        let Some((laid, from, to)) = laid.iter().find(|laid| laid.item == item).and_then(|laid| {
+            let place = laid.shown.place(&at);
+            let from = laid.layout.position_for_index(place.start)?;
+            Some((laid, from, laid.layout.position_for_index(place.end)?))
+        }) else {
+            return false;
+        };
+        if self.wraps.get() {
+            let view = self.list.viewport_bounds();
+            let foot = from.y + laid.layout.line_height();
+            let by =
+                (from.y - view.top()).min(Pixels::ZERO) + (foot - view.bottom()).max(Pixels::ZERO);
+            self.list.scroll_by(by);
+            return by != Pixels::ZERO;
+        }
+        let pad = px(CODE_PAD * self.words());
+        let (left, right) = (laid.bounds.left() + pad, laid.bounds.right() - pad);
+        let by = if from.x < left {
+            from.x - left
+        } else {
+            // What is wider than the view is seen from its beginning.
+            (to.x - right).max(Pixels::ZERO).min(from.x - left)
+        };
+        self.scroll_across(self.across.get() + f32::from(by))
     }
 
     /// How much larger the words stand than their own size, as the rows were last laid out.
@@ -998,6 +1085,29 @@ fn stepped(from: Option<usize>, count: usize, page: usize, key: &str, alt: bool)
     })
 }
 
+/// `line` as it is drawn: that of a `whole` file, which nobody shortened, no longer than it can be.
+fn shown_of(line: &DiffLine, whole: bool) -> Shown {
+    if whole {
+        Shown::up_to(LONGEST, &line.text)
+    } else {
+        Shown::new(&line.text)
+    }
+}
+
+/// The word of `text` at byte `at`, or the one that ends there; none between two signs.
+fn word_round(text: &str, at: usize) -> Option<Range<usize>> {
+    let of_word = |letter: char| letter.is_alphanumeric() || letter == '_' || is_accent(letter);
+    let (before, after) = text.split_at_checked(at)?;
+    let start = before
+        .char_indices()
+        .rev()
+        .take_while(|(_, letter)| of_word(*letter))
+        .last()
+        .map_or(at, |(start, _)| start);
+    let end = after.find(|letter| !of_word(letter)).unwrap_or(after.len()) + at;
+    (start < end).then_some(start..end)
+}
+
 /// The head of the change after (`forward`) or before row `from`.
 fn next_head(rows: &[DiffRow], from: Option<usize>, forward: bool) -> Option<usize> {
     let mut heads = heads(rows);
@@ -1028,6 +1138,16 @@ fn spoken(row: &DiffRow, words: &DiffWords) -> SharedString {
             None => (words.hidden)(fold.hidden),
         },
         DiffRow::Note(note) => note.clone(),
+    }
+}
+
+/// What a screen reader hears of a `line` of a file that is only read: its number and its words, as far as they are
+/// drawn.
+fn spoken_line(line: &DiffLine, words: &DiffWords) -> SharedString {
+    let said = Shown::up_to(LONGEST, &line.text).text;
+    match line.new {
+        Some(number) => format!("{} {number}: {}", words.line, said.trim()).into(),
+        None => said,
     }
 }
 
@@ -1075,13 +1195,20 @@ struct Drawn {
     on_hunk: Option<Told<(usize, HunkAction)>>,
     on_number: Option<Told<(DiffSide, u32)>>,
     on_open: Option<Told<(DiffSide, u32)>>,
+    whole: Option<Rc<WholeFile>>,
 }
 
 impl Drawn {
-    /// The colours of a line that `change`d: its ground, its numbers' ground, its changed words' ground.
-    fn washes(&self, change: Change) -> Option<(Hsla, Hsla, Hsla)> {
+    /// The colours of the line in `row`, that `change`d: its ground, its numbers' ground, its changed words' ground.
+    fn washes(&self, row: usize, change: Change) -> Option<(Hsla, Hsla, Hsla)> {
         let colour = match change {
-            Change::Same => return None,
+            Change::Same => {
+                let marked = self.whole.as_ref().is_some_and(|file| file.marked(row));
+                // One an app marked in a file wears the ink's, neutral as every choice, and its number no more of it:
+                // on more of the ink, a number in ink is hard to read.
+                let ground = self.palette.ink.opacity(LINE_WASH);
+                return marked.then_some((ground, transparent_black(), ground));
+            }
             Change::Added => self.palette.success,
             Change::Removed => self.palette.danger,
         };
@@ -1115,7 +1242,10 @@ impl Drawn {
         let label = rows
             .iter()
             .filter_map(|row| self.rows.get(*row))
-            .map(|row| spoken(row, &self.words))
+            .map(|row| match row {
+                DiffRow::Line(line) if self.whole.is_some() => spoken_line(line, &self.words),
+                row => spoken(row, &self.words),
+            })
             .collect::<Vec<_>>()
             .join("; ");
         let inserts: Vec<AnyElement> = rows
@@ -1373,8 +1503,8 @@ impl Drawn {
     /// A line's code on `pane`, scrolled across with the others; its changed words and the chosen text marked.
     fn code(self: &Rc<Self>, item: usize, row: usize, pane: Pane, line: &DiffLine) -> Div {
         let palette = &self.palette;
-        let shown = Shown::new(&line.text);
-        let words = self.washes(line.change).map(|(_, _, word)| word);
+        let shown = shown_of(line, self.whole.is_some());
+        let words = self.washes(row, line.change).map(|(_, _, word)| word);
         let chosen = self
             .held
             .chosen
@@ -1384,9 +1514,21 @@ impl Drawn {
             .into_iter()
             .flat_map(|word| line.words.iter().map(move |range| (range.clone(), word)));
         let chosen = chosen.map(|range| (range, palette.ink.opacity(CHOSEN_WASH)));
-        let lit = highlights(&line.text, &shown, &line.spans, marks, chosen, palette);
+        let (lit, hits) = match &self.whole {
+            None => {
+                let lit = highlights(&line.text, &shown, &line.spans, marks, chosen, palette);
+                (lit, None)
+            }
+            Some(file) => {
+                let words = highlights(&line.text, &shown, &file.spans(row), [], None, palette);
+                let hits = file.hits(row).set_as(|hit| shown.place(hit));
+                let lit = chosen_over(hits.over(words, palette), &line.text, &shown, chosen);
+                (lit, Some(hits))
+            }
+        };
         let text = StyledText::new(shown.text.clone()).with_highlights(lit);
         let layout = text.layout().clone();
+        let telling = hits.and_then(|hits| hits.telling(&layout));
         let held = self.held.clone();
         let drawn = self.clone();
         let code = div()
@@ -1402,6 +1544,11 @@ impl Drawn {
                     let Some(spot) = drawn.held.spot_at(event.position, pane) else {
                         return;
                     };
+                    if event.click_count == 2 && drawn.whole.is_some() {
+                        drawn.held.chosen.set(drawn.word_at(spot, row));
+                        window.refresh();
+                        return;
+                    }
                     if event.click_count == 2 {
                         drawn.held.chosen.set(None);
                         drawn.open(row, pane, window, cx);
@@ -1446,6 +1593,25 @@ impl Drawn {
             .absolute()
             .inset_0(),
         )
+        .children(telling)
+    }
+
+    /// The word round `spot` in row `row`, chosen.
+    fn word_at(&self, spot: Spot, row: usize) -> Option<Chosen> {
+        let Some(DiffRow::Line(line)) = self.rows.get(row) else {
+            return None;
+        };
+        let word = word_round(&line.text, spot.at)?;
+        Some(Chosen {
+            anchor: Spot {
+                at: word.start,
+                ..spot
+            },
+            head: Spot {
+                at: word.end,
+                ..spot
+            },
+        })
     }
 
     /// Opens row `row`'s line, on `pane`'s side where it is there.
@@ -1472,13 +1638,17 @@ impl Drawn {
         line: &DiffLine,
         current: bool,
     ) -> AnyElement {
-        let washes = self.washes(line.change);
+        let washes = self.washes(row, line.change);
+        let gutter = washes.map(|washes| washes.1);
+        let file = self.whole.is_some();
         self.lines()
             .relative()
             .when_some(washes, |row, (ground, _, _)| row.bg(ground))
-            .child(self.number(row, DiffSide::Old, line.old, washes.map(|w| w.1), current))
-            .child(self.number(row, DiffSide::New, line.new, washes.map(|w| w.1), current))
-            .child(self.sign(line.change))
+            .when(!file, |line_row| {
+                line_row.child(self.number(row, DiffSide::Old, line.old, gutter, current))
+            })
+            .child(self.number(row, DiffSide::New, line.new, gutter, current))
+            .when(!file, |line_row| line_row.child(self.sign(line.change)))
             .child(self.code(item, row, Pane::Unified, line))
             .when(current, |row| row.child(self.current_line()))
             .into_any_element()
@@ -1504,7 +1674,7 @@ impl Drawn {
         match line {
             None => half.bg(self.palette.well),
             Some((row, line)) => {
-                let washes = self.washes(line.change);
+                let washes = self.washes(row, line.change);
                 let number = match side {
                     DiffSide::Old => line.old,
                     DiffSide::New => line.new,
@@ -1589,6 +1759,10 @@ impl RenderOnce for DiffView {
                 .and_then(|item| item.rows().next());
             let top = match top_row.filter(|_| same_rows) {
                 Some(row) => item_of.get(row).copied().flatten(),
+                // A file that grew shorter is left at its end, not at its beginning.
+                None if self.whole.is_some() => {
+                    Some(kept.item_ix.min(items.len().saturating_sub(1)))
+                }
                 None => Some(kept.item_ix),
             };
             if !(self.wraps && held.wraps.get() && held.row.get() == row) {
@@ -1608,12 +1782,15 @@ impl RenderOnce for DiffView {
             }
             // What was chosen stood in the items laid out before.
             held.chosen.set(None);
-            relaid = !first;
+            relaid = !first && self.whole.is_none();
             let widest = self
                 .rows
                 .iter()
                 .filter_map(|row| match row {
-                    DiffRow::Line(line) => Some(Shown::new(&line.text).text.chars().count()),
+                    DiffRow::Line(line) => {
+                        let shown = shown_of(line, self.whole.is_some());
+                        Some(shown.text.chars().count())
+                    }
                     _ => None,
                 })
                 .max()
@@ -1662,8 +1839,22 @@ impl RenderOnce for DiffView {
                 held.reveals(item);
             }
         }
+        if self.whole.is_some()
+            && let Some(row) = held.asked.get()
+        {
+            held.asked
+                .set(Some(row.min(self.rows.len().saturating_sub(1))));
+        }
+        if let Some(file) = &self.whole
+            && let Some((row, at)) = &file.goes
+            && let Some(item) = held.item_with(*row)
+        {
+            held.asked.set(Some(*row));
+            held.reveals(item);
+            held.within.replace(Some((item, at.clone())));
+        }
         if let Some(place) = &self.place {
-            held.answers(place);
+            held.answers(place, self.whole.is_some());
         }
         let current_row = held.current().filter(|row| *row < self.rows.len());
         let current_item = current_row.and_then(|row| item_of.get(row).copied().flatten());
@@ -1704,6 +1895,7 @@ impl RenderOnce for DiffView {
             on_hunk: self.on_hunk.clone(),
             on_number: self.on_number,
             on_open: self.on_open,
+            whole: self.whole,
         });
         held.laid.borrow_mut().clear();
         held.drawn.set(0);
@@ -1745,7 +1937,15 @@ impl RenderOnce for DiffView {
                             let text = held
                                 .chosen
                                 .get()
-                                .map(|chosen| chosen_text(chosen, &rows, &items))
+                                .map(|chosen| match &drawn.whole {
+                                    None => chosen_text(chosen, &rows, &items),
+                                    Some(file) => {
+                                        let (start, end) = chosen.ordered();
+                                        // Each of a file's lines is an item of its own.
+                                        file.between((start.item, start.at), (end.item, end.at))
+                                            .to_owned()
+                                    }
+                                })
                                 .filter(|text| !text.is_empty());
                             if let Some(text) = text {
                                 cx.stop_propagation();
@@ -1867,7 +2067,7 @@ impl RenderOnce for DiffView {
                             return;
                         };
                         match rows.get(row) {
-                            Some(DiffRow::Line(_)) => {
+                            Some(DiffRow::Line(_)) if drawn.on_open.is_some() => {
                                 cx.stop_propagation();
                                 drawn.open(row, pane, window, cx);
                             }
@@ -1994,7 +2194,7 @@ mod tests {
 
     use super::{
         Change, Chosen, DiffFold, DiffLayout, DiffLine, DiffPlace, DiffRow, DiffView, Item, Pane,
-        ROW, SplitRow, Spot, chosen_text, items_of, next_head, split_rows, stepped,
+        ROW, SplitRow, Spot, chosen_text, items_of, next_head, split_rows, stepped, word_round,
     };
     use crate::testing::Opened as _;
 
@@ -2076,6 +2276,19 @@ mod tests {
             Some(0),
             "a head without a change still goes back"
         );
+    }
+
+    #[test]
+    fn a_word_is_chosen_whole_from_any_of_its_letters() {
+        let text = "let größe_2 = a.b;";
+        let word = 4..4 + "größe_2".len();
+        assert_eq!(word_round(text, 4), Some(word.clone()));
+        assert_eq!(word_round(text, 8), Some(word.clone()));
+        assert_eq!(word_round(text, word.end), Some(word), "right after it");
+        assert_eq!(word_round(text, text.len()), None, "after a sign");
+        assert_eq!(word_round(text, 99), None);
+        let apart = "u\u{308}ber uns";
+        assert_eq!(word_round(apart, 1), Some(0..6), "an accent of its own");
     }
 
     #[test]

@@ -60,9 +60,28 @@ impl Sought {
         self
     }
 
+    /// Which place of which words the reader is at.
+    pub(super) fn at_place(&self) -> Option<(SharedString, usize)> {
+        Some((self.words.clone(), self.current?))
+    }
+
+    /// Whether it looks for `words`.
+    pub(super) fn is_for(&self, words: &SharedString) -> bool {
+        self.words == *words
+    }
+
+    /// The words it looks for and their places in `text`, for a part that keeps them: a long text takes a while.
+    pub(super) fn places(&self, text: &str) -> (SharedString, Rc<[Range<usize>]>) {
+        (self.words.clone(), hits_in(text, &self.words).into())
+    }
+
     /// The places in `text`, of which `counted` were met in the texts before it.
     pub(super) fn hits(&self, text: &str, counted: usize) -> Hits {
-        let hits = hits_in(text, &self.words);
+        self.at(self.places(text).1, counted)
+    }
+
+    /// The places `hits`, of which `counted` were met in the texts before.
+    pub(super) fn at(&self, hits: Rc<[Range<usize>]>, counted: usize) -> Hits {
         let current = self
             .current
             .and_then(|current| current.checked_sub(counted))
@@ -88,7 +107,8 @@ impl Sought {
 /// The places in one text that is drawn.
 #[derive(Clone, Default)]
 pub(super) struct Hits {
-    hits: Vec<Range<usize>>,
+    /// One after the other.
+    hits: Rc<[Range<usize>]>,
     current: Option<Range<usize>>,
     placed: Option<Placed>,
 }
@@ -99,15 +119,30 @@ impl Hits {
         self.hits.len()
     }
 
+    /// The one the reader is at.
+    pub(super) fn current(&self) -> Option<Range<usize>> {
+        self.current.clone()
+    }
+
     /// Those in the `line` of the text, counted from its beginning: one that goes on in the next line is marked in
     /// both, and told where it begins.
     pub(super) fn in_line(&self, line: &Range<usize>) -> Self {
+        self.in_long_line(line, line.end)
+    }
+
+    /// Those in the `line` of the text that begin before `until`, counted from the line's beginning, and the one the
+    /// reader is at wherever it stands in it.
+    pub(super) fn in_long_line(&self, line: &Range<usize>, until: usize) -> Self {
         let within = |hit: &Range<usize>| {
             let (from, to) = (hit.start.max(line.start), hit.end.min(line.end));
             (from < to).then(|| from - line.start..to - line.start)
         };
+        // A long text has many: only those near the line are looked at.
+        let from = self.hits.partition_point(|hit| hit.end <= line.start);
+        let near = self.hits[from..].iter().take_while(|hit| hit.start < until);
+        let far = self.current.iter().filter(|hit| hit.start >= until);
         Self {
-            hits: self.hits.iter().filter_map(within).collect(),
+            hits: near.chain(far).filter_map(within).collect(),
             current: self.current.as_ref().and_then(within),
             placed: self.placed.clone().filter(|_| {
                 self.current
@@ -119,9 +154,14 @@ impl Hits {
 
     /// Those in the text as it is drawn, with the signs that say where its lines break.
     pub(super) fn drawn(self, breaks: &Breaks) -> Self {
+        self.set_as(|hit| breaks.range(hit))
+    }
+
+    /// Those in the text as it is drawn, `place` saying where a stretch of it stands there.
+    pub(super) fn set_as(self, place: impl Fn(&Range<usize>) -> Range<usize>) -> Self {
         Self {
-            hits: self.hits.iter().map(|hit| breaks.range(hit)).collect(),
-            current: self.current.map(|hit| breaks.range(&hit)),
+            hits: self.hits.iter().map(&place).collect(),
+            current: self.current.as_ref().map(&place),
             ..self
         }
     }
@@ -135,7 +175,7 @@ impl Hits {
         let mut edges: Vec<usize> = looks
             .iter()
             .map(|(range, _)| range)
-            .chain(&self.hits)
+            .chain(self.hits.iter())
             .flat_map(|range| [range.start, range.end])
             .collect();
         edges.sort_unstable();
@@ -286,6 +326,11 @@ pub fn hits_in(text: &str, words: &str) -> Vec<Range<usize>> {
         }
     }
     hits
+}
+
+/// Whether `sign` stands above or below the letter before it.
+pub(super) fn is_accent(sign: char) -> bool {
+    sign >= FIRST_ACCENT && CanonicalCombiningClassMapBorrowed::new().get_u8(sign) != 0
 }
 
 /// The first sign that may belong to the letter before it: nothing in Latin, Greek or Cyrillic letters stands above it.

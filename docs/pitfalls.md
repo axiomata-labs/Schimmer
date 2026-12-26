@@ -303,6 +303,10 @@ red, are kept as the run's artifact.
 - **`scroll_to_reveal_item` goes by the heights known, and those of a row never drawn are guesses.** A row that carries
   something new stands half out of sight. `parts/diff.rs` looks again after each frame until the row is in sight, a few
   frames at most (`Held::reaches`).
+- **Letters times the width of one is not how wide a line of code is.** A Chinese letter or an emoji comes from another
+  typeface and is wider, and in tests every letter is as wide as every other, so no test shows it. A place in a line
+  is asked of its layout once it is drawn (`TextLayout::position_for_index`, `Held::reaches_within`), and the widest
+  line grows with what was laid out (`Held::widens`). Look at a picture with such letters.
 - **gpui-base's text selection ends when a part that holds one of its ends is drawn no more.** In a list that draws only
   what is in sight, the beginning of a choice is gone after a few turns of the wheel. `parts/selecting.rs` hands a whole
   conversation in as one participant and keeps the places itself: the entry, the piece of text and the letter in one

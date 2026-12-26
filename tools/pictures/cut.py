@@ -78,6 +78,8 @@ GALLERY = [
     "shelf-beside",
     "shelf-searched",
     "pictures",
+    "file",
+    "file-searched",
 ]
 
 

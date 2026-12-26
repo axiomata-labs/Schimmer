@@ -27,7 +27,8 @@ use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
 use schimmer::parts::{
-    ChatAsk, ChatInput, ChatPlace, ColumnLayout, DiffLayout, DiffPlace, NaiveDate, Order, SortMove,
+    ChatAsk, ChatInput, ChatPlace, ColumnLayout, DiffLayout, DiffPlace, FilePlace, NaiveDate,
+    Order, SortMove,
 };
 
 use crate::Catalog;
@@ -145,6 +146,9 @@ pub struct Store {
     /// Where the reader stands in the diff the app moves.
     pub diff_place: DiffPlace,
     pub diffs: tools::Diffs,
+    /// Which place of what is looked for the reader is at in the searched file, and where they stand in the large one.
+    pub file_hit: usize,
+    pub file_place: FilePlace,
     /// The graph sample's chosen node, what opening one said, and the plans it shows.
     pub graph_chosen: Option<u64>,
     pub graph_said: SharedString,
@@ -424,6 +428,8 @@ impl Store {
             diff_unfolded: false,
             diff_said: "A change's key says here what it did.".into(),
             diff_place: DiffPlace::new(),
+            file_hit: 0,
+            file_place: FilePlace::new(),
             diffs: tools::Diffs::new(),
             graph_chosen: None,
             graph_said: "Enter or a double click opens a node.".into(),

@@ -217,15 +217,16 @@ pub(crate) fn tokens(code: &str, language_name: &str) -> Vec<(Range<usize>, Kind
     found
 }
 
-/// How a piece of a `kind` looks: as the same kind of word looks in a diff and an editor ([`Token::look`]).
-fn look(kind: Kind, palette: &Palette) -> HighlightStyle {
-    match kind {
-        Kind::Keyword => Token::Keyword,
-        Kind::Text => Token::String,
-        Kind::Number => Token::Number,
-        Kind::Comment => Token::Comment,
+impl Kind {
+    /// The kind of word it is in a diff, a file and an editor: it looks the same here ([`Token::look`]).
+    pub(super) fn token(self) -> Token {
+        match self {
+            Kind::Keyword => Token::Keyword,
+            Kind::Text => Token::String,
+            Kind::Number => Token::Number,
+            Kind::Comment => Token::Comment,
+        }
     }
-    .look(palette)
 }
 
 /// What a copy key keeps from frame to frame: when it last copied, and the wait that takes its tick away.
@@ -390,7 +391,7 @@ impl RenderOnce for CodeView {
                     .map(|(piece, kind)| {
                         let from = piece.start.max(range.start) - range.start;
                         let to = piece.end.min(range.end) - range.start;
-                        (from..to, look(*kind, &palette))
+                        (from..to, kind.token().look(&palette))
                     })
                     .collect();
                 let marks = marks.in_line(&range);

@@ -229,12 +229,17 @@ impl Span {
     }
 }
 
+/// The sign at the end of a line that is not drawn to its end.
+const GOES_ON: &str = "…";
+
 /// A line as it is drawn: its tabs as spaces, and where each tab stood in the line given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub text: SharedString,
     /// The byte offsets of the tabs in the line as given, in order.
     tabs: Vec<usize>,
+    /// Where the line drawn ends before the one given does, in bytes of the line given, and how long that is.
+    cut: Option<(usize, usize)>,
 }
 
 impl Shown {
@@ -253,17 +258,55 @@ impl Shown {
                     .replace('\t', &" ".repeat(TAB)),
             )
         };
-        Self { text, tabs }
+        Self {
+            text,
+            tabs,
+            cut: None,
+        }
+    }
+
+    /// `line` to be drawn, but no more than `most` characters of it, and then the sign that it goes on: to set a line
+    /// of a million takes long, and nobody reads it. The sign stands for the rest: chosen, the rest is.
+    pub fn up_to(most: usize, line: &SharedString) -> Self {
+        // A line with no more bytes has no more characters.
+        let end = (line.len() > most)
+            .then(|| line.char_indices().nth(most))
+            .flatten();
+        let Some((end, _)) = end else {
+            return Self::new(line);
+        };
+        let begins = Self::new(&line[..end].to_owned().into());
+        Self {
+            text: format!("{}{GOES_ON}", begins.text).into(),
+            cut: Some((end, line.len())),
+            ..begins
+        }
     }
 
     /// Where byte `at` of the line as given stands in the line drawn.
     pub fn to_shown(&self, at: usize) -> usize {
+        if self.cut.is_some_and(|(end, _)| at > end) {
+            return self.text.len();
+        }
         at + self.tabs.iter().take_while(|tab| **tab < at).count() * (TAB - 1)
+    }
+
+    /// Where the stretch `range` of the line as given stands in the line drawn; the sign stands for one past the cut.
+    pub fn place(&self, range: &Range<usize>) -> Range<usize> {
+        let start = self
+            .cut
+            .map_or(range.start, |(end, _)| range.start.min(end));
+        self.to_shown(start)..self.to_shown(range.end)
     }
 
     /// Which byte of the line as given byte `at` of the line drawn belongs to: a place inside a tab's spaces is the
     /// tab's start, or its end from its middle on.
     pub fn to_given(&self, at: usize) -> usize {
+        if let Some((end, whole)) = self.cut
+            && at > self.to_shown(end)
+        {
+            return whole;
+        }
         let mut shift = 0;
         for &tab in &self.tabs {
             let start = tab + shift;
@@ -313,9 +356,33 @@ pub(crate) fn laid<T: Clone>(
             continue;
         }
         reached = range.end;
-        out.push((shown.to_shown(start)..shown.to_shown(range.end), what));
+        let drawn = shown.to_shown(start)..shown.to_shown(range.end);
+        // Past the end of what is drawn there is nothing to lay it on.
+        if !drawn.is_empty() {
+            out.push((drawn, what));
+        }
     }
     out
+}
+
+/// `looks` of a line drawn, with the `chosen` text over them, in bytes of the line as given.
+pub(super) fn chosen_over(
+    looks: Vec<(Range<usize>, HighlightStyle)>,
+    given: &str,
+    shown: &Shown,
+    chosen: Option<(Range<usize>, Hsla)>,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    let chosen = laid(chosen.map(grounded), given, shown);
+    combine_highlights(looks, chosen).collect()
+}
+
+/// A range on a ground of its colour.
+fn grounded((range, colour): (Range<usize>, Hsla)) -> (Range<usize>, HighlightStyle) {
+    let ground = HighlightStyle {
+        background_color: Some(colour),
+        ..Default::default()
+    };
+    (range, ground)
 }
 
 /// The highlights of a line drawn: its words' kinds, over them `marks` (a background each — changed words, found
@@ -329,15 +396,6 @@ pub(crate) fn highlights(
     chosen: Option<(Range<usize>, Hsla)>,
     palette: &Palette,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    let ground = |(range, colour): (Range<usize>, Hsla)| {
-        (
-            range,
-            HighlightStyle {
-                background_color: Some(colour),
-                ..Default::default()
-            },
-        )
-    };
     let words = laid(
         spans
             .iter()
@@ -346,14 +404,16 @@ pub(crate) fn highlights(
         given,
         shown,
     );
-    let marks = laid(marks.into_iter().map(ground), given, shown);
-    let chosen = laid(chosen.map(ground), given, shown);
-    combine_highlights(combine_highlights(words, marks).collect::<Vec<_>>(), chosen).collect()
+    let marks = laid(marks.into_iter().map(grounded), given, shown);
+    let marked = combine_highlights(words, marks).collect();
+    chosen_over(marked, given, shown, chosen)
 }
 
 #[cfg(test)]
 mod tests {
     use std::ops::Range;
+
+    use gpui_kit::SharedString;
 
     use super::{Shown, TAB, kept, laid};
 
@@ -389,6 +449,28 @@ mod tests {
             "a  ",
             "a line break stays on the line"
         );
+    }
+
+    #[test]
+    fn a_line_too_long_to_draw_ends_with_a_sign_that_stands_for_the_rest() {
+        let line = "a\tüb and more".into();
+        assert_eq!(Shown::up_to(40, &line), Shown::new(&line), "short enough");
+        let cut = Shown::up_to(4, &line);
+        assert_eq!(cut.text.as_ref(), "a    üb…");
+        let end = "a\tüb".len();
+        let drawn = "a    üb".len();
+        assert_eq!((cut.to_shown(end), cut.to_given(drawn)), (drawn, end));
+        assert_eq!(cut.to_shown(line.len()), cut.text.len());
+        assert_eq!(cut.to_given(cut.text.len()), line.len(), "all the rest");
+        assert_eq!(cut.place(&(0..2)), 0..5);
+        let sign = drawn..cut.text.len();
+        assert_eq!(cut.place(&(8..11)), sign, "past the cut");
+        let given: &str = &line;
+        let laid = laid([(0..1, 'a'), (3..9, 'b'), (10..12, 'c')], given, &cut);
+        assert_eq!(laid, vec![(0..1, 'a'), (5..cut.text.len(), 'b')]);
+        // As many characters as may be drawn, in more bytes.
+        let wide: SharedString = "üüü".into();
+        assert_eq!(Shown::up_to(3, &wide), Shown::new(&wide));
     }
 
     #[test]

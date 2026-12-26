@@ -70,6 +70,8 @@ a key to an editor's surface.
 - **Tools for developers**
   - A file's changes (`DiffView`), a graph of steps (`GraphView`) and a network of what belongs together
     (`NetworkView`).
+  - A file to read (`FileView`): its lines with their numbers, coloured by language, only those in sight drawn; lines
+    an app marks and goes to, what is looked for marked, text to choose and copy.
   - A studio's panes (`Panes`): splits across and down as deep as wanted, with seams that move, and groups of
     tabs in them — a tab dragged to a group's edge splits it, into its middle or its row joins it; the app keeps the
     tree and may give its own rule of where a drag lands.
@@ -142,6 +144,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Shelf, side by side** — small signs before the names; a closed group shows the one that wants the reader most. | **Shelf, searched** — ↑ and ↓ lead through what was found, and the field is written in all the while. |
 | ![A light box over the window: dunes at one and a half times their size, which of the set it is, a key of the app's own beside the one that closes, and under it the caption and the zoom](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/light-box.png) | ![A set of four pictures with their captions, two side by side, in the light theme](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/pictures.png) |
 | **Light box** — a picture large over the window: zoomed, moved and gone through by keys, wheel and hand. | **Pictures** — a set with its captions; a press opens the light box. |
+| ![A file to read: fifteen lines of Rust with their numbers, four of them on a quiet ground](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/file.png) | ![A file searched in the light theme: every place marked, the one the reader is at on ink, and two keys that go on](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/file-searched.png) |
+| **File** — its lines with their numbers, those an app asks for marked. | **File, searched** — the view goes to the place itself, down and across. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
