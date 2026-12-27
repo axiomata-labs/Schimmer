@@ -15,7 +15,8 @@ use gpui_kit::*;
 /// How many frames a picture, or the tree a screen reader hears, waits for: what a page reads in the background comes
 /// in over the first ones.
 const SHOT_FRAMES: u32 = 6;
-/// How many of the picture's pixels a pixel of the window takes, across: one, as on a screen of normal density.
+/// How many of the picture's pixels a pixel of the window takes, across, where the app does not say: one, as on a
+/// screen of normal density.
 #[cfg(feature = "shots")]
 const PICTURE_SCALE: f32 = 1.;
 /// How far apart those frames are.
@@ -106,8 +107,27 @@ pub fn render(
     open: impl FnOnce(&mut App) -> Task<Result<AnyWindowHandle>>,
     path: &std::path::Path,
 ) -> Result<()> {
+    render_scaled(assets, open, path, PICTURE_SCALE)
+}
+
+/// Draws a window into a picture as [`render`] does, with `scale` pixels of the picture to one of the window, across:
+/// 2 is what a screen of double density shows, for a page on the web that stays sharp there. The window is laid out
+/// the same at every scale; the picture is `scale` times as wide and as high, and no larger than the GPU can draw.
+///
+/// # Errors
+/// As [`render`], and where `scale` is not a number above 0.
+#[cfg(feature = "shots")]
+pub fn render_scaled(
+    assets: impl AssetSource,
+    open: impl FnOnce(&mut App) -> Task<Result<AnyWindowHandle>>,
+    path: &std::path::Path,
+    scale: f32,
+) -> Result<()> {
     use std::sync::Arc;
 
+    if !scale.is_finite() || scale <= 0. {
+        anyhow::bail!("a picture's scale is a number above 0, not {scale}");
+    }
     let text = gpui_kit::platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,
@@ -127,9 +147,8 @@ pub fn render(
     });
     // The window opens on the app's next turn: run it until the window stands.
     let window = cx.foreground_executor().block_test(window)?;
-    // One pixel of the picture to one of the window, as a picture taken on a screen of normal density: the
-    // README's are cut to it.
-    cx.simulate_window_scale_factor_change(window, PICTURE_SCALE);
+    // GPUI's own window without a screen stands on one of double density: the scale is said in every case.
+    cx.simulate_window_scale_factor_change(window, scale);
     for _ in 0..SHOT_FRAMES {
         cx.advance_clock(SHOT_FRAME);
         cx.run_until_parked();
@@ -181,4 +200,31 @@ pub fn listen(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+#[cfg(all(test, feature = "shots"))]
+mod tests {
+    use std::cell::Cell;
+
+    use gpui_kit::Task;
+
+    use super::render_scaled;
+
+    #[test]
+    fn a_scale_no_picture_can_have_is_refused_before_a_window_opens() {
+        let file = std::env::temp_dir().join("schimmer-look-refused.png");
+        for scale in [0., -2., f32::NAN, f32::INFINITY] {
+            let opened = Cell::new(false);
+            let open = |_: &mut gpui_kit::App| {
+                opened.set(true);
+                Task::ready(Err(anyhow::anyhow!("no window")))
+            };
+            let refused = render_scaled((), open, &file, scale).expect_err("no such scale");
+            assert!(
+                refused.to_string().contains("above 0"),
+                "{scale}: {refused}"
+            );
+            assert!(!opened.get(), "{scale}: no window opens");
+        }
+    }
 }

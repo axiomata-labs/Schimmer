@@ -123,6 +123,7 @@ cargo run -p schimmer --example gallery -- [--light] [--glass] [--rail left|top|
 cargo run -p schimmer --example gallery --features shots -- --shot FILE.png [--window WxH]   # without a screen
 cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom|dock] [--fold] [--page N]   # the catalog
 cargo run -p schimmer-katalog --features shots -- [--entry TITLE [--state LABEL]] --shot FILE.png [--window WxH]
+                                                        # … and `--scale 2` for a screen of double density
 tools/pictures/take.sh                                  # the README's pictures, again, into docs/images
 tools/pictures/take.sh --check                          # compared with docs/images, as CI does
 ```

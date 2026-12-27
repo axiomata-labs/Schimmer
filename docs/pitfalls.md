@@ -85,7 +85,8 @@ cx)`, with `schimmer::look::desk(dark)` as the first child of the window's root.
 Metal on macOS, wgpu on Linux, none on Windows. Nothing shows and nothing takes the focus; the clock is the test
 clock and what moves is there at once (less motion), so the same page gives the same picture on every run. An app's
 `open` does what its start does — dresses, sets its state — and gives back the task of `window::open`, which `render`
-waits for: since gpui 0.3.16 a window opens on the app's next turn, never at once. CI takes the
+waits for: since gpui 0.3.16 a window opens on the app's next turn, never at once. `render_scaled` also takes
+how many pixels of the picture go to one of the window: 2 for a page on the web, sharp on a dense screen. CI takes the
 README's pictures so on macOS and compares them with `docs/images` (`tools/pictures/take.sh --check`, the job
 "Pictures"): a part that changed its look fails there until its pictures are taken anew; the differences, drawn in
 red, are kept as the run's artifact.

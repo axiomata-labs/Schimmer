@@ -3,11 +3,12 @@
 //! own colours (Q22) on all of it at once. It grew from the gallery, which stays the library's bench.
 //!
 //! `cargo run -p schimmer-katalog -- [--light] [--glass] [--rail left|top|bottom|dock] [--page N]`; a picture without a
-//! screen: `--features shots` and `--shot FILE.png [--window WxH]`; what a screen reader is told of the page, as
-//! JSON: `--a11y FILE.json` (macOS); the words scaled: `--text-scale 1.5`; more contrast, as the system may ask:
-//! `--contrast`; words written in the chat's field that suggests, its list open: `--entry Chat --state Suggestions
-//! --typed /`; a drag over the page before the picture is taken, to show text that is chosen: `--drag X,Y,X,Y` (a
-//! click where it ends as it begins), and keys pressed after it: `--keys "right 1"`.
+//! screen: `--features shots` and `--shot FILE.png [--window WxH] [--scale 2]`, the scale for a screen of double
+//! density; what a screen reader is told of the page, as JSON: `--a11y FILE.json` (macOS); the words scaled:
+//! `--text-scale 1.5`; more contrast, as the system may ask: `--contrast`; words written in the chat's field that
+//! suggests, its list open: `--entry Chat --state Suggestions --typed /`; a drag over the page before the picture is
+//! taken, to show text that is chosen: `--drag X,Y,X,Y` (a click where it ends as it begins), and keys pressed after
+//! it: `--keys "right 1"`.
 
 mod groups;
 mod sample;
@@ -619,6 +620,12 @@ fn main() {
             std::process::exit(2)
         })
     });
+    let scale = value("--scale").map_or(1., |scale| {
+        scale.parse::<f32>().unwrap_or_else(|_| {
+            eprintln!("--scale takes a number, such as 2; not {scale:?}");
+            std::process::exit(2)
+        })
+    });
     let contrast = flag("--contrast");
     let folded = flag("--fold");
     let second = flag("--second");
@@ -734,7 +741,7 @@ fn main() {
     };
     // A picture is drawn without a window on the screen: nothing takes the focus.
     if let Some(path) = shot {
-        shoot(start, &path);
+        shoot(start, &path, scale);
         return;
     }
     application().with_assets(CatalogAssets).run(move |cx| {
@@ -755,10 +762,12 @@ fn main() {
     });
 }
 
-/// Draws the catalog as `start` says into the picture `path`, without a window on the screen.
+/// Draws the catalog as `start` says into the picture `path`, `scale` of its pixels to one of the window's, without a
+/// window on the screen.
 #[cfg(feature = "shots")]
-fn shoot(start: Start, path: &std::path::Path) {
-    if let Err(err) = schimmer::look::render(CatalogAssets, |cx| start.open(cx), path) {
+fn shoot(start: Start, path: &std::path::Path, scale: f32) {
+    let open = |cx: &mut App| start.open(cx);
+    if let Err(err) = schimmer::look::render_scaled(CatalogAssets, open, path, scale) {
         eprintln!("no picture was taken: {err}");
         std::process::exit(1);
     }
@@ -766,7 +775,7 @@ fn shoot(start: Start, path: &std::path::Path) {
 
 /// Without the feature `shots` no picture can be taken.
 #[cfg(not(feature = "shots"))]
-fn shoot(_: Start, _: &std::path::Path) {
+fn shoot(_: Start, _: &std::path::Path, _: f32) {
     eprintln!("a picture needs a build with `--features shots`");
     std::process::exit(2);
 }
