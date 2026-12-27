@@ -6389,6 +6389,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-quartz-core 0.3.2",
  "raw-window-handle",
+ "resvg",
  "serde",
  "serde_json",
  "sys-locale",

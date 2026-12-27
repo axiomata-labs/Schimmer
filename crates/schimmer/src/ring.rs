@@ -37,6 +37,22 @@ pub(crate) trait KeyedRing: Styled + ParentElement + Sized {
         )
     }
 
+    /// The ring of a round key that is itself as bright as [`Self::keyed_ring_on_dark`]'s: round it, a gap between.
+    fn keyed_ring_round_bright(self, focused: bool, window: &Window, cx: &App) -> Self {
+        if !focused || !window.last_input_was_keyboard() {
+            return self;
+        }
+        self.child(
+            div()
+                .debug_selector(|| "ring-round-bright".into())
+                .absolute()
+                .inset(px(-2. * DARK_RING))
+                .rounded_full()
+                .border(px(DARK_RING))
+                .border_color(Palette::of(cx).rail_ink),
+        )
+    }
+
     /// The same ring on what the keys are on while the focus stays elsewhere, in a field that leads through a list
     /// say: it stands as long as it is `led` there, wherever the pointer went since.
     fn led_ring(self, led: bool, window: &Window, cx: &App) -> Self {

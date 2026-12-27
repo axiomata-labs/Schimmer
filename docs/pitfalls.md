@@ -326,3 +326,15 @@ red, are kept as the run's artifact.
   button gives the focus, the right one too.
 - **Enter clicks as it is let go.** `simulate_keystrokes("enter")` only presses it: a part with `on_click` alone needs a
   `KeyUpEvent` after it in a test, one with `on_key_down` does not.
+- **A live region says the same words only once.** Platforms announce a change: "Undo" twice in a row is heard once. Say
+  something with it that differs — how many are left (`parts/markup/hand.rs`).
+- **Two overlays that close in one frame hand the focus to each other.** A dialog that asks over a sheet had the focus
+  from the sheet, and gives it back there while the sheet goes. `parts/popover.rs` (`Closing`) goes on to where the
+  sheet had it from; the one that asks is drawn after the one it asks over.
+- **GPUI fills a path by the even-odd rule unless told otherwise.** A line that crosses itself, stroked to an outline,
+  then has holes where it crosses: `PathBuilder::fill()` with `FillRule::NonZero` (`parts/markup/sight.rs`).
+- **What is to look the same in a window and in a picture is one outline painted twice.** GPUI's strokes and letters
+  and those of another painter differ. `parts/markup/outline.rs` makes the outlines of lines and letters once, with
+  tiny-skia and usvg — in the build already, through GPUI's drawings —, and both fill them. Compared at one pixel to a
+  pixel (2026-12-27, macOS): only the smoothed edges differ, 0.5 of 255 on average. A line of 3,000 places costs a
+  frame about 1 ms while it is drawn (release), nothing once it stands.

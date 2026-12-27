@@ -44,6 +44,9 @@ a key to an editor's surface.
     app says which and where (`Markdown::on_code`).
   - Pictures alone or in a set, opening large in a light box (`LightBox`) that zooms and goes through them by keys,
     wheel, trackpad and hand; an app opens one itself over its own list and gives it keys of its own.
+  - A picture to draw on (`ImageMarkup`): a line by hand, an arrow, a rectangle and words in four colours, by hand or
+    by keys, with steps back and forward. The app gets the marks as a value and paints them into the picture's own
+    pixels, without a window, just as they were seen (`Markup::draw_on`).
   - Steps of work: what was done, to what and how it stands, each unfolding what came of it (`WorkSteps`).
   - A chat: messages in Markdown, an answer streaming in, and a field that offers commands and files as they are
     written (`/`, `@`), speaks into work under way and queues messages for after it.
@@ -68,8 +71,8 @@ a key to an editor's surface.
   - What is read — a conversation, a diff, a page of Markdown — may have a typeface and a size of its own
     (`Reading`), chosen from every typeface there is (`FontPicker`); a menu that opens out of it stays the interface's.
 - **Tools for developers**
-  - A file's changes (`DiffView`), a graph of steps (`GraphView`) and a network of what belongs together
-    (`NetworkView`).
+  - A file's changes, or those of several with each file's name over them (`DiffView`), a graph of steps
+    (`GraphView`) and a network of what belongs together (`NetworkView`).
   - A file to read (`FileView`): its lines with their numbers, coloured by language, only those in sight drawn; lines
     an app marks and goes to, what is looked for marked, text to choose and copy.
   - A studio's panes (`Panes`): splits across and down as deep as wanted, with seams that move, and groups of
@@ -146,6 +149,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **Light box** — a picture large over the window: zoomed, moved and gone through by keys, wheel and hand. | **Pictures** — a set with its captions; a press opens the light box. |
 | ![A file to read: fifteen lines of Rust with their numbers, four of them on a quiet ground](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/file.png) | ![A file searched in the light theme: every place marked, the one the reader is at on ink, and two keys that go on](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/file-searched.png) |
 | **File** — its lines with their numbers, those an app asks for marked. | **File, searched** — the view goes to the place itself, down and across. |
+| ![A picture to draw on: dunes with words and an arrow in red and a rectangle in yellow, the tools and colours under it, the steps, the zoom and Done over it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/markup.png) | ![A diff of several files in the light theme: over each file's changes its folder in pale and its name in strong letters](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/diff-files.png) |
+| **Drawing on a picture** — to show what is meant; the app paints the marks into the picture's own pixels. | **Diff, several files** — each under its name, which stays whole where its folder has no room. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
@@ -201,7 +206,7 @@ version:
 
 ```toml
 [dependencies]
-schimmer = { version = "0.5", features = ["editor", "terminal"] }
+schimmer = { version = "0.6", features = ["editor", "terminal"] }
 gpui-kit = "=0.13.0"
 ```
 

@@ -37,16 +37,16 @@ use crate::ring::KeyedRing as _;
 use crate::shell::{MARGIN, Palette, SLAB_RADIUS, hold_still};
 
 /// How dark the room is, and the ground of what lies over a zoomed picture: the rail's own dark, nearly opaque.
-const ROOM: f32 = 0.94;
+pub(super) const ROOM: f32 = 0.94;
 /// The keys' side, and their room from the room's edge, px.
-const KEY: f32 = 36.;
-const EDGE: f32 = 12.;
+pub(super) const KEY: f32 = 36.;
+pub(super) const EDGE: f32 = 12.;
 /// The room left around a whole picture for the keys and the caption, px.
-const AROUND: f32 = 96.;
+pub(super) const AROUND: f32 = 96.;
 /// What a whole picture keeps of the room's width and height at least, of the whole: a small window with large words.
 const LEAST: f32 = 0.4;
 /// The room beside the words that say which picture it is, and round the caption, px; the caption's corner.
-const WORDS_PAD: f32 = 14.;
+pub(super) const WORDS_PAD: f32 = 14.;
 const CAPTION_PAD: f32 = 6.;
 const CAPTION_CORNER: f32 = 14.;
 /// The room between the caption and the keys that zoom, px.
@@ -218,7 +218,7 @@ impl LightBox {
 
 /// What the light box keeps while it stands.
 #[derive(Default)]
-struct BoxState {
+pub(super) struct BoxState {
     /// The picture it shows and its place in the set; none before it opened.
     at: Option<(usize, Shown)>,
     /// Whether it is closing: opened again before it is gone, it begins anew.
@@ -226,15 +226,35 @@ struct BoxState {
     /// Whether it went on to another since it opened.
     moved: bool,
     /// How the picture is looked at, in pixels of it at 100 %; none is whole.
-    look: Option<PlaneView>,
+    pub(super) look: Option<PlaneView>,
     /// Where the pointer was last while it drags the picture.
-    held: Option<Point<Pixels>>,
+    pub(super) held: Option<Point<Pixels>>,
     playing: Playing,
     /// What takes the focus on each of its keys as they were last drawn.
-    keys: Vec<FocusHandle>,
+    pub(super) keys: Vec<FocusHandle>,
 }
 
 impl BoxState {
+    /// Shows the picture it is `asked` for with its place in the set, whole where it is another; says whether it is.
+    /// Asked for none it is closing as long as it `shows`, and forgets everything once it is gone.
+    pub(super) fn follows(&mut self, asked: Option<(usize, &Shown)>, shows: bool) -> bool {
+        match asked {
+            Some((at, picture)) if self.closing || self.goes_on(at, picture) => {
+                *self = Self {
+                    at: Some((at, picture.clone())),
+                    moved: self.at.is_some() && !self.closing,
+                    keys: std::mem::take(&mut self.keys),
+                    ..Self::default()
+                };
+                return true;
+            }
+            Some(_) => {}
+            None if shows => self.closing = true,
+            None => *self = Self::default(),
+        }
+        false
+    }
+
     /// Whether it shows another picture than the one `at` its place: the app may have changed the set.
     fn goes_on(&self, at: usize, picture: &Shown) -> bool {
         self.at
@@ -281,16 +301,31 @@ impl Playing {
 
 /// A picture in the room, for working out where it stands: lengths in px, from the room's top left corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Fitting {
+pub(super) struct Fitting {
     /// The picture at 100 %, one of its pixels on each of the screen's.
-    picture: Size<f32>,
+    pub(super) picture: Size<f32>,
     /// Where a whole picture stands: the room without what the keys and the caption take.
-    frame: Bounds<f32>,
+    pub(super) frame: Bounds<f32>,
     /// The zoom at which a page of the web shows it, one of its pixels on each px.
     natural: f32,
 }
 
 impl Fitting {
+    /// The picture of `data` in a room whose whole pictures stand in `frame`.
+    pub(super) fn of(
+        data: &Arc<RenderImage>,
+        frame: Bounds<f32>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let scale = window.scale_factor();
+        Self {
+            picture: pixels_of(data, window, cx).map(|side| side / scale),
+            frame,
+            natural: scale,
+        }
+    }
+
     /// The zoom that shows it whole: as large as the frame holds, but no larger than a page of the web would.
     fn whole_zoom(&self) -> f32 {
         (self.frame.size.width / self.picture.width)
@@ -313,7 +348,7 @@ impl Fitting {
     }
 
     /// How it is seen where it is looked at as `look`: held within what the room as it is now allows.
-    fn seen(&self, look: Option<PlaneView>) -> PlaneView {
+    pub(super) fn seen(&self, look: Option<PlaneView>) -> PlaneView {
         look.map_or_else(
             || self.whole(),
             |look| {
@@ -336,12 +371,12 @@ impl Fitting {
     }
 
     /// `view` at `zoom`, what is seen at `around` staying there as far as the picture stays in its frame.
-    fn zoomed_to(&self, view: PlaneView, zoom: f32, around: Point<Pixels>) -> PlaneView {
+    pub(super) fn zoomed_to(&self, view: PlaneView, zoom: f32, around: Point<Pixels>) -> PlaneView {
         self.settled(view.zoomed_to(zoom, around, self.zooms()))
     }
 
     /// The whole picture for a zoomed one, and 100 % round `around` for a whole one.
-    fn turned(&self, view: PlaneView, around: Point<Pixels>) -> PlaneView {
+    pub(super) fn turned(&self, view: PlaneView, around: Point<Pixels>) -> PlaneView {
         if self.is_whole(view) {
             self.zoomed_to(view, 1., around)
         } else {
@@ -356,7 +391,7 @@ impl Fitting {
     }
 
     /// Whether it is wider and higher than its frame at `view`: only then it moves that way.
-    fn larger(&self, view: PlaneView) -> (bool, bool) {
+    pub(super) fn larger(&self, view: PlaneView) -> (bool, bool) {
         let wider = |length: f32, frame: f32| length * view.zoom > frame * (1. + SAME);
         (
             wider(self.picture.width, self.frame.size.width),
@@ -366,7 +401,7 @@ impl Fitting {
 
     /// `view` with the picture where it may stand: in the middle of the frame where it is smaller, else its edges
     /// never within the frame.
-    fn settled(&self, view: PlaneView) -> PlaneView {
+    pub(super) fn settled(&self, view: PlaneView) -> PlaneView {
         let along = |origin: f32, picture: f32, start: f32, frame: f32| {
             let length = picture * view.zoom;
             let at = if length <= frame {
@@ -397,7 +432,7 @@ impl Fitting {
     }
 
     /// Where it stands at `view`.
-    fn place(&self, view: PlaneView) -> Bounds<Pixels> {
+    pub(super) fn place(&self, view: PlaneView) -> Bounds<Pixels> {
         view.place(Bounds {
             origin: point(0., 0.),
             size: self.picture,
@@ -412,7 +447,7 @@ fn same(one: f32, other: f32) -> bool {
 
 /// What a key asks of the light box.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Asked {
+pub(super) enum Asked {
     Close,
     To(usize),
     See(PlaneView),
@@ -422,7 +457,7 @@ enum Asked {
 
 /// What `key` asks with ⇧ held or not, on picture `at` of `count`, seen as `seen` says; `None` where the key is not
 /// the light box's. A picture that is still coming, or never will, has nothing to zoom.
-fn asked(
+pub(super) fn asked(
     key: &str,
     shift: bool,
     (at, count): (usize, usize),
@@ -459,7 +494,11 @@ fn asked(
 }
 
 /// The picture of `source` once it is loaded; `None` while it comes, and where it cannot be shown.
-fn loaded(source: &ImageSource, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
+pub(super) fn loaded(
+    source: &ImageSource,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Arc<RenderImage>> {
     match source {
         ImageSource::Resource(resource) => {
             window.use_asset::<ImgResourceLoader>(resource, cx)?.ok()
@@ -484,7 +523,7 @@ fn pixels_of(data: &Arc<RenderImage>, window: &mut Window, cx: &mut App) -> Size
 }
 
 /// The corners of what is seen of a picture at `place` in `room`: round where it fills the room's own.
-fn corners(room: Bounds<Pixels>, place: Bounds<Pixels>) -> Corners<Pixels> {
+pub(super) fn corners(room: Bounds<Pixels>, place: Bounds<Pixels>) -> Corners<Pixels> {
     let round = |fills: bool| px(if fills { SLAB_RADIUS } else { 0. });
     let (left, right) = (place.left() <= room.left(), place.right() >= room.right());
     let (top, bottom) = (place.top() <= room.top(), place.bottom() >= room.bottom());
@@ -497,7 +536,7 @@ fn corners(room: Bounds<Pixels>, place: Bounds<Pixels>) -> Corners<Pixels> {
 }
 
 /// While the picture is dragged: the pointer moving anywhere moves it, the button coming up anywhere lets it go.
-fn dragged(state: &Entity<BoxState>, fitting: Fitting, window: &mut Window) {
+pub(super) fn dragged(state: &Entity<BoxState>, fitting: Fitting, window: &mut Window) {
     let moving = state.clone();
     window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
         let Some(last) = moving
@@ -532,7 +571,7 @@ fn dragged(state: &Entity<BoxState>, fitting: Fitting, window: &mut Window) {
 }
 
 /// Looks at the picture as `view` says.
-fn look(state: &Entity<BoxState>, fitting: Fitting, view: PlaneView, cx: &mut App) {
+pub(super) fn look(state: &Entity<BoxState>, fitting: Fitting, view: PlaneView, cx: &mut App) {
     let look = fitting.look(view);
     state.update(cx, |state, cx| {
         if state.look != look {
@@ -553,18 +592,8 @@ impl RenderOnce for LightBox {
         // Another picture begins whole; a closed box forgets how the last was looked at.
         let at = self.at.min(self.set.len().saturating_sub(1));
         let asked = self.set.get(at).filter(|_| open);
-        state.update(cx, |state, _| match asked {
-            Some(picture) if state.closing || state.goes_on(at, picture) => {
-                *state = BoxState {
-                    at: Some((at, picture.clone())),
-                    moved: state.at.is_some() && !state.closing,
-                    keys: std::mem::take(&mut state.keys),
-                    ..BoxState::default()
-                };
-            }
-            Some(_) => {}
-            None if shows => state.closing = true,
-            None => *state = BoxState::default(),
+        state.update(cx, |state, _| {
+            state.follows(asked.map(|picture| (at, picture)), shows)
         });
         // In the page's flow it takes no room: a gap between its neighbours stays one gap.
         div()
@@ -587,13 +616,7 @@ impl LightBox {
     ) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
         let ground = palette.rail_bottom.opacity(ROOM);
-        // The window's room inside the frame an app's window may wear (Linux).
-        let window_room = crate::shell::room(window);
-        let origin = window_room.origin + point(px(MARGIN), px(MARGIN));
-        let room = size(
-            window_room.size.width - px(2. * MARGIN),
-            window_room.size.height - px(2. * MARGIN),
-        );
+        let Bounds { origin, size: room } = room_of(window);
         let frame = framed_room(room, interface_px(AROUND, window, cx));
         let count = self.set.len();
         let (at, moved, held) = {
@@ -607,12 +630,7 @@ impl LightBox {
         let picture = self.set[at].clone();
         let data = loaded(&picture.source, window, cx);
         let seen = data.as_ref().map(|data| {
-            let scale = window.scale_factor();
-            let fitting = Fitting {
-                picture: pixels_of(data, window, cx).map(|side| side / scale),
-                frame,
-                natural: scale,
-            };
+            let fitting = Fitting::of(data, frame, window, cx);
             (fitting, fitting.seen(state.read(cx).look))
         });
         let words = crate::lang::words();
@@ -733,7 +751,6 @@ impl LightBox {
 
         let (key_state, key_moves, key_closes) =
             (state.clone(), Rc::clone(&moves), Rc::clone(&closes));
-        let (wheel, pinch) = (state.clone(), state.clone());
         let fitting = seen.map(|(fitting, _)| fitting);
         // Halfway down, whatever height the words give the keys.
         let beside = || div().absolute().top_0().bottom_0().flex().items_center();
@@ -760,32 +777,7 @@ impl LightBox {
                             closes(window, cx);
                         }
                     })
-                    .on_scroll(move |event, _, cx| {
-                        cx.stop_propagation();
-                        let Some(fitting) = fitting.filter(|_| open) else {
-                            return;
-                        };
-                        let view = fitting.seen(wheel.read(cx).look);
-                        let view = match wheel_zooms(event) {
-                            Some(factor) => {
-                                fitting.zoomed_to(view, view.zoom * factor, event.position - origin)
-                            }
-                            None => {
-                                fitting.settled(view.moved(event.delta.pixel_delta(px(WHEEL_LINE))))
-                            }
-                        };
-                        look(&wheel, fitting, view, cx);
-                    })
-                    .on_pinch(move |event, _, cx| {
-                        cx.stop_propagation();
-                        let Some(fitting) = fitting.filter(|_| open) else {
-                            return;
-                        };
-                        let view = fitting.seen(pinch.read(cx).look);
-                        let zoom = view.zoom * (1. + event.delta);
-                        let view = fitting.zoomed_to(view, zoom, event.position - origin);
-                        look(&pinch, fitting, view, cx);
-                    })
+                    .map(|room| zooming(room, state, fitting, origin, open))
                     .on_key_down(move |event, window, cx| {
                         let modifiers = event.keystroke.modifiers;
                         if !open || modifiers.platform || modifiers.control || modifiers.alt {
@@ -849,9 +841,54 @@ impl LightBox {
     }
 }
 
+/// Where the room stands in the window: all of it but its margin, inside the frame an app's window may wear (Linux).
+pub(super) fn room_of(window: &Window) -> Bounds<Pixels> {
+    let whole = crate::shell::room(window);
+    Bounds {
+        origin: whole.origin + point(px(MARGIN), px(MARGIN)),
+        size: size(
+            whole.size.width - px(2. * MARGIN),
+            whole.size.height - px(2. * MARGIN),
+        ),
+    }
+}
+
+/// Lets the wheel, the trackpad and pinching move and zoom the picture in a `room` that begins at `origin`.
+pub(super) fn zooming(
+    room: Stateful<Div>,
+    state: &Entity<BoxState>,
+    fitting: Option<Fitting>,
+    origin: Point<Pixels>,
+    open: bool,
+) -> Stateful<Div> {
+    let (wheel, pinch) = (state.clone(), state.clone());
+    room.on_scroll(move |event, _, cx| {
+        cx.stop_propagation();
+        let Some(fitting) = fitting.filter(|_| open) else {
+            return;
+        };
+        let view = fitting.seen(wheel.read(cx).look);
+        let view = match wheel_zooms(event) {
+            Some(factor) => fitting.zoomed_to(view, view.zoom * factor, event.position - origin),
+            None => fitting.settled(view.moved(event.delta.pixel_delta(px(WHEEL_LINE)))),
+        };
+        look(&wheel, fitting, view, cx);
+    })
+    .on_pinch(move |event, _, cx| {
+        cx.stop_propagation();
+        let Some(fitting) = fitting.filter(|_| open) else {
+            return;
+        };
+        let view = fitting.seen(pinch.read(cx).look);
+        let zoom = view.zoom * (1. + event.delta);
+        let view = fitting.zoomed_to(view, zoom, event.position - origin);
+        look(&pinch, fitting, view, cx);
+    })
+}
+
 /// Where a whole picture stands in a room of `room`: the keys keep [`AROUND`] at its sides and over it, the caption
 /// and the keys that zoom `foot` under it, in a small room less.
-fn framed_room(room: Size<Pixels>, foot: Pixels) -> Bounds<f32> {
+pub(super) fn framed_room(room: Size<Pixels>, foot: Pixels) -> Bounds<f32> {
     let (width, height) = (f32::from(room.width), f32::from(room.height));
     let wide = (width - 2. * AROUND).max(width * LEAST).max(1.);
     let high = (height - AROUND - f32::from(foot))
@@ -865,7 +902,7 @@ fn framed_room(room: Size<Pixels>, foot: Pixels) -> Bounds<f32> {
 }
 
 /// Words of the light box `id`, which a screen reader reads.
-fn words_of(id: &ElementId, name: &'static str, said: SharedString) -> impl IntoElement {
+pub(super) fn words_of(id: &ElementId, name: &'static str, said: SharedString) -> impl IntoElement {
     words((id.clone(), name), said)
 }
 
@@ -939,7 +976,7 @@ fn picture_layer(
                     return;
                 }
                 if event.click_count == 2 {
-                    let origin = crate::shell::room(window).origin + point(px(MARGIN), px(MARGIN));
+                    let origin = room_of(window).origin;
                     let view = fitting.seen(press.read(cx).look);
                     look(
                         &press,
@@ -981,46 +1018,55 @@ fn frame_shown(
 
 /// A key as it is told apart and named: its id, its name, the key of the keyboard that does the same, and whether it
 /// can be pressed now.
-struct Named {
+pub(super) struct Named {
     id: SharedString,
     name: SharedString,
     keys: Option<&'static str>,
     usable: bool,
+    /// One of a few of which one is chosen, and whether it is this one.
+    pub(super) chosen: Option<bool>,
 }
 
 impl Named {
-    fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
+    pub(super) fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
             keys: None,
             usable: true,
+            chosen: None,
         }
     }
 
-    fn keys(mut self, keys: &'static str) -> Self {
+    /// It is one of a few of which one is chosen, and whether it is this one.
+    pub(super) fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = Some(chosen);
+        self
+    }
+
+    pub(super) fn keys(mut self, keys: &'static str) -> Self {
         self.keys = Some(keys);
         self
     }
 
-    fn usable(mut self, usable: bool) -> Self {
+    pub(super) fn usable(mut self, usable: bool) -> Self {
         self.usable = usable;
         self
     }
 }
 
 /// What the light box's keys share.
-struct Keys {
-    id: ElementId,
-    open: bool,
-    palette: Palette,
+pub(super) struct Keys {
+    pub(super) id: ElementId,
+    pub(super) open: bool,
+    pub(super) palette: Palette,
     /// What takes the focus on each of those drawn so far.
-    drawn: RefCell<Vec<FocusHandle>>,
+    pub(super) drawn: RefCell<Vec<FocusHandle>>,
 }
 
 impl Keys {
     /// The ground its keys lie on, to be read over any picture; a press beside a key on it closes nothing.
-    fn bar(&self) -> Div {
+    pub(super) fn bar(&self) -> Div {
         div()
             .flex()
             .items_center()
@@ -1031,7 +1077,7 @@ impl Keys {
 
     /// A round key with a sign. It stands always — at either end of a set its arrow is only disabled —, so a key
     /// with the focus never leaves it nowhere.
-    fn key(
+    pub(super) fn key(
         &self,
         icon: IconName,
         named: Named,
@@ -1047,7 +1093,7 @@ impl Keys {
 
     /// The keys that zoom: farther, the zoom itself — which turns between the whole picture and 100 % —, nearer. They
     /// stand too while there is no picture `seen`, disabled.
-    fn zoom(
+    pub(super) fn zoom(
         &self,
         state: &Entity<BoxState>,
         seen: Option<(Fitting, PlaneView)>,
@@ -1110,7 +1156,7 @@ impl Keys {
     }
 
     /// A key without its sign or words yet.
-    fn pressed(
+    pub(super) fn pressed(
         &self,
         named: Named,
         press: impl Fn(&mut Window, &mut App) + 'static,
@@ -1122,6 +1168,7 @@ impl Keys {
             name,
             keys,
             usable,
+            chosen,
         } = named;
         let selector = format!("light-box-key:{id}");
         let id = ElementId::from((self.id.clone(), id));
@@ -1154,12 +1201,26 @@ impl Keys {
             .items_center()
             .justify_center()
             .rounded_full()
+            .when_some(chosen, |key, chosen| {
+                key.role(Role::RadioButton)
+                    .aria_selected(chosen)
+                    .when(chosen, |key| key.bg(ink))
+            })
             .when(usable, |key| {
                 key.cursor_pointer()
-                    .hover(move |style| style.bg(ink.opacity(HOVER_VEIL)))
+                    // The chosen one is bright already: under the pointer it stays as it is.
+                    .when(chosen != Some(true), |key| {
+                        key.hover(move |style| style.bg(ink.opacity(HOVER_VEIL)))
+                    })
             })
             .when(!usable, |key| key.opacity(DISABLED))
-            .keyed_ring_on_dark(focused, window, cx)
+            .map(|key| {
+                if chosen == Some(true) {
+                    key.keyed_ring_round_bright(focused, window, cx)
+                } else {
+                    key.keyed_ring_on_dark(focused, window, cx)
+                }
+            })
     }
 }
 

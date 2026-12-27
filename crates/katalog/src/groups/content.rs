@@ -9,10 +9,10 @@ use gpui_kit::*;
 use schimmer::parts::{
     BarChart, BoxNames, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput,
     ChatLog, ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey,
-    DropdownKey, FontPicker, Gauge, Heatmap, Key, LightBox, LineChart, Markdown, MediaNames,
-    MediaPlayer, MenuItem, Pictures, PieChart, Points, Reading, ScatterChart, ScrollArea,
-    SearchField, Selectable, Series, Sought, Sparkline, StepState, WorkStep, WorkSteps, grown,
-    into_sight, words as read,
+    Dialog, DropdownKey, FontPicker, Gauge, Heatmap, ImageMarkup, Key, LightBox, LineChart, Mark,
+    MarkColour, MarkShape, Markdown, Markup, MediaNames, MediaPlayer, MenuItem, Pictures, PieChart,
+    Points, Reading, ScatterChart, ScrollArea, SearchField, Selectable, Series, Sought, Sparkline,
+    StepState, WorkStep, WorkSteps, grown, into_sight, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -85,6 +85,14 @@ pub fn group() -> Group {
                         shows it at its original size, 0 whole, Esc closes. An app may open one itself, with \
                         keys of its own.",
                 states: vec![state!("A set", pictures), state!("Light box", light_box)],
+            },
+            Entry {
+                title: "Draw on a picture",
+                about: "A pen, an arrow, a rectangle and words, to show what is meant: P A R T choose the tool, the \
+                        same again lays it down. ⌘Z goes back, ⌘Enter is done, Esc lets go. By keys, the arrows move \
+                        a crosshair and Space sets where a mark begins and ends. The app gets the marks as a value \
+                        and paints them into the picture's pixels.",
+                states: vec![state!("Draw", markup)],
             },
             Entry {
                 title: "Code and copy",
@@ -846,6 +854,78 @@ fn light_box(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         .gap(grown(8.))
         .children(keys)
         .child(light_box)
+        .into_any_element()
+}
+
+/// What is drawn on the picture before anybody opened it: an app gives back what it kept.
+pub(super) fn drawn_already() -> Markup {
+    let words = MarkShape::Words {
+        at: point(92., 62.),
+        words: "Follow the crest".into(),
+    };
+    let arrow = MarkShape::Arrow {
+        from: point(214., 84.),
+        to: point(352., 148.),
+    };
+    let rectangle = MarkShape::Rectangle {
+        from: point(24., 236.),
+        to: point(132., 296.),
+    };
+    [
+        Mark::new(words, MarkColour::Red),
+        Mark::new(arrow, MarkColour::Red),
+        Mark::new(rectangle, MarkColour::Yellow),
+    ]
+    .into_iter()
+    .collect()
+}
+
+fn markup(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let open = ctx.set(|store, open| store.markup_open = open);
+    let asks = ctx.set(|store, asks| store.markup_asks = asks);
+    let keep = ctx.set(|store, drawn| store.markup = drawn);
+    let (close, ask, stay, goes_on) = (open.clone(), asks.clone(), asks.clone(), asks.clone());
+    let (done, drop, discard) = (open.clone(), open.clone(), asks);
+    let (file, name, _) = PICTURES[0];
+    h_flex()
+        .gap(grown(8.))
+        .child(Key::new("draw", "Draw").on_click(move |_, _, cx| open(true, cx)))
+        .child(format!("{} marks", ctx.store.markup.marks().len()))
+        .child(
+            ImageMarkup::new("markup", picture_file(file), name)
+                .open(ctx.store.markup_open)
+                .markup(ctx.store.markup.clone())
+                .on_done(move |markup, _, cx| {
+                    keep(markup, cx);
+                    done(false, cx);
+                })
+                // What was drawn is not lost without a word.
+                .on_cancel(move |drawn, _, cx| {
+                    if drawn {
+                        ask(true, cx);
+                    } else {
+                        close(false, cx);
+                    }
+                }),
+        )
+        .child(
+            Dialog::new("discard", "Discard what you drew?")
+                .open(ctx.store.markup_asks)
+                .on_close(move |_, cx| stay(false, cx))
+                .key(
+                    Key::new("discard-no", "Go on drawing")
+                        .on_click(move |_, _, cx| goes_on(false, cx)),
+                )
+                .key(
+                    Key::new("discard-yes", "Discard")
+                        .primary()
+                        .grave()
+                        .on_click(move |_, _, cx| {
+                            discard(false, cx);
+                            drop(false, cx);
+                        }),
+                ),
+        )
         .into_any_element()
 }
 

@@ -18,10 +18,10 @@
 //! shows more — Markdown, code with its words told apart, a key that copies, a gauge, a carousel; and charts — lines
 //! and areas, bars, a pie, points, a heatmap, a sparkline; a conversation's messages and its field; content in a
 //! typeface and a size of its own, and a picker of typefaces; a media player's controls and a video's surface; small
-//! ones — a rating of stars, an activity feed, a stack of avatars, a picture to crop; and a developer's tools — a
-//! file's changes (a diff), drawn with the lines of code an editor will share, a graph of what comes after what, laid
-//! out in columns on a plane, and a terminal's screen (`terminal`, feature `terminal`), and an editor's surface
-//! (`editor`, feature `editor`).
+//! ones — a rating of stars, an activity feed, a stack of avatars, a picture to crop, one to draw on; and a developer's
+//! tools — a file's changes (a diff), drawn with the lines of code an editor will share, a graph of what comes after
+//! what, laid out in columns on a plane, and a terminal's screen (`terminal`, feature `terminal`), and an editor's
+//! surface (`editor`, feature `editor`).
 //! [`page`] puts them together into what a page is built of: cards of rows, their heads and entries.
 
 mod activity;
@@ -67,6 +67,7 @@ pub(crate) mod lines;
 mod link;
 mod markdown;
 mod marker;
+mod markup;
 mod media;
 mod menu;
 mod network;
@@ -155,6 +156,7 @@ pub use light_box::{BoxNames, LightBox};
 pub use lines::{Span, Token};
 pub use link::Link;
 pub use markdown::Markdown;
+pub use markup::{ImageMarkup, Mark, MarkColour, MarkShape, Markup, MarkupNames};
 pub use media::{MediaNames, MediaPlayer};
 pub use menu::{ContextMenu, Picker};
 pub use network::{NetworkEdge, NetworkNode, NetworkView};

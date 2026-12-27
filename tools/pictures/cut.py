@@ -51,6 +51,7 @@ WHOLE = [
     "head-light",
     "slab-fold-light",
     "light-box",
+    "markup",
 ]
 GALLERY = [
     "editor",
@@ -67,6 +68,7 @@ GALLERY = [
     "chat-search",
     "chat-long",
     "diff-long",
+    "diff-files",
     "steps",
     "graph",
     "network",

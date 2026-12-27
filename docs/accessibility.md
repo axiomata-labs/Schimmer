@@ -54,6 +54,15 @@ its words: to be gone to, and pressed, by a screen reader alone. Where the keys 
 ← → is told as the one with the focus. Code that leads somewhere (`Markdown::on_code`) is such a link, too. Read in the
 tree, not yet heard with VoiceOver.
 
+## A picture to draw on (2026-12-27)
+
+`ImageMarkup` is a dialog whose first stop is the picture itself, a canvas with the picture's name. The arrows move a
+crosshair over it, Space sets where a mark begins and where it ends, and the canvas' description says where the
+crosshair stands: per cent of the picture from its left, and from its top. The tools and the colours are two groups of
+radio buttons; what was drawn, taken back or cleared is said once, with how many marks there are now (`LiveRegion`).
+Tested by keys in a window, not yet heard with VoiceOver. A file's name in a diff (`DiffRow::File`) is a heading of
+level 2 that says the whole path, also where the folder is cut.
+
 ## The system's settings
 
 GPUI reads none of the settings for motion, contrast and transparency; the shell does (`shell/needs.rs`) when it is

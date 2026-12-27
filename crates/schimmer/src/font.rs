@@ -27,11 +27,14 @@ use gpui_kit::{App, Global, Pixels, SharedString, TextSystem, font, px};
 /// The family the library's typeface is known by.
 pub const INTER: &str = "Inter";
 
+/// Inter's semibold on its own: what is written on a picture (`parts::ImageMarkup`).
+pub(crate) const INTER_SEMIBOLD: &[u8] = include_bytes!("../fonts/inter/Inter-SemiBold.ttf");
+
 /// Inter's weights: regular, medium, semibold, bold — what the parts use.
 const INTER_FILES: [&[u8]; 4] = [
     include_bytes!("../fonts/inter/Inter-Regular.ttf"),
     include_bytes!("../fonts/inter/Inter-Medium.ttf"),
-    include_bytes!("../fonts/inter/Inter-SemiBold.ttf"),
+    INTER_SEMIBOLD,
     include_bytes!("../fonts/inter/Inter-Bold.ttf"),
 ];
 

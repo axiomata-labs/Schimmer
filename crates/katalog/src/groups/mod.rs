@@ -27,8 +27,8 @@ use gpui_kit::base::{OtpState, TimeFieldState};
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
 use schimmer::parts::{
-    ChatAsk, ChatInput, ChatPlace, ColumnLayout, DiffLayout, DiffPlace, FilePlace, NaiveDate,
-    Order, SortMove,
+    ChatAsk, ChatInput, ChatPlace, ColumnLayout, DiffLayout, DiffPlace, FilePlace, Markup,
+    NaiveDate, Order, SortMove,
 };
 
 use crate::Catalog;
@@ -212,6 +212,10 @@ pub struct Store {
     pub terminal_sheet: bool,
     /// The picture the light box sample shows, while it is open.
     pub light_box: Option<usize>,
+    /// What is drawn on the picture, whether the room to draw in stands open, and whether it asks before it is lost.
+    pub markup: Markup,
+    pub markup_open: bool,
+    pub markup_asks: bool,
     /// The code of the Markdown sample that was followed last.
     pub followed: Option<String>,
     pub chosen_paths: Vec<SharedString>,
@@ -498,6 +502,9 @@ impl Store {
             sheet: false,
             terminal_sheet: false,
             light_box: None,
+            markup: content::drawn_already(),
+            markup_open: false,
+            markup_asks: false,
             followed: None,
             chosen_paths: Vec::new(),
             chat: vec![

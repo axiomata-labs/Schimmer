@@ -27,6 +27,9 @@ markdown = { version = "1.0.0", default-features = false }
 # Letters with their accents apart or as one, as macOS and everybody else write them, found alike (`parts::hits_in`):
 # the version GPUI already brings, with the data it brings.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+# What is drawn on a picture (`parts::ImageMarkup`): letters made into outlines, and those painted into the picture's
+# pixels without a window. The version GPUI already brings, which draws its icons with it, and the features it asks for.
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 # The system's language for an app's texts, also when started from the Finder (no LANG there).
 sys-locale = "0.3"
 # Characters as a reader sees them (an accent with its letter), each at its cell of an editor's row.

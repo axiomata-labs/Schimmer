@@ -51,14 +51,16 @@ shows every part in its states with its code — each sample's body is the code 
   of typefaces (`FontPicker`, from `font::families`), pictures that open in a light box an app may also open itself
   (`LightBox`, `parts/light_box.rs`: zoomed, moved and gone through by keys, wheel, trackpad and hand, with keys of the
   app's own), code in a sentence that is a link where the app knows where it leads (`Markdown::on_code`), a picture to
-  crop (`ImageCrop`), scatter charts and heatmaps, a file's changes (`DiffView`, long lines scrolled across or broken,
-  moved by the app with a `DiffPlace`; its lines of code in `parts/lines.rs`, which the editor shares; an app's own
-  schemes of code over them, `shell::code_theme`), a file to read on the same ground (`FileView`, `parts/file.rs`:
-  numbered lines, marked ones, one gone to with a `FilePlace`, what is looked for), a graph of what comes after what
-  (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and down, groups of
-  tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`), a terminal's screen (`parts::terminal`,
-  feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no process in Schimmer; a
-  link or a path in its text ⌘-clicked told, `TermInput::OpenPath`), an editor's surface (`parts::editor`, feature
+  crop (`ImageCrop`), one to draw on (`ImageMarkup`, `parts/markup/`: in the light box's room; what is drawn is a value,
+  `Markup`, which an app paints into the picture's pixels without a window, `Markup::draw_on`), scatter charts and
+  heatmaps, a file's changes (`DiffView`, those of several under each file's name, `DiffRow::File`; long lines scrolled
+  across or broken, moved by the app with a `DiffPlace`; its lines of code in `parts/lines.rs`, which the editor
+  shares; an app's own schemes of code over them, `shell::code_theme`), a file to read on the same ground (`FileView`,
+  `parts/file.rs`: numbered lines, marked ones, one gone to with a `FilePlace`, what is looked for), a graph of what
+  comes after what (`GraphView`, laid out in columns on a `Plane`), a studio's panes as a tree — splits across and down,
+  groups of tabs, a tab dragged to a group's edge splits it (`Panes`, `parts/panes.rs`), a terminal's screen
+  (`parts::terminal`, feature `terminal`: the cells an app's parser made, drawn and listened to — no parser, no process
+  in Schimmer; a link or a path in its text ⌘-clicked told, `TermInput::OpenPath`), an editor's surface (`parts::editor`, feature
   `editor`: the rows an app's core laid out, drawn, and its keys, text, mouse and size told — the core, not Schimmer,
   changes the text; for a language server `SuggestionList` and `CodeCard`, laid over it, which leave it the keys and
   the focus — a card beside a list with `SuggestionList::beside`, placed where the window has room) — and

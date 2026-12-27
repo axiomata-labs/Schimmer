@@ -66,6 +66,9 @@ shot shelf-settings --light --entry Shelf --state Settings $WIDE
 shot shelf-beside --entry Shelf --state "Side by side" $WIDE
 shot shelf-searched --light --entry Shelf --state Searched $WIDE
 shot light-box --entry Pictures --state "Light box" --drag 360,243,360,243 --keys "+ +" $WIDE
+shot markup --entry "Draw on a picture" --drag 320,264,320,264 --keys "+ +" $WIDE
+shot diff-files --light --entry Diff --state "Several files" --drag 700,330,700,330 \
+    --keys "pagedown down down down down down down down down" $WIDE
 shot pictures --light --entry Pictures --state "A set" $WIDE
 shot file --entry File --state Marked $WIDE
 shot file-searched --light --entry File --state Searched $WIDE

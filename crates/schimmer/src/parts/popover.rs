@@ -46,6 +46,32 @@ pub(super) struct OverlayState {
     entered: bool,
 }
 
+/// The overlays that close in this frame: the focus each held, and where that was before it opened. A dialog that asked
+/// over a sheet and closes with it would hand the focus back into the sheet, which is going: it goes on to where the
+/// sheet had it from.
+#[derive(Default)]
+struct Closing(Vec<(FocusHandle, FocusHandle)>);
+
+impl Global for Closing {}
+
+impl Closing {
+    /// Where the focus goes instead of `back`, over every overlay that closes and holds it.
+    fn beyond(back: FocusHandle, window: &Window, cx: &App) -> FocusHandle {
+        let closing = cx.try_global::<Self>();
+        // The one that lay on top is the last: from it down to the lowest.
+        closing
+            .iter()
+            .flat_map(|closing| closing.0.iter().rev())
+            .fold(back, |back, (held, before)| {
+                if held.contains(&back, window) {
+                    before.clone()
+                } else {
+                    back
+                }
+            })
+    }
+}
+
 /// The state of the overlay `id`, turned to `open` — the focus into it as it opens, and back as it closes — and how
 /// far it has come.
 pub(super) fn turned(
@@ -76,10 +102,20 @@ pub(super) fn turned(
                 if open { None } else { state.before.take() },
             )
         });
+        // Asked while the frame before is still the one that is drawn: in it all of them stood.
+        let before = before.map(|before| Closing::beyond(before, window, cx));
+        if let Some(before) = &before {
+            let closing = cx.default_global::<Closing>();
+            closing.0.push((focus.clone(), before.clone()));
+        }
         let entering = state.clone();
         // The focus moves once this frame is drawn: the sheet's focus is tracked by then. Going, it goes back only if
         // it is still the overlay's — whatever was pressed to close it, and took the focus, keeps it.
         window.defer(cx, move |window, cx| {
+            if !open {
+                let closing = cx.default_global::<Closing>();
+                closing.0.retain(|(held, _)| *held != focus);
+            }
             let held = focus.contains_focused(window, cx) || window.focused(cx).is_none();
             match (open, before) {
                 (true, _) => {
