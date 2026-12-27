@@ -232,7 +232,8 @@ fn markdown_to_choose(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
         "to-choose",
         concat!(
             "What is chosen here goes over **everything**, a list too:\n\n- floating slabs\n- parts that are whole\n\n",
-            "| Part | Drawn |\n|---|---|\n| Key | itself |\n| Table | itself |\n\n```rust\nlet palette = ",
+            "| Part | Drawn | What it does |\n|---|---|---|\n| Key | itself | answers a press, Enter and Space |\n",
+            "| Table | itself | gives a short column what it needs, a long one the rest |\n\n```rust\nlet palette = ",
             "Palette::of(cx);\n```\n\nA click on [a link](https://example.org) opens it, a drag chooses its words.",
         ),
     );

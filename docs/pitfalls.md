@@ -341,6 +341,10 @@ red, are kept as the run's artifact.
 - **`contains_focused` asks the frame drawn last.** Under reduced motion an overlay is gone from the very frame it
   closes in, so asked after it, it holds nothing any more, and the focus stays where nothing is. Ask while the frame
   is being made, when the one before still counts (`parts/popover.rs`).
+- **`grid_cols_max_content` makes columns as wide as their content and no wider.** It is `minmax(0, max-content)`: where
+  room is short, the columns grow evenly until each has what it needs, so the short ones keep theirs and the long ones
+  share the rest — but nothing takes up what is left over, and a line on the cells' edges ends with the last column. A
+  line across the whole grid is a child of its own, `absolute` with a `row_start` and no column (`parts/markdown.rs`).
 - **GPUI fills a path by the even-odd rule unless told otherwise.** A line that crosses itself, stroked to an outline,
   then has holes where it crosses: `PathBuilder::fill()` with `FillRule::NonZero` (`parts/markup/sight.rs`).
 - **What is to look the same in a window and in a picture is one outline painted twice.** GPUI's strokes and letters

@@ -916,7 +916,9 @@ impl Drawing<'_> {
         .into_any_element()
     }
 
-    /// A table of `rows`, the first its head, each column aligned as `align` says.
+    /// A table of `rows`, the first its head, each column aligned as `align` says. A column is as wide as what stands
+    /// in it; where there is no room for that, the short ones keep theirs and the long ones share the rest. The lines
+    /// under the rows go across the whole room.
     fn table(
         &mut self,
         rows: &[Node],
@@ -953,8 +955,7 @@ impl Drawing<'_> {
                             .aria_column_index(column)
                             .px(grown(CELL_PAD_X))
                             .py(grown(CELL_PAD_Y))
-                            .border_b_1()
-                            .border_color(line(&palette))
+                            .debug_selector(move || format!("cell:{row}:{column}"))
                             .when(row == 0, |cell| cell.font_weight(FontWeight::SEMIBOLD))
                             .map(|cell| match align.get(column) {
                                 Some(AlignKind::Center) => cell.flex().justify_center(),
@@ -967,13 +968,34 @@ impl Drawing<'_> {
                     .collect::<Vec<_>>()
             })
             .collect();
+        // Not the cells' own edges: the columns may end before the room does.
+        let lines = (0..rows.len()).filter_map(|row| {
+            // Counted from one.
+            let start = i16::try_from(row).ok()?.checked_add(1)?;
+            Some(
+                div()
+                    .debug_selector(move || format!("under-row:{row}"))
+                    .absolute()
+                    .row_start(start)
+                    .row_end(start.saturating_add(1))
+                    .left_0()
+                    .right_0()
+                    .bottom(px(-RULE))
+                    .h(px(RULE))
+                    .bg(line(&palette)),
+            )
+        });
         div()
             .id(self.next_id("table"))
             .role(Role::Table)
             .aria_row_count(rows.len())
             .aria_column_count(columns)
+            .relative()
             .grid()
-            .grid_cols(u16::try_from(columns).unwrap_or(u16::MAX))
+            .grid_cols_max_content(u16::try_from(columns).unwrap_or(u16::MAX))
+            .gap_y(px(RULE))
+            .pb(px(RULE))
+            .children(lines)
             .children(cells)
             .into_any_element()
     }
@@ -1049,13 +1071,15 @@ mod tests {
     use std::rc::Rc;
 
     use gpui_kit::{
-        AppContext as _, Bounds, Context, IntoElement, Modifiers, Pixels, Render, TestAppContext,
-        VisualTestContext, Window, WindowOptions, point, px,
+        AppContext as _, Bounds, Context, IntoElement, Modifiers, ParentElement as _, Pixels,
+        Render, Styled as _, TestAppContext, VisualTestContext, Window, WindowOptions, div, point,
+        px,
     };
     use markdown::mdast::Node;
     use markdown::{ParseOptions, to_mdast};
 
     use super::{Inline, Markdown, Sought, Target, inline, opens_by_itself, text_of, texts_of};
+    use crate::parts::WORDS;
     use crate::shell::Palette;
     use crate::testing::Opened as _;
 
@@ -1358,5 +1382,145 @@ mod tests {
         assert!(opens_by_itself("MAILTO:a@b.de"));
         assert!(!opens_by_itself("file:///Applications/Calculator.app"));
         assert!(!opens_by_itself("smb://server/share"));
+    }
+
+    /// A page `wide` px wide with `source` on it.
+    struct Sheet {
+        source: &'static str,
+        wide: Rc<Cell<f32>>,
+    }
+
+    impl Render for Sheet {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(self.wide.get()))
+                .child(Markdown::new("page", self.source))
+        }
+    }
+
+    /// A page of `source`, its words `scale` times their own size, and how wide it is.
+    fn sheet(
+        source: &'static str,
+        scale: f32,
+        cx: &mut TestAppContext,
+    ) -> (VisualTestContext, Rc<Cell<f32>>) {
+        let wide = Rc::new(Cell::new(600.));
+        let kept = Rc::clone(&wide);
+        let window = cx
+            .update(|cx| {
+                gpui_kit::init(cx);
+                crate::theme::install(cx);
+                gpui_kit::component::Theme::update(cx, |theme| theme.font_size = px(WORDS * scale));
+                gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                    cx.new(|_| Sheet { source, wide: kept })
+                })
+            })
+            .opened(cx)
+            .0;
+        (VisualTestContext::from_window(window, cx), wide)
+    }
+
+    fn at_width(
+        width: f32,
+        wide: &Cell<f32>,
+        names: [&'static str; 5],
+        visual: &mut VisualTestContext,
+    ) -> [Bounds<Pixels>; 5] {
+        wide.set(width);
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        names.map(|name| visual.debug_bounds(name).expect("it is drawn"))
+    }
+
+    const CASES: &str = "| Case | Before | Now |\n|---|---|--:|\n\
+        | The connection drops while the file is on its way | fails | retries |\n\
+        | Refused | fails | fails |";
+
+    /// Asserts that short columns are as wide as their words, these `scale` times their own size, however little room
+    /// there is, and that the long one takes what they leave.
+    fn short_columns_keep_their_room(scale: f32, cx: &mut TestAppContext) {
+        let (mut visual, wide) = sheet(CASES, scale, cx);
+        let names = [
+            "cell:1:0",
+            "cell:1:1",
+            "cell:1:2",
+            "cell:2:1",
+            "under-row:1",
+        ];
+        let near = |one: Pixels, other: Pixels| (one - other).abs() <= px(1.);
+        let room = 1200. * scale;
+        let [_, before, now, one_line, under] = at_width(room, &wide, names, &mut visual);
+        assert!(
+            near(under.size.width, px(room)),
+            "the line goes on to the end"
+        );
+        assert!(
+            now.right() < px(room * 0.8),
+            "nothing is stretched: {now:?}"
+        );
+        // At any width: a word that just fits its column does not break.
+        for width in (0..60).map(|step| scale * (250. + step as f32 * 3.7)) {
+            let [case, fails, retries, again, under] = at_width(width, &wide, names, &mut visual);
+            assert!(
+                near(fails.size.width, before.size.width),
+                "{fails:?} {width}"
+            );
+            assert!(
+                near(retries.size.width, now.size.width),
+                "{retries:?} {width}"
+            );
+            assert_eq!(again.size.height, one_line.size.height, "{width}");
+            assert!(
+                case.size.height > one_line.size.height,
+                "it breaks: {width}"
+            );
+            assert!(near(retries.right(), px(width)), "{retries:?} {width}");
+            assert!(near(under.size.width, px(width)), "{under:?} {width}");
+            assert!(near(under.top(), case.bottom()), "{under:?} {case:?}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_tables_short_columns_keep_their_room_and_the_long_one_takes_the_rest(
+        cx: &mut TestAppContext,
+    ) {
+        short_columns_keep_their_room(1., cx);
+    }
+
+    #[gpui_kit::test]
+    fn with_large_words_a_tables_short_columns_keep_their_room_too(cx: &mut TestAppContext) {
+        short_columns_keep_their_room(2., cx);
+    }
+
+    #[gpui_kit::test]
+    fn a_tables_long_columns_share_what_the_short_ones_leave(cx: &mut TestAppContext) {
+        const TWO_LONG: &str = "| A | B | C |\n|---|---|---|\n\
+            | What was found as the file was read again | No | What is done about it from now on, each time |\n\
+            | averyveryverylongwordwithoutanyplacetobreakit | No | short |";
+        let (mut visual, wide) = sheet(TWO_LONG, 1., cx);
+        let names = [
+            "cell:1:0",
+            "cell:1:1",
+            "cell:1:2",
+            "cell:2:0",
+            "under-row:2",
+        ];
+        for width in [160., 240., 400.] {
+            let [one, short, other, word, under] = at_width(width, &wide, names, &mut visual);
+            assert!(
+                (one.size.width - other.size.width).abs() <= px(1.),
+                "{one:?} {other:?}"
+            );
+            assert!(short.size.width < one.size.width);
+            assert!(
+                other.right() <= px(width + 0.5),
+                "it stays in its room: {other:?}"
+            );
+            assert_eq!(word.size.width, one.size.width);
+            assert!(
+                (under.bottom() - word.bottom()).abs() <= px(2.),
+                "{under:?}"
+            );
+        }
     }
 }
