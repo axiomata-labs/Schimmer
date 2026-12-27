@@ -216,6 +216,8 @@ pub struct Store {
     pub markup: Markup,
     pub markup_open: bool,
     pub markup_asks: bool,
+    /// Whether the diagram of the Markdown sample stands open, large.
+    pub diagram_open: bool,
     /// The code of the Markdown sample that was followed last.
     pub followed: Option<String>,
     pub chosen_paths: Vec<SharedString>,
@@ -505,6 +507,7 @@ impl Store {
             markup: content::drawn_already(),
             markup_open: false,
             markup_asks: false,
+            diagram_open: false,
             followed: None,
             chosen_paths: Vec::new(),
             chat: vec![

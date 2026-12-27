@@ -9,10 +9,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{ChatAttachment, PIECE_GAP};
+use crate::parts::code_picture::CodePictures;
 use crate::parts::markdown::LeadingCode;
 use crate::parts::selecting::{Ground, Piece, area};
 use crate::parts::sought::marked_words;
-use crate::parts::{Markdown, Sought, grown, reading};
+use crate::parts::{CodePicture, Markdown, Sought, grown, reading};
 use crate::shell::Palette;
 
 /// The room between one message and the next, px.
@@ -56,6 +57,7 @@ pub struct ChatMessage {
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
     leading: Option<LeadingCode>,
+    pictures: Option<CodePictures>,
     named: bool,
     plain: bool,
     sought: Option<Sought>,
@@ -97,6 +99,7 @@ impl ChatMessage {
             copy: None,
             open: None,
             leading: None,
+            pictures: None,
             named: true,
             plain: false,
             sought: None,
@@ -167,6 +170,17 @@ impl ChatMessage {
         });
         self
     }
+
+    /// Blocks of code in it that the app has a picture for are shown as that picture, as [`Markdown::code_pictures`]
+    /// says; a [plain](Self::plain) message has none.
+    pub fn code_pictures(
+        mut self,
+        ask: impl Fn(&str, &str, &mut App) -> Option<CodePicture> + 'static,
+        open: impl Fn(&str, &str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.pictures = Some(CodePictures::new(ask, open));
+        self
+    }
 }
 
 impl RenderOnce for ChatMessage {
@@ -195,6 +209,7 @@ impl RenderOnce for ChatMessage {
                     words.on_link(move |address, window, cx| open(address, window, cx))
                 })
                 .when_some(self.leading, Markdown::leading_code)
+                .when_some(self.pictures, Markdown::pictured)
                 .when_some(self.sought, Markdown::found)
                 .into_any_element()
         });

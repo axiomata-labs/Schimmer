@@ -50,7 +50,8 @@ shows every part in its states with its code — each sample's body is the code 
   size of its own (`Reading`, `parts/reading.rs`; what opens out of it is wrapped in `reading::interface`) and a picker
   of typefaces (`FontPicker`, from `font::families`), pictures that open in a light box an app may also open itself
   (`LightBox`, `parts/light_box.rs`: zoomed, moved and gone through by keys, wheel, trackpad and hand, with keys of the
-  app's own), code in a sentence that is a link where the app knows where it leads (`Markdown::on_code`), a picture to
+  app's own), code in a sentence that is a link where the app knows where it leads (`Markdown::on_code`), a block of
+  code shown as the picture an app has for it (`Markdown::code_pictures`, `CodePicture`), a picture to
   crop (`ImageCrop`), one to draw on (`ImageMarkup`, `parts/markup/`: in the light box's room; what is drawn is a value,
   `Markup`, which an app paints into the picture's pixels without a window, `Markup::draw_on`), scatter charts and
   heatmaps, a file's changes (`DiffView`, those of several under each file's name, `DiffRow::File`; long lines scrolled

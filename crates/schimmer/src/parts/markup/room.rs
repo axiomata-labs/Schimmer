@@ -15,7 +15,7 @@ use super::hand::{Hand, Kept};
 use super::marks::{MarkColour, MarkShape, Markup};
 use super::outline::Sizes;
 use super::sight::{Sight, on_screen, paint, paint_cross};
-use super::sign::{CLEAR, Sign};
+use super::sign::CLEAR;
 use super::stage::{Drawn, Stage, Tool};
 use crate::formats;
 use crate::parts::intercept::intercept_keys;
@@ -26,6 +26,7 @@ use crate::parts::light_box::{
 use crate::parts::picture::{Fit, Shown, framed};
 use crate::parts::popover::turned;
 use crate::parts::reading::{interface, interface_px};
+use crate::parts::sign::{Sign, TOOL_SIGN};
 use crate::parts::{CONTROL_HEIGHT, TextField, grown};
 use crate::shell::{Palette, SLAB_RADIUS, hold_still};
 use crate::undo::{Redo, Undo};
@@ -301,7 +302,7 @@ impl Hand {
             cx,
         )
         .size(grown(KEY))
-        .child(sign.drawn(ink))
+        .child(sign.drawn(TOOL_SIGN, ink))
         .into_any_element()
     }
 

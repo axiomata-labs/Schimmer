@@ -309,6 +309,8 @@ pub struct CodeView {
     flat: bool,
     sought: Option<Sought>,
     begins: Piece,
+    /// What stands in its corner under the copy key.
+    under_copy: Option<AnyElement>,
 }
 
 impl CodeView {
@@ -322,6 +324,7 @@ impl CodeView {
             flat: false,
             sought: None,
             begins: Piece::default(),
+            under_copy: None,
         }
     }
 
@@ -329,6 +332,12 @@ impl CodeView {
     /// does not count.
     pub(super) fn begins(mut self, piece: Piece) -> Self {
         self.begins = piece;
+        self
+    }
+
+    /// A key, or a sign as large, in its corner under the copy key.
+    pub(super) fn under_copy(mut self, key: impl IntoElement) -> Self {
+        self.under_copy = Some(key.into_any_element());
         self
     }
 
@@ -358,6 +367,69 @@ impl CodeView {
     }
 }
 
+/// The lines of `code` as they are copied, the first joined to what stands before it as `begins` says.
+pub(super) fn copied_lines(code: &str, begins: &Piece) -> impl Iterator<Item = Piece> {
+    code.split('\n').enumerate().map(|(index, line)| Piece {
+        text: line.to_string().into(),
+        ..if index == 0 {
+            begins.clone()
+        } else {
+            Piece {
+                joint: Joint::Line,
+                ..Piece::default()
+            }
+        }
+    })
+}
+
+/// The ground of a block of code, unless it lies `flat` on a sheet that is one: `shown` on it, which ends before the
+/// `keys` in its corner, one under the other.
+pub(super) fn on_ground(
+    id: ElementId,
+    flat: bool,
+    palette: &Palette,
+    shown: Stateful<Div>,
+    keys: Vec<AnyElement>,
+) -> AnyElement {
+    let view = div()
+        .id(id)
+        .relative()
+        .w_full()
+        .when(!flat, |view| {
+            view.rounded(grown(CODE_CORNER)).bg(palette.code_ground())
+        })
+        // A block lower than its keys would let them hang out of it; one key is as high as a line in its room.
+        .when(keys.len() > 1, |view| {
+            view.min_h(grown(CONTROL_HEIGHT * keys.len() as f32 + COPY_INSET * 2.))
+        })
+        .text_color(palette.ink)
+        .child(
+            shown
+                .when(!flat, |shown| shown.p(grown(CODE_PAD)))
+                .when(!keys.is_empty(), |shown| {
+                    shown.mr(grown(CONTROL_HEIGHT + COPY_INSET))
+                }),
+        )
+        .when(!keys.is_empty(), |view| {
+            view.child(
+                div()
+                    .absolute()
+                    .top(grown(COPY_INSET))
+                    .right(grown(COPY_INSET))
+                    .flex()
+                    .flex_col()
+                    .debug_selector(|| "code-keys".into())
+                    .children(keys),
+            )
+        });
+    // On its own ground, the keys draw in the ground's palette too.
+    if flat {
+        view.into_any_element()
+    } else {
+        OnCode::new(view).into_any_element()
+    }
+}
+
 impl RenderOnce for CodeView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         // On a sheet that is the ground already the sheet's ink reads; on its own ground, the app's scheme of code.
@@ -375,10 +447,10 @@ impl RenderOnce for CodeView {
             .unwrap_or_default();
         // Each line is drawn on its own, with the pieces that fall in it.
         let mut start = 0;
-        let lines: Vec<AnyElement> = code
-            .split('\n')
+        let lines: Vec<AnyElement> = copied_lines(code, &self.begins)
             .enumerate()
-            .map(|(index, line)| {
+            .map(|(index, piece)| {
+                let line = piece.text.clone();
                 let range = start..start + line.len();
                 start = range.end + 1;
                 let highlights: Vec<(Range<usize>, HighlightStyle)> = found
@@ -396,30 +468,21 @@ impl RenderOnce for CodeView {
                     .collect();
                 let marks = marks.in_line(&range);
                 // An empty line keeps its height.
-                let shown = if line.is_empty() { " " } else { line };
-                let styled = StyledText::new(shown.to_string())
-                    .with_highlights(marks.over(highlights, &palette));
+                let shown = if line.is_empty() {
+                    " ".into()
+                } else {
+                    line.clone()
+                };
+                let styled =
+                    StyledText::new(shown).with_highlights(marks.over(highlights, &palette));
                 let telling = marks.telling(styled.layout());
                 let layout = styled.layout().clone();
-                let text = line.to_string().into();
-                let piece = if index == 0 {
-                    Piece {
-                        text,
-                        ..self.begins.clone()
-                    }
-                } else {
-                    Piece {
-                        text,
-                        joint: Joint::Line,
-                        ..Piece::default()
-                    }
-                };
                 // Each line is read as words: a screen reader hears no drawn text by itself.
                 div()
                     .id(index)
                     .relative()
                     .role(Role::Label)
-                    .aria_value(SharedString::from(line.to_string()))
+                    .aria_value(line)
                     .whitespace_nowrap()
                     .child(choosable(styled, &layout, Breaks::default(), piece))
                     .children(telling)
@@ -428,48 +491,21 @@ impl RenderOnce for CodeView {
             .collect();
         let copy = self.copy.map(|(name, done)| {
             CopyKey::new((self.id.clone(), "copy"), self.code.clone(), name, done)
+                .into_any_element()
         });
-        let view = div()
-            .id(self.id.clone())
-            .relative()
-            .w_full()
-            .when(!self.flat, |view| {
-                view.rounded(grown(CODE_CORNER)).bg(palette.code_ground())
-            })
-            .text_color(palette.ink)
-            .child(
-                div()
-                    .id((self.id, "lines"))
-                    .overflow_x_scroll()
-                    .when(!self.flat, |lines| lines.p(grown(CODE_PAD)))
-                    // A long line ends before the copy key and scrolls there, rather than running under it.
-                    .when(copy.is_some(), |lines| {
-                        lines.mr(grown(CONTROL_HEIGHT + COPY_INSET))
-                    })
-                    .debug_selector(|| "code-lines".into())
-                    .font_family(mono)
-                    .text_sm()
-                    .flex()
-                    .flex_col()
-                    .gap(grown(LINE_GAP))
-                    .children(lines),
-            )
-            .when_some(copy, |view, copy| {
-                view.child(
-                    div()
-                        .absolute()
-                        .top(grown(COPY_INSET))
-                        .right(grown(COPY_INSET))
-                        .debug_selector(|| "code-copy".into())
-                        .child(copy),
-                )
-            });
-        // On its own ground, the copy key draws in the ground's palette too.
-        if self.flat {
-            view.into_any_element()
-        } else {
-            OnCode::new(view).into_any_element()
-        }
+        let shown = div()
+            .id((self.id.clone(), "lines"))
+            // A long line scrolls, rather than running under the keys.
+            .overflow_x_scroll()
+            .debug_selector(|| "code-lines".into())
+            .font_family(mono)
+            .text_sm()
+            .flex()
+            .flex_col()
+            .gap(grown(LINE_GAP))
+            .children(lines);
+        let keys = copy.into_iter().chain(self.under_copy).collect();
+        on_ground(self.id, self.flat, &palette, shown, keys)
     }
 }
 
@@ -505,7 +541,7 @@ mod tests {
         let mut visual = VisualTestContext::from_window(window, cx);
         visual.run_until_parked();
         let lines = visual.debug_bounds("code-lines").expect("they are drawn");
-        let copy = visual.debug_bounds("code-copy").expect("it is drawn");
+        let copy = visual.debug_bounds("code-keys").expect("it is drawn");
         assert!(lines.right() <= copy.left(), "{lines:?} {copy:?}");
         assert!(copy.right() <= px(300.));
     }

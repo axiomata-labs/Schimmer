@@ -14,6 +14,7 @@ use gpui_kit::*;
 use super::{
     CONTROL_HEIGHT, DIP, DISABLED, HOVER_VEIL, Inert as _, PRESS_VEIL, PRIMARY_HEIGHT, focus_of,
     grown,
+    sign::{KEY_SIGN, Sign},
 };
 use crate::ring::KeyedRing as _;
 use crate::shell::{Palette, ink_on, light_ground};
@@ -60,6 +61,8 @@ pub struct Key {
     id: ElementId,
     label: SharedString,
     icon: Option<IconName>,
+    /// A sign drawn by Schimmer, in place of the icon.
+    sign: Option<Sign>,
     tooltip: Option<SharedString>,
     /// The keys that do the same, shown in the tooltip.
     tooltip_keys: Option<SharedString>,
@@ -99,6 +102,7 @@ impl Key {
             id: id.into(),
             label: label.into(),
             icon: None,
+            sign: None,
             tooltip: None,
             tooltip_keys: None,
             kind: Kind::Plain,
@@ -187,6 +191,19 @@ impl Key {
             icon: Some(icon),
             tooltip: Some(name.into()),
             tooltip_keys: None,
+            ..Self::new(id, SharedString::default())
+        }
+    }
+
+    /// [`Self::icon_only`] with a sign drawn by Schimmer.
+    pub(super) fn sign_only(
+        id: impl Into<ElementId>,
+        sign: Sign,
+        name: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            sign: Some(sign),
+            tooltip: Some(name.into()),
             ..Self::new(id, SharedString::default())
         }
     }
@@ -422,6 +439,7 @@ impl RenderOnce for Key {
             })
             .keyed_ring(focused, window, cx)
             .children(self.icon.map(|icon| Icon::new(icon).small()))
+            .children(self.sign.map(|sign| sign.drawn(KEY_SIGN, ink)))
             .map(|key| {
                 let trail = self.trail.map(|icon| {
                     let icon = Icon::new(icon);

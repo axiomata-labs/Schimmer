@@ -17,7 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::message::MESSAGE_GAP;
-use crate::parts::selecting::{Ground, entry, scrolled_area};
+use crate::parts::selecting::{Ground, entry, only_read, scrolled_area};
 use crate::parts::space::{
     SCROLL_STEP, Told, at_end, dressed, end_key, has_room_for_the_end_key, offset_showing,
     seen_well, telling_the_end,
@@ -604,9 +604,11 @@ impl RenderOnce for ChatHistory {
                                 }
                                 // What is chosen and was never drawn says its words here: those a choice went over in
                                 // a jump. They are asked for, not laid out, so it takes a moment for thousands, too.
-                                for index in ground.unread() {
-                                    line(index, window, cx).request_layout(window, cx);
-                                }
+                                only_read(cx, |cx| {
+                                    for index in ground.unread() {
+                                        line(index, window, cx).request_layout(window, cx);
+                                    }
+                                });
                             },
                             |_, (), _, _| {},
                         )

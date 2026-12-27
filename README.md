@@ -42,6 +42,9 @@ a key to an editor's surface.
   - Charts, Markdown and code, a media player, a colour picker, a picture to crop, and a plane that zooms. Links are
     gone through with the arrows and heard by a screen reader, and so is code in a sentence that leads somewhere — the
     app says which and where (`Markdown::on_code`).
+  - A block of code shown as the picture an app draws from it — a diagram, a formula (`Markdown::code_pictures`, in a
+    conversation too): in its own size and never higher than its place allows, large by a click, its code by a key and
+    in what is copied. Schimmer knows no such language: the app hands in the picture.
   - Pictures alone or in a set, opening large in a light box (`LightBox`) that zooms and goes through them by keys,
     wheel, trackpad and hand; an app opens one itself over its own list and gives it keys of its own.
   - A picture to draw on (`ImageMarkup`): a line by hand, an arrow, a rectangle and words in four colours, by hand or
@@ -151,6 +154,8 @@ The larger parts from the catalog, each in one of its states and with its code.
 | **File** — its lines with their numbers, those an app asks for marked. | **File, searched** — the view goes to the place itself, down and across. |
 | ![A picture to draw on: dunes with words and an arrow in red and a rectangle in yellow, the tools and colours under it, the steps, the zoom and Done over it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/markup.png) | ![A diff of several files in the light theme: over each file's changes its folder in pale and its name in strong letters](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/diff-files.png) |
 | **Drawing on a picture** — to show what is meant; the app paints the marks into the picture's own pixels. | **Diff, several files** — each under its name, which stays whole where its folder has no room. |
+| ![Words in Markdown and between them a diagram on the ground of a block of code, in the light theme: four boxes with arrows, and at the side the keys that copy its code and show it](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/code-picture.png) | ![Two blocks of code: one with a quiet sign at its side while its picture is drawn, one with a line under it that says why there is none](https://raw.githubusercontent.com/axiomata-labs/Schimmer/main/docs/images/code-picture-under-way.png) |
+| **Code as a picture** — a diagram the app drew from a block of code; a key shows the code, a click opens it. | **Pictures under way** — the code stands there until its picture comes, or with why there is none. |
 
 The rail folds to its icons, by its arrow or with ⌘0, and where the window grows narrow:
 
@@ -206,7 +211,7 @@ version:
 
 ```toml
 [dependencies]
-schimmer = { version = "0.6", features = ["editor", "terminal"] }
+schimmer = { version = "0.7", features = ["editor", "terminal"] }
 gpui-kit = "=0.13.0"
 ```
 

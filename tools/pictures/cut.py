@@ -69,6 +69,8 @@ GALLERY = [
     "chat-long",
     "diff-long",
     "diff-files",
+    "code-picture",
+    "code-picture-under-way",
     "steps",
     "graph",
     "network",

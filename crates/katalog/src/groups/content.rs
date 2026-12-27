@@ -1,6 +1,7 @@
 //! Text, content and charts.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
@@ -8,11 +9,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use schimmer::parts::{
     BarChart, BoxNames, Carousel, ChatAsk, ChatAttachment, ChatFile, ChatHistory, ChatInput,
-    ChatLog, ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodeView, CopyKey,
-    Dialog, DropdownKey, FontPicker, Gauge, Heatmap, ImageMarkup, Key, LightBox, LineChart, Mark,
-    MarkColour, MarkShape, Markdown, Markup, MediaNames, MediaPlayer, MenuItem, Pictures, PieChart,
-    Points, Reading, ScatterChart, ScrollArea, SearchField, Selectable, Series, Sought, Sparkline,
-    StepState, WorkStep, WorkSteps, grown, into_sight, words as read,
+    ChatLog, ChatMessage, ChatQueued, ChatSuggestion, ChatWriting, Choice, CodePicture, CodeView,
+    CopyKey, Dialog, DropdownKey, FontPicker, Gauge, Heatmap, ImageMarkup, Key, LightBox,
+    LineChart, Mark, MarkColour, MarkShape, Markdown, Markup, MediaNames, MediaPlayer, MenuItem,
+    Pictures, PieChart, Points, Reading, ScatterChart, ScrollArea, SearchField, Selectable, Series,
+    Sought, Sparkline, StepState, WorkStep, WorkSteps, grown, into_sight, words as read,
 };
 use schimmer::shell::Palette;
 
@@ -30,11 +31,14 @@ pub fn group() -> Group {
                 title: "Markdown",
                 about: "GFM, drawn by Schimmer; links with the Tab key, ← → and Enter. Where the app wants it, its \
                         text is chosen with the pointer, over paragraphs, lists, tables and code, and ⌘C copies it. \
-                        Code in a sentence is a link where the app knows where it leads.",
+                        Code in a sentence is a link where the app knows where it leads, and a block of code is a \
+                        picture where the app has drawn one: a click opens it, a key shows its code.",
                 states: vec![
                     state!("Text", markdown),
                     state!("Text to choose", markdown_to_choose),
                     state!("Code that leads somewhere", markdown_with_leading_code),
+                    state!("Code as a picture", markdown_with_pictures),
+                    state!("Pictures under way", markdown_with_pictures_under_way),
                 ],
             },
             Entry {
@@ -157,6 +161,70 @@ fn markdown_with_leading_code(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElem
         .child(words)
         .children(followed.map(|code| read("followed", format!("Opened: {code}"))))
         .into_any_element()
+}
+
+/// The picture of the diagram in the samples, with `ink` for its lines and words, and its size.
+fn diagram(ink: Hsla) -> (Arc<Image>, Size<f32>) {
+    let ink = Rgba::from(ink);
+    let [red, green, blue] = [ink.r, ink.g, ink.b].map(|part| (part * 255.).round() as u8);
+    let drawn = include_str!("../../pictures/diagram.svg")
+        .replace("INK", &format!("#{red:02x}{green:02x}{blue:02x}"));
+    let image = Image::from_bytes(ImageFormat::Svg, drawn.into_bytes());
+    (Arc::new(image), size(440., 176.))
+}
+
+fn markdown_with_pictures(ctx: &Ctx, _: &mut Window, cx: &mut App) -> AnyElement {
+    let show = ctx.set(|store, open| store.diagram_open = open);
+    let close = show.clone();
+    let name = "From a block of code to its picture";
+    // An app draws it in the background when it is asked for the first time; here it is there already.
+    let (picture, size) = diagram(Palette::of(cx).ink);
+    let large = LightBox::new("diagram-large")
+        .picture(picture.clone(), name, None)
+        .open(ctx.store.diagram_open)
+        .on_close(move |_, cx| close(false, cx));
+    let words = Markdown::new(
+        "pictured",
+        concat!(
+            "Each block is asked for as it is drawn:\n\n```mermaid\ngraph LR\n  A[Write code] --> B{Known?}\n",
+            "  B -->|yes| C[Show it]\n  B -->|no| D[Draw it]\n  D --> C\n```\n\nWhat the app draws once is kept.",
+        ),
+    )
+    .copy("Copy", "Copied")
+    .code_pictures(
+        move |language, _, _| {
+            (language == "mermaid")
+                .then(|| CodePicture::drawn(picture.clone(), size.width, size.height, name))
+        },
+        move |_, _, _, cx| show(true, cx),
+    );
+    div()
+        .w(grown(520.))
+        .child(Selectable::new("choosing-pictured", words))
+        .child(large)
+        .into_any_element()
+}
+
+fn markdown_with_pictures_under_way(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let words = Markdown::new(
+        "under-way",
+        concat!(
+            "Still being drawn:\n\n```mermaid\ngraph LR\n  A --> B\n  B --> C\n```\n\nNot to be drawn:\n\n",
+            "```mermaid\ngraph LR\n  A -->\n```",
+        ),
+    )
+    .copy("Copy", "Copied")
+    .code_pictures(
+        |_, code, _| {
+            Some(if code.contains("B --> C") {
+                CodePicture::Drawing
+            } else {
+                CodePicture::Failed("Line 2: an arrow leads nowhere.".into())
+            })
+        },
+        |_, _, _, _| {},
+    );
+    div().w(grown(520.)).child(words).into_any_element()
 }
 
 fn markdown_to_choose(_: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

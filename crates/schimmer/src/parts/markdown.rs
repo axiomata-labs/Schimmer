@@ -4,7 +4,7 @@
 //! tree is drawn here. A paragraph that holds links is one stop for the Tab key: ← → light one of its links, Enter
 //! or Space open it, as a click does — in the system's browser for the web and mail only, unless the app says
 //! otherwise ([`Markdown::on_link`]). Code among the words is a link too where the app knows where it leads
-//! ([`Markdown::on_code`]).
+//! ([`Markdown::on_code`]), and a block of it is a picture where the app has one for it ([`Markdown::code_pictures`]).
 //!
 //! This is the first step of the family's reader of Markdown (card #212, board #8 card #84): style rules in layers
 //! over the roles — a reader's wishes are settings, not a theme —, a model of the document a browser can write into,
@@ -22,9 +22,10 @@ use markdown::mdast::{AlignKind, Code, Node};
 use markdown::{ParseOptions, to_mdast};
 
 use super::breaks::{Breaks, LinkedWords};
-use super::selecting::{Joint, Piece, choosable, is_choosing};
+use super::code_picture::{CodePictures, PicturedCode};
+use super::selecting::{Joint, Piece, choosable, is_choosing, is_only_read};
 use super::sought::{Hits, marked_words, place_of};
-use super::{CodeView, Sought, grown, line, reading};
+use super::{CodePicture, CodeView, Sought, grown, line, reading};
 use crate::ring::KeyedRing as _;
 use crate::shell::Palette;
 
@@ -63,6 +64,7 @@ pub struct Markdown {
     copy: Option<(SharedString, SharedString)>,
     open: Option<Opened>,
     leading: Option<LeadingCode>,
+    pictures: Option<CodePictures>,
     flat_code: bool,
     small: bool,
     sought: Option<Sought>,
@@ -77,6 +79,7 @@ impl Markdown {
             copy: None,
             open: None,
             leading: None,
+            pictures: None,
             flat_code: false,
             small: false,
             sought: None,
@@ -153,6 +156,41 @@ impl Markdown {
 
     pub(super) fn leading_code(mut self, leading: LeadingCode) -> Self {
         self.leading = Some(leading);
+        self
+    }
+
+    /// Blocks of code the app has a picture for are shown as that picture: a diagram drawn from what is written there,
+    /// a formula. `ask` gets a block's language and its code, and answers what the app has ([`CodePicture`]) — none,
+    /// and the block stays as it is. It is asked in every frame that draws the block, so it answers from what is at
+    /// hand; at the first time the app may begin to draw, away from the thread that asks, and once it is done lets its
+    /// view be drawn again. It is asked only for blocks that name their language and are written to their end: not for
+    /// one that still grows in an answer under way. In a long conversation ([`ChatHistory`](super::ChatHistory)) only
+    /// the messages in sight and next to it ask.
+    ///
+    /// The picture is as large as it is, at most as wide as the text and as high as three fifths of the window. A key
+    /// in its corner shows its code and the picture again — for as long as the block is in sight —, the key of
+    /// [`Self::copy`] copies the code, and so does text chosen over it. A click, Enter or Space hand its language and
+    /// code to `open`: the app shows it large, in a [`LightBox`](super::LightBox) for example. While something is
+    /// looked for ([`Self::found`]), a block that has it in its code shows the code.
+    ///
+    /// ```
+    /// use schimmer::parts::{CodePicture, Markdown};
+    ///
+    /// Markdown::new("answer", "```mermaid\ngraph LR; A --> B\n```").code_pictures(
+    ///     |language, _code, _cx| (language == "mermaid").then_some(CodePicture::Drawing),
+    ///     |_language, code, _, _| println!("{code}"),
+    /// );
+    /// ```
+    pub fn code_pictures(
+        self,
+        ask: impl Fn(&str, &str, &mut App) -> Option<CodePicture> + 'static,
+        open: impl Fn(&str, &str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.pictured(CodePictures::new(ask, open))
+    }
+
+    pub(super) fn pictured(mut self, pictures: CodePictures) -> Self {
+        self.pictures = Some(pictures);
         self
     }
 }
@@ -381,6 +419,39 @@ fn code_shown(code: &Code) -> &str {
     code.value.trim_end_matches('\n')
 }
 
+/// Whether the block `code` of `source` is written to its end: its fence is closed, or something stands after it.
+fn is_written(source: &str, code: &Code) -> bool {
+    let Some(position) = &code.position else {
+        return true;
+    };
+    let (from, to) = (position.start.offset, position.end.offset);
+    // The sign of a quote alone is the line that is written next, still in the block.
+    let quoted = |letter: char| letter.is_whitespace() || letter == '>';
+    if source
+        .get(to..)
+        .is_some_and(|rest| !rest.trim_matches(quoted).is_empty())
+    {
+        return true;
+    }
+    let mut lines = source.get(from..to).unwrap_or_default().lines();
+    let count = lines.clone().count();
+    let fence = lines.next().unwrap_or_default().trim_start();
+    let Some(sign @ ('`' | '~')) = fence.chars().next() else {
+        return false;
+    };
+    let length = fence.chars().take_while(|letter| *letter == sign).count();
+    let closes = lines.last().is_some_and(|last| {
+        let last = last.trim_matches(quoted);
+        last.len() >= length && last.chars().all(|letter| letter == sign)
+    });
+    // What only looks like the closing fence — it stands in too far, or has no quote round it — is one of the lines.
+    let written = match code.value.as_str() {
+        "" => 0,
+        value => value.split('\n').count(),
+    };
+    closes && count >= written + 2
+}
+
 /// The texts of `nodes` in the order [`Drawing::blocks`] draws them, each looked through by itself.
 fn texts_of(nodes: &[Node], texts: &mut Vec<String>) {
     for node in nodes {
@@ -471,6 +542,8 @@ struct Drawing<'a> {
     copy: Option<(SharedString, SharedString)>,
     open: Opened,
     leading: Option<LeadingCode>,
+    pictures: Option<CodePictures>,
+    source: SharedString,
     flat_code: bool,
     small: bool,
     /// Counts the blocks drawn: each gets an id of its own.
@@ -773,22 +846,7 @@ impl Drawing<'_> {
                     .children(blocks)
                     .into_any_element()
             }
-            Node::Code(code) => {
-                let id = self.next_id("code");
-                let sought = self.sought.as_ref().map(|sought| sought.after(self.hits));
-                // The code draws its places itself; here they are only counted.
-                self.marks(code_shown(code));
-                let begins = self.piece(SharedString::default());
-                CodeView::new(id, code.value.clone())
-                    .begins(begins)
-                    .when_some(sought, CodeView::found)
-                    .language(code.lang.clone().unwrap_or_default())
-                    .flat(self.flat_code)
-                    .when_some(self.copy.clone(), |view, (name, done)| {
-                        view.copy(name, done)
-                    })
-                    .into_any_element()
-            }
+            Node::Code(code) => self.code(code, cx),
             Node::ThematicBreak(_) => div()
                 .h(grown(RULE))
                 .w_full()
@@ -816,6 +874,45 @@ impl Drawing<'_> {
                     .into_any_element()
             }
         })
+    }
+
+    /// A block of code, or the picture the app has for it.
+    fn code(&mut self, block: &Code, cx: &mut App) -> AnyElement {
+        let id = self.next_id("code");
+        let sought = self.sought.as_ref().map(|sought| sought.after(self.hits));
+        // The code draws its places itself; here they are only counted.
+        let found = self.marks(code_shown(block)).count() > 0;
+        let begins = self.piece(SharedString::default());
+        let code = SharedString::from(block.value.clone());
+        let language = SharedString::from(block.lang.clone().unwrap_or_default());
+        let view = CodeView::new(id.clone(), code.clone())
+            .begins(begins.clone())
+            .when_some(sought, CodeView::found)
+            .language(language.clone())
+            .flat(self.flat_code)
+            .when_some(self.copy.clone(), |view, (name, done)| {
+                view.copy(name, done)
+            });
+        let Some(pictures) = self.pictures.clone() else {
+            return view.into_any_element();
+        };
+        // Its code is as good where it is only copied, and an app begins to draw what it is asked for.
+        let shown = !is_only_read(cx);
+        let asks = shown && !language.is_empty() && is_written(&self.source, block);
+        let picture = asks.then(|| pictures.ask(&language, &code, cx)).flatten();
+        PicturedCode {
+            id,
+            language,
+            code,
+            picture,
+            pictures,
+            found,
+            begins,
+            copy: self.copy.clone(),
+            flat: self.flat_code,
+            view,
+        }
+        .into_any_element()
     }
 
     /// A table of `rows`, the first its head, each column aligned as `align` says.
@@ -917,6 +1014,8 @@ impl RenderOnce for Markdown {
             copy: self.copy,
             open,
             leading: self.leading,
+            pictures: self.pictures,
+            source: self.source.clone(),
             flat_code: self.flat_code,
             small: self.small,
             count: 0,

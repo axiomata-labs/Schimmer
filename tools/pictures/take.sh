@@ -70,6 +70,8 @@ shot markup --entry "Draw on a picture" --drag 320,264,320,264 --keys "+ +" $WID
 shot diff-files --light --entry Diff --state "Several files" --drag 700,330,700,330 \
     --keys "pagedown down down down down down down down down" $WIDE
 shot pictures --light --entry Pictures --state "A set" $WIDE
+shot code-picture --light --entry Markdown --state "Code as a picture" $WIDE
+shot code-picture-under-way --entry Markdown --state "Pictures under way" $WIDE
 shot file --entry File --state Marked $WIDE
 shot file-searched --light --entry File --state Searched $WIDE
 

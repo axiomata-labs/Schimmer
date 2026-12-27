@@ -247,6 +247,10 @@ red, are kept as the run's artifact.
   shown; for one still waited for, GPUI asks at the end of its wait whether the pointer is within the element's
   bounds, not what lies on top. So `Tip` draws nothing while a menu is open in its window (`menu::menu_open`; seen in
   Glut, 2026-12-22). A tooltip an app draws itself, without `Tip`, still comes.
+- **What is kept by an id is lost where another part draws it.** A `RenderOnce` part puts its type's name into the
+  path GPUI keeps state under, so a key drawn once by `CodeView` and once by the part round it has two focuses, though
+  its id is the same: pressed, it lost the focus as the code gave way to a picture. The outer part calls the inner
+  one's `RenderOnce::render` itself instead of holding it as a child (`parts/code_picture.rs`).
 - **Words in a flex row do not wrap in a tooltip without `min_w_0`.** GPUI lays a tooltip out at its least width, and
   the least width of words is their whole line: past the sheet's `max_w` they ran out of it (`parts/tip.rs`).
 - **A scroller counts an absolute child too, and adds its padding to it.** The marker under a menu's light filled the

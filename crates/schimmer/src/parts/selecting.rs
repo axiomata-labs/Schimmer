@@ -6,10 +6,12 @@
 //! beginning of a selection stays where it was when it is scrolled out of sight and its message not drawn any longer
 //! ([`super::ChatHistory`]).
 //!
-//! A part whose words can be chosen lays them out in [`choosable`]; outside an area that changes nothing.
+//! A part whose words can be chosen lays them out in [`choosable`], and a picture that stands for words in [`whole`];
+//! outside an area that changes nothing.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::panic::Location;
 use std::rc::Rc;
 
@@ -94,12 +96,19 @@ fn place_in(key: u64) -> (usize, usize, usize) {
     )
 }
 
+/// Which letter of its text a place in a run is.
+enum Letters {
+    /// The one `layout` sets there, with the signs of the breaks in it.
+    Set(TextLayout, Rc<Breaks>),
+    /// The first, wherever in it: a half of what is chosen as a whole ([`whole`]).
+    First,
+}
+
 /// A text as it stands in this frame.
 struct Run {
     name: usize,
     piece: usize,
-    layout: TextLayout,
-    breaks: Rc<Breaks>,
+    letters: Letters,
     /// Where it is to be seen: a line of code goes on under the edge of its block.
     bounds: Bounds<Pixels>,
 }
@@ -135,6 +144,24 @@ pub(super) struct Ground {
 struct Around(Vec<Rc<Ground>>);
 
 impl Global for Around {}
+
+/// Whether what is laid out now only says its words and is not shown ([`only_read`]).
+#[derive(Default)]
+struct OnlyRead(bool);
+
+impl Global for OnlyRead {}
+
+/// Lays out by `read` what is not shown but copied: a part in it asks its app for nothing it would only show.
+pub(super) fn only_read(cx: &mut App, read: impl FnOnce(&mut App)) {
+    cx.default_global::<OnlyRead>().0 = true;
+    read(cx);
+    cx.default_global::<OnlyRead>().0 = false;
+}
+
+/// Whether what is laid out now is only read ([`only_read`]).
+pub(super) fn is_only_read(cx: &App) -> bool {
+    cx.try_global::<OnlyRead>().is_some_and(|read| read.0)
+}
 
 /// The entry of an area that is only one.
 const WHOLE: &str = "whole";
@@ -269,7 +296,10 @@ impl Ground {
                 away(bounds.left(), bounds.right(), position.x),
             )
         })?;
-        let at = run.breaks.given(letter_at(&run.layout, position));
+        let at = match &run.letters {
+            Letters::Set(layout, breaks) => breaks.given(letter_at(layout, position)),
+            Letters::First => 0,
+        };
         let length = self
             .pieces
             .borrow()
@@ -420,12 +450,14 @@ impl Ground {
             .runs
             .borrow()
             .iter()
-            .map(|run| {
-                let drawn = SharedString::from(run.layout.text());
-                (
-                    run.bounds,
-                    TextSelectionRun::new(drawn, run.layout.clone(), run.bounds),
-                )
+            .filter_map(|run| {
+                // What is no text has no words to choose by a double click.
+                let Letters::Set(layout, _) = &run.letters else {
+                    return None;
+                };
+                let drawn = SharedString::from(layout.text());
+                let told = TextSelectionRun::new(drawn, layout.clone(), run.bounds);
+                Some((run.bounds, told))
             })
             .unzip();
         // Areas one under the other are read from the top; the number begins far above any window.
@@ -591,8 +623,7 @@ impl Element for Choosable {
             ground.runs.borrow_mut().push(Run {
                 name: *name,
                 piece: *piece,
-                layout: self.layout.clone(),
-                breaks: Rc::clone(&self.breaks),
+                letters: Letters::Set(self.layout.clone(), Rc::clone(&self.breaks)),
                 bounds: bounds.intersect(&window.content_mask().bounds),
             });
         }
@@ -626,6 +657,109 @@ impl Element for Choosable {
             }
         }
         self.child.paint(window, cx);
+    }
+}
+
+/// Something that is no text but stands for one, chosen as a whole or not at all.
+struct Whole {
+    child: AnyElement,
+    pieces: Vec<Piece>,
+}
+
+/// `child`, a picture that stands for the text of `pieces`: chosen over its middle, all of it is, and copied as they
+/// are. They are as many as where the text itself is drawn, so that what is chosen after it stays so when the one
+/// takes the place of the other.
+pub(super) fn whole(child: impl IntoElement, pieces: Vec<Piece>) -> AnyElement {
+    Whole {
+        child: child.into_any_element(),
+        pieces,
+    }
+    .into_any_element()
+}
+
+impl Element for Whole {
+    /// The area it stands in, its entry's name there and the numbers of its texts.
+    type RequestLayoutState = Option<(Rc<Ground>, usize, Range<usize>)>;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let ground = cx
+            .try_global::<Around>()
+            .and_then(|around| around.0.last().cloned());
+        let taken = ground.and_then(|ground| {
+            let numbers = self.pieces.iter().map(|piece| ground.takes(piece.clone()));
+            let (names, numbers): (Vec<_>, Vec<_>) = numbers.unzip();
+            let (first, last) = (*numbers.first()?, *numbers.last()?);
+            Some((ground, *names.first()?, first..last + 1))
+        });
+        (self.child.request_layout(window, cx), taken)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        taken: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+        if let Some((ground, name, pieces)) = taken {
+            let seen = window.content_mask().bounds;
+            let half = size(bounds.size.width, bounds.size.height / 2.);
+            let lower = bounds.origin + point(Pixels::ZERO, half.height);
+            // Its upper half is the place before it, its lower half the one before the text after it.
+            for (origin, piece) in [(bounds.origin, pieces.start), (lower, pieces.end)] {
+                ground.runs.borrow_mut().push(Run {
+                    name: *name,
+                    piece,
+                    letters: Letters::First,
+                    bounds: Bounds::new(origin, half).intersect(&seen),
+                });
+            }
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        taken: &mut Self::RequestLayoutState,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+        let chosen = taken.as_ref().is_some_and(|(ground, name, pieces)| {
+            let entry = ground.entries.borrow().get(name).copied();
+            entry.is_some_and(|entry| {
+                pieces.clone().zip(&self.pieces).any(|(number, piece)| {
+                    ground
+                        .within(entry, number, piece.text.len())
+                        .is_some_and(|(from, to)| from < to)
+                })
+            })
+        });
+        if chosen {
+            // Over it, not under it as with words: a picture may have a ground of its own.
+            window.paint_quad(fill(bounds, Palette::of(cx).ink.opacity(CHOSEN_WASH)));
+        }
     }
 }
 
