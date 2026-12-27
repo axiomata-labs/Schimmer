@@ -125,7 +125,8 @@ impl Markup {
     /// multiplied by that (`RgbaImage` of the crate `image` holds them so). Pixels it does not touch stay as they are.
     ///
     /// It needs no window and takes its time with a large picture: an app calls it off the thread that draws. Words
-    /// with letters Inter does not have make it read the system's typefaces, once for the app.
+    /// with letters Inter does not have make it read the system's typefaces, once for the app; a letter none of them has
+    /// is an empty box.
     ///
     /// # Errors
     /// Where `pixels` are not as many as the picture has, or there is no memory for them.

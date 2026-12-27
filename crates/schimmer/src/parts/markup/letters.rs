@@ -1,6 +1,6 @@
 //! Words made into outlines, the same for the window and for the picture's pixels: Inter's semibold, and for a letter
-//! it does not have a typeface of the system. A sign that is itself a picture — most coloured emoji — has no outline
-//! and stands for nothing.
+//! it does not have a typeface of the system. A letter none of them has is Inter's empty box. A sign that is itself a
+//! picture — most coloured emoji — has no outline and stands for nothing.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -38,7 +38,7 @@ pub(super) fn system_is_read() -> bool {
 pub(super) struct Letters {
     /// The outlines, in the order they are painted; the words begin at 0 on their baseline and run to the right.
     pub(super) paths: Vec<Path>,
-    /// Whether a letter waits for the system's typefaces ([`read_system`]) and is missing until then.
+    /// Whether a letter waits for the system's typefaces ([`read_system`]) and is a box until then.
     pub(super) waits: bool,
 }
 
@@ -144,13 +144,18 @@ mod tests {
 
     #[test]
     fn a_letter_inter_does_not_have_comes_from_the_system_once_it_is_read() {
-        let foreign = "上海";
         read_system();
-        let said = letters(foreign, 40.);
+        let said = letters("上海", 40.);
         assert!(!said.waits);
-        // A machine without a typeface for it, as a bare one that only builds, draws nothing: there is nothing to draw.
-        if let Some(path) = said.paths.first() {
-            assert!(path.bounds().width() > 40., "{:?}", path.bounds());
+        // No typeface has this sign: a box stands for it, and for the letters on a machine without one for them.
+        let boxes = letters("\u{10FFFD}\u{10FFFD}", 40.);
+        assert!(!boxes.paths.is_empty());
+        if said.paths != boxes.paths {
+            let bounds = said.paths[0].bounds();
+            assert!(
+                bounds.width() > 60.,
+                "two letters as wide as high: {bounds:?}"
+            );
         }
     }
 }
