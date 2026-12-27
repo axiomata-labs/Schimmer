@@ -11,6 +11,7 @@ use gpui_kit::base::{FocusTrapElement as _, Scrollbar};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::back::Back;
 use super::overlay::{HANG, SHEET_CORNER, WINDOW_ROOM, sheet};
 use super::reading::interface;
 use super::space::{dressed, scrolled_by};
@@ -39,37 +40,11 @@ pub(super) struct OverlayState {
     turning: Turning,
     pub(super) focus: FocusHandle,
     /// Where the focus was before it opened: it goes back there.
-    before: Option<FocusHandle>,
+    before: Back,
     /// Where what it hangs from stood when last laid out.
     at: Rc<Cell<Bounds<Pixels>>>,
     /// Whether the focus went into it since it opened: once it leaves, a popover asks to close.
     entered: bool,
-}
-
-/// The overlays that close in this frame: the focus each held, and where that was before it opened. A dialog that asked
-/// over a sheet and closes with it would hand the focus back into the sheet, which is going: it goes on to where the
-/// sheet had it from.
-#[derive(Default)]
-struct Closing(Vec<(FocusHandle, FocusHandle)>);
-
-impl Global for Closing {}
-
-impl Closing {
-    /// Where the focus goes instead of `back`, over every overlay that closes and holds it.
-    fn beyond(back: FocusHandle, window: &Window, cx: &App) -> FocusHandle {
-        let closing = cx.try_global::<Self>();
-        // The one that lay on top is the last: from it down to the lowest.
-        closing
-            .iter()
-            .flat_map(|closing| closing.0.iter().rev())
-            .fold(back, |back, (held, before)| {
-                if held.contains(&back, window) {
-                    before.clone()
-                } else {
-                    back
-                }
-            })
-    }
 }
 
 /// The state of the overlay `id`, turned to `open` — the focus into it as it opens, and back as it closes — and how
@@ -84,40 +59,33 @@ pub(super) fn turned(
     let state = window.use_keyed_state((id.clone(), "overlay"), cx, |_, cx| OverlayState {
         turning: Turning::default(),
         focus: cx.focus_handle(),
-        before: None,
+        before: Back::default(),
         at: Rc::default(),
         entered: false,
     });
     if state.read(cx).turning.open != open {
-        let focused = window.focused(cx);
         let (focus, before) = state.update(cx, |state, _| {
             state.turning.turn(open);
             state.entered = false;
-            if open {
-                state.before = focused;
-            }
-            // Opening keeps where the focus was; closing hands it back.
-            (
-                state.focus.clone(),
-                if open { None } else { state.before.take() },
-            )
+            (state.focus.clone(), state.before.clone())
         });
-        // Asked while the frame before is still the one that is drawn: in it all of them stood.
-        let before = before.map(|before| Closing::beyond(before, window, cx));
-        if let Some(before) = &before {
-            let closing = cx.default_global::<Closing>();
-            closing.0.push((focus.clone(), before.clone()));
-        }
+        // Opening keeps where the focus was; closing hands it back.
+        let before = if open {
+            before.opens(window, cx);
+            before
+        } else {
+            before.closes(&focus, window, cx)
+        };
+        // Asked of the frame before, where it stood: it may be gone at once.
+        let (stood, focused) = (focus.contains_focused(window, cx), window.focused(cx));
         let entering = state.clone();
         // The focus moves once this frame is drawn: the sheet's focus is tracked by then. Going, it goes back only if
         // it is still the overlay's — whatever was pressed to close it, and took the focus, keeps it.
         window.defer(cx, move |window, cx| {
-            if !open {
-                let closing = cx.default_global::<Closing>();
-                closing.0.retain(|(held, _)| *held != focus);
-            }
-            let held = focus.contains_focused(window, cx) || window.focused(cx).is_none();
-            match (open, before) {
+            let now = window.focused(cx);
+            let held =
+                focus.contains_focused(window, cx) || now.is_none() || (stood && now == focused);
+            match (open, before.place()) {
                 (true, _) => {
                     window.focus(into.as_ref().unwrap_or(&focus), cx);
                     entering.update(cx, |state, _| state.entered = true);
@@ -406,7 +374,6 @@ impl RenderOnce for Dialog {
         let close = self.on_close.unwrap_or_else(|| Rc::new(|_, _| {}));
         let (on_scrim, escape) = (Rc::clone(&close), close);
         let title = self.title;
-        // Kept only while it is shown: opened again, it starts at its top.
         // Kept only while it is shown: opened again, it starts at its top.
         let content = self.body.filter(|_| shows).map(|body| {
             let id = ElementId::from((self.id.clone(), "body"));

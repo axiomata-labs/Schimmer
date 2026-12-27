@@ -14,6 +14,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::back::Back;
 use super::intercept::intercept_keys;
 use super::marker::{Spots, Way};
 use super::overlay::{
@@ -172,7 +173,7 @@ struct PaletteState {
     lit: usize,
     lit_for: Option<SharedString>,
     /// Where the focus was before it opened: it goes back there.
-    before: Option<FocusHandle>,
+    before: Back,
     scroll: ScrollHandle,
 }
 
@@ -326,21 +327,19 @@ impl RenderOnce for CommandPalette {
         });
         let open = self.open;
         if state.read(cx).turning.open != open {
-            let focused = window.focused(cx);
             let before = state.update(cx, |state, _| {
                 state.turning.turn(open);
                 if open {
-                    state.before = focused;
                     state.lit_for = None;
                     state.lit = 0;
                 }
-                if open { None } else { state.before.take() }
+                state.before.clone()
             });
             focus_turned(
                 &self.field,
                 open,
                 SharedString::default(),
-                before,
+                &before,
                 window,
                 cx,
             );
@@ -478,23 +477,30 @@ impl RenderOnce for CommandPalette {
 }
 
 /// Moves the focus as a palette over the page turns `open`, once this frame is drawn — the field is in the window by
-/// then: opening, into its `field`, which holds `start`; going, back to `before`, only if it is still the field's.
+/// then: opening, into its `field`, which holds `start`; going, back to where it was `before`, which this keeps, only
+/// if it is still the field's.
 pub(super) fn focus_turned(
     field: &Entity<InputState>,
     open: bool,
     start: SharedString,
-    before: Option<FocusHandle>,
+    before: &Back,
     window: &mut Window,
     cx: &mut App,
 ) {
     let field = field.clone();
+    let focus = field.focus_handle(cx);
+    let before = if open {
+        before.opens(window, cx);
+        before.clone()
+    } else {
+        before.closes(&focus, window, cx)
+    };
     window.defer(cx, move |window, cx| {
-        let focus = field.focus_handle(cx);
         if open {
             field.update(cx, |field, cx| field.set_value(start, window, cx));
             window.focus(&focus, cx);
         } else if focus.is_focused(window) || window.focused(cx).is_none() {
-            match before {
+            match before.place() {
                 Some(before) => window.focus(&before, cx),
                 None => window.blur(cx),
             }

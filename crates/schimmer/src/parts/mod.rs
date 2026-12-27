@@ -26,6 +26,7 @@
 
 mod activity;
 mod alive;
+mod back;
 mod breaks;
 mod card;
 mod chart;

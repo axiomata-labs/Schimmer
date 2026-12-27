@@ -13,6 +13,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::back::Back;
 use super::marker::Spots;
 use super::overlay::{
     Asked, HANG, MenuItem, SHEET_INSET, Taken, WINDOW_ROOM, asked, items, list_height, menu_height,
@@ -45,7 +46,7 @@ pub(super) struct MenuState {
     /// The sheet's focus: the keys reach it while it is open.
     focus: FocusHandle,
     /// Where the focus was before the menu opened: it goes back there.
-    before: Option<FocusHandle>,
+    before: Back,
     scroll: ScrollHandle,
     /// The context menu's area: a stop for the Tab key, where ⇧F10 opens the menu.
     area: FocusHandle,
@@ -60,7 +61,7 @@ impl MenuState {
             lit: 0,
             at: Rc::default(),
             focus: cx.focus_handle(),
-            before: None,
+            before: Back::default(),
             scroll: ScrollHandle::new(),
             area: cx.focus_handle(),
             region: Rc::default(),
@@ -102,24 +103,25 @@ pub(super) fn turn(
     if opens {
         note_opened(state, window, cx);
     }
-    let focused = window.focused(cx);
-    let held = state.read(cx).focus.contains_focused(window, cx) || focused.is_none();
+    let held = state.read(cx).focus.contains_focused(window, cx) || window.focused(cx).is_none();
     let (focus, before) = state.update(cx, |state, cx| {
         state.turning.turn(opens);
         if opens {
             state.lit = lit;
-            state.before = focused;
             // The light's marker is the list's first child: the items follow it.
             state.scroll.scroll_to_item(lit + 1);
         }
         cx.notify();
-        // Opening keeps where the focus was; closing hands it back.
-        (
-            state.focus.clone(),
-            if opens { None } else { state.before.take() },
-        )
+        (state.focus.clone(), state.before.clone())
     });
-    match (opens, before) {
+    // Opening keeps where the focus was; closing hands it back.
+    let before = if opens {
+        before.opens(window, cx);
+        before
+    } else {
+        before.closes(&focus, window, cx)
+    };
+    match (opens, before.place()) {
         (true, _) => window.focus(&focus, cx),
         (false, Some(before)) if held => window.focus(&before, cx),
         // Nothing to go back to: the focus leaves the sheet that is going.

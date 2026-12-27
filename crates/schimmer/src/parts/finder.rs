@@ -15,6 +15,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::back::Back;
 use super::command::{Framing, focus_turned, framed};
 use super::grown;
 use super::intercept::intercept_keys;
@@ -96,7 +97,7 @@ struct FinderState {
     /// The words last told the app: told again when they change.
     asked: Option<SharedString>,
     /// Where the focus was before it opened: it goes back there.
-    before: Option<FocusHandle>,
+    before: Back,
     scroll: ScrollHandle,
 }
 
@@ -303,22 +304,27 @@ impl RenderOnce for Finder {
         // this frame is drawn: this frame goes by those.
         let mut typed = self.field.read(cx).value();
         if state.read(cx).turning.open != open {
-            let focused = window.focused(cx);
             let before = state.update(cx, |state, _| {
                 state.turning.turn(open);
                 if open {
-                    state.before = focused;
                     state.lit_for = None;
                     state.kept = None;
                     state.lit = 0;
                     state.asked = None;
                 }
-                if open { None } else { state.before.take() }
+                state.before.clone()
             });
             if open {
                 typed = self.starting.clone();
             }
-            focus_turned(&self.field, open, self.starting.clone(), before, window, cx);
+            focus_turned(
+                &self.field,
+                open,
+                self.starting.clone(),
+                &before,
+                window,
+                cx,
+            );
         }
         // The words typed go to the app once each: after this frame, so it may draw again from there.
         if open && state.read(cx).asked.as_ref() != Some(&typed) {

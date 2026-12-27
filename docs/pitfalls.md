@@ -332,9 +332,15 @@ red, are kept as the run's artifact.
   `KeyUpEvent` after it in a test, one with `on_key_down` does not.
 - **A live region says the same words only once.** Platforms announce a change: "Undo" twice in a row is heard once. Say
   something with it that differs — how many are left (`parts/markup/hand.rs`).
-- **Two overlays that close in one frame hand the focus to each other.** A dialog that asks over a sheet had the focus
-  from the sheet, and gives it back there while the sheet goes. `parts/popover.rs` (`Closing`) goes on to where the
-  sheet had it from; the one that asks is drawn after the one it asks over.
+- **What lies over the page hands the focus to something that is gone.** A dialog that asks over a sheet had the focus
+  from the sheet; closing with it, it would give it back into what is going. A room to draw in that opens as a light
+  box closes, a finder over a popover that closes once the focus has left it: each would remember a focus that is gone
+  by the time it closes — `window.focused()` still names it, and no key reaches anything (found by Glut in 0.6.0).
+  Whatever takes the focus over the page keeps where it was in a `Back` (`parts/back.rs`): what closes leads every way
+  back that ends in it on to its own. Its tests open every kind over and in place of every other: a new one joins them.
+- **`contains_focused` asks the frame drawn last.** Under reduced motion an overlay is gone from the very frame it
+  closes in, so asked after it, it holds nothing any more, and the focus stays where nothing is. Ask while the frame
+  is being made, when the one before still counts (`parts/popover.rs`).
 - **GPUI fills a path by the even-odd rule unless told otherwise.** A line that crosses itself, stroked to an outline,
   then has holes where it crosses: `PathBuilder::fill()` with `FillRule::NonZero` (`parts/markup/sight.rs`).
 - **What is to look the same in a window and in a picture is one outline painted twice.** GPUI's strokes and letters
