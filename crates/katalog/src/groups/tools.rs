@@ -94,11 +94,13 @@ pub fn group() -> Group {
                 title: "Diff",
                 about: "A file's changes, stacked or side by side; changed words marked, gaps folded. ↑ ↓ walk, ⌥↑ ⌥↓ \
                     from change to change, Enter opens the line, ⇧⌘D switches the view, dragging selects text, ⌘C \
-                    copies. Long lines are scrolled across or broken, and an app may move the view itself.",
+                    copies. Long lines are scrolled across or broken, and an app may move the view itself. \
+                        Several files stand in one view, each under its name.",
                 states: vec![
                     state!("Unified", diff),
                     state!("Split", diff_split),
                     state!("Folded", diff_folded),
+                    state!("Several files", diff_files),
                     state!("With buttons", diff_hunks),
                     state!("Large", diff_large),
                     state!("With comment", diff_insert),
@@ -1203,6 +1205,20 @@ fn diff_folded(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
             .words(english())
             .on_unfold(move |_gap, way, _, cx| open(way, cx)),
     )
+}
+
+fn diff_files(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {
+    let diffs = &ctx.store.diffs;
+    let rows: Vec<DiffRow> = [
+        ("crates/hall/src/take.rs", &diffs.small),
+        ("crates/hall/src/mixer.rs", &diffs.folded),
+    ]
+    .into_iter()
+    .flat_map(|(path, rows)| {
+        std::iter::once(DiffRow::File(path.into())).chain(rows.iter().cloned())
+    })
+    .collect();
+    framed(DiffView::new("diff-files", "Changes in two files", rows.into()).words(english()))
 }
 
 fn diff_hunks(ctx: &Ctx, _: &mut Window, _: &mut App) -> AnyElement {

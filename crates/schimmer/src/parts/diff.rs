@@ -1,8 +1,9 @@
 //! A file's changes: its lines one under the other with both numbers (unified), or the old beside the new (side by
 //! side), scrolled together across and down. What an app works out — which lines changed, which words in them, where
 //! the gaps between the changes are folded — it gives as rows ([`DiffRow`]); the view draws them and tells what the
-//! owner asks for. Only the rows in sight are built, so ten thousand scroll as lightly as ten; a row may be of any
-//! height, so an app can lay something under a line ([`DiffView::insert`]), a comment to a worker.
+//! owner asks for. Changes in several files stand in one view, each under its name ([`DiffRow::File`]). Only the rows
+//! in sight are built, so ten thousand scroll as lightly as ten; a row may be of any height, so an app can lay
+//! something under a line ([`DiffView::insert`]), a comment to a worker.
 //!
 //! Keys: the view is one stop for the Tab key and holds a current row. ↑ ↓ Page Up Page Down Home End move it, ⌥↑
 //! ⌥↓ go to the change before and after, ← → scroll across; side by side ⌥← ⌥→ choose the old or the new side. Enter
@@ -43,6 +44,11 @@ use crate::shell::{OnCode, Palette, hold_still};
 const ROW: f32 = 20.;
 const HEAD_ROW: f32 = 32.;
 const FOLD_ROW: f32 = 32.;
+/// The height of the heading over a file's rows, and the room over it where another file stands above, px; its level as
+/// a heading.
+const FILE_ROW: f32 = 36.;
+const FILE_GAP: f32 = 16.;
+const FILE_LEVEL: usize = 2;
 /// The room either side of a line's number, the width of the column of + and −, and the room before the code, px.
 const NUMBER_PAD: f32 = 8.;
 const SIGN: f32 = 14.;
@@ -238,6 +244,8 @@ pub enum DiffRow {
     Fold(DiffFold),
     /// A word between the lines: "the file was cut here".
     Note(SharedString),
+    /// The path of the file whose rows follow, as a heading over them: for changes in several files in one view.
+    File(SharedString),
 }
 
 /// A row of the side-by-side layout, by the rows' places ([`DiffView::new`]).
@@ -245,7 +253,7 @@ pub enum DiffRow {
 pub enum SplitRow {
     /// A line on the left and one on the right; none where the side has none here.
     Pair(Option<usize>, Option<usize>),
-    /// A fold or a note across both sides.
+    /// A fold, a note or a file's heading across both sides.
     Across(usize),
 }
 
@@ -257,7 +265,7 @@ pub fn split_rows(rows: &[DiffRow]) -> Vec<SplitRow> {
     while index < rows.len() {
         let change = match &rows[index] {
             DiffRow::Line(line) => line.change,
-            DiffRow::Fold(_) | DiffRow::Note(_) => {
+            DiffRow::Fold(_) | DiffRow::Note(_) | DiffRow::File(_) => {
                 split.push(SplitRow::Across(index));
                 index += 1;
                 continue;
@@ -1125,6 +1133,11 @@ fn next_head(rows: &[DiffRow], from: Option<usize>, forward: bool) -> Option<usi
     }
 }
 
+/// The folder of `path` with the sign after it, and the name of its file: `src/` and `main.rs`.
+fn folder_and_name(path: &str) -> (&str, &str) {
+    path.split_at(path.rfind(['/', '\\']).map_or(0, |sign| sign + 1))
+}
+
 /// What a screen reader hears of `row`.
 fn spoken(row: &DiffRow, words: &DiffWords) -> SharedString {
     match row {
@@ -1144,6 +1157,7 @@ fn spoken(row: &DiffRow, words: &DiffWords) -> SharedString {
             None => (words.hidden)(fold.hidden),
         },
         DiffRow::Note(note) => note.clone(),
+        DiffRow::File(path) => path.clone(),
     }
 }
 
@@ -1242,6 +1256,7 @@ impl Drawn {
                 DiffRow::Line(line) => self.unified_line(item, row, line, current),
                 DiffRow::Fold(fold) => self.fold(item, fold, current),
                 DiffRow::Note(note) => self.note(note, current),
+                DiffRow::File(path) => self.file(item, path, current),
             },
             Item::Pair(old, new) => self.pair(item, old, new),
         };
@@ -1264,7 +1279,10 @@ impl Drawn {
             .w_full()
             .flex()
             .flex_col()
-            .role(Role::ListItem)
+            .map(|row| match self.rows.get(shown.row_for(Pane::New)) {
+                Some(DiffRow::File(_)) => row.role(Role::Heading).aria_level(FILE_LEVEL),
+                _ => row.role(Role::ListItem),
+            })
             .aria_label(SharedString::from(label))
             .aria_selected(current)
             .children(head.map(|(label, hunk)| self.head(label, hunk)))
@@ -1431,6 +1449,45 @@ impl Drawn {
             .child(Icon::new(IconName::Info).small())
             .child(div().italic().min_w_0().truncate().child(note.clone()))
             .when(current, |note| note.child(self.current_line()))
+            .into_any_element()
+    }
+
+    /// The heading over a file's rows: its folder quiet, its name strong. Where the room is short the folder gives way
+    /// from its start, the name last.
+    fn file(self: &Rc<Self>, item: usize, path: &SharedString, current: bool) -> AnyElement {
+        let palette = &self.palette;
+        let (folder, name) = folder_and_name(path);
+        div()
+            .when(item > 0, |file| file.pt(grown(FILE_GAP)))
+            .child(
+                div()
+                    .relative()
+                    .h(grown(FILE_ROW))
+                    .flex()
+                    .items_center()
+                    .px(grown(BAR_PAD))
+                    .when(!folder.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .min_w_0()
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .text_ellipsis_start()
+                                .text_color(palette.quiet)
+                                .child(SharedString::from(folder.to_owned())),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_none()
+                            .max_w_full()
+                            .truncate()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(palette.ink)
+                            .child(SharedString::from(name.to_owned())),
+                    )
+                    .when(current, |file| file.child(self.current_line())),
+            )
             .into_any_element()
     }
 
@@ -2202,8 +2259,9 @@ mod tests {
     };
 
     use super::{
-        Change, Chosen, DiffFold, DiffLayout, DiffLine, DiffPlace, DiffRow, DiffView, Item, Pane,
-        ROW, SplitRow, Spot, chosen_text, items_of, next_head, split_rows, stepped, word_round,
+        Change, Chosen, DiffFold, DiffLayout, DiffLine, DiffPlace, DiffRow, DiffView, DiffWords,
+        Item, Pane, ROW, SplitRow, Spot, chosen_text, folder_and_name, items_of, next_head,
+        split_rows, spoken, stepped, word_round,
     };
     use crate::testing::Opened as _;
 
@@ -2220,6 +2278,7 @@ mod tests {
             line(Change::Added, "B"),
             DiffRow::Fold(DiffFold::new(0, 12)),
             line(Change::Added, "d"),
+            DiffRow::File("src/next.rs".into()),
         ];
         assert_eq!(
             split_rows(&rows),
@@ -2229,8 +2288,25 @@ mod tests {
                 SplitRow::Pair(Some(2), None),
                 SplitRow::Across(4),
                 SplitRow::Pair(None, Some(5)),
+                SplitRow::Across(6),
             ]
         );
+    }
+
+    #[test]
+    fn a_path_is_its_folder_and_the_name_of_its_file() {
+        for (path, folder, name) in [
+            ("src/parts/diff.rs", "src/parts/", "diff.rs"),
+            (r"src\parts\diff.rs", r"src\parts\", "diff.rs"),
+            ("README.md", "", "README.md"),
+            ("Übung/größe.txt", "Übung/", "größe.txt"),
+            ("folder/", "folder/", ""),
+        ] {
+            assert_eq!(folder_and_name(path), (folder, name));
+        }
+        let words = DiffWords::default();
+        let said = spoken(&DiffRow::File("src/main.rs".into()), &words);
+        assert_eq!(said, "src/main.rs", "a screen reader hears it whole");
     }
 
     #[test]
