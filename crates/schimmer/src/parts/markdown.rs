@@ -168,10 +168,11 @@ impl Markdown {
     /// the messages in sight and next to it ask.
     ///
     /// The picture is as large as it is, at most as wide as the text and as high as three fifths of the window. A key
-    /// in its corner shows its code and the picture again — for as long as the block is in sight —, the key of
-    /// [`Self::copy`] copies the code, and so does text chosen over it. A click, Enter or Space hand its language and
-    /// code to `open`: the app shows it large, in a [`LightBox`](super::LightBox) for example. While something is
-    /// looked for ([`Self::found`]), a block that has it in its code shows the code.
+    /// in its corner shows its code and the picture again — for as long as the block is in sight — and names the
+    /// language ("Quelltext (mermaid)"), the key of [`Self::copy`] copies the code, and so does text chosen over it. A
+    /// click, Enter or Space hand its language and code to `open`: the app shows it large, in a
+    /// [`LightBox`](super::LightBox) for example. While something is looked for ([`Self::found`]), a block that has it
+    /// in its code shows the code.
     ///
     /// ```
     /// use schimmer::parts::{CodePicture, Markdown};

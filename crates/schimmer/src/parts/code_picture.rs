@@ -4,10 +4,10 @@
 //! corner; the picture on the code's ground, in its own size and never larger than there is room; or the code with a
 //! line under it that says why there is none.
 //!
-//! A picture opens with a click, Enter or Space. A key in its corner shows its code in its place, and the picture
-//! again; the copy key copies the code. Where something is looked for and stands in its code, the code is shown as long
-//! as it is looked for: in a picture nothing can be marked. Chosen with the text round it, it is chosen as a whole and
-//! copied as its code.
+//! A picture opens with a click, Enter or Space. A key in its corner, which names the language, shows its code in its
+//! place, and the picture again; the copy key copies the code. Where something is looked for and stands in its code,
+//! the code is shown as long as it is looked for: in a picture nothing can be marked. Chosen with the text round it, it
+//! is chosen as a whole and copied as its code.
 
 use std::rc::Rc;
 
@@ -171,9 +171,11 @@ impl RenderOnce for PicturedCode {
         let shows_code = self.found || *reads_code.read(cx);
         let words = lang::words();
         let (sign, says) = if shows_code {
-            (PICTURE, words.picture)
+            (PICTURE, words.picture.into())
         } else {
-            (SOURCE, words.source)
+            // A picture does not say what it was made from; the key to its code does.
+            let says = format!("{} ({})", words.source, self.language);
+            (SOURCE, SharedString::from(says))
         };
         let turn = Key::sign_only((self.id.clone(), "turn"), sign, says)
             .quiet()
@@ -732,7 +734,8 @@ mod tests {
         let tree = visual
             .update(|window, _| window.debug_a11y_tree_json())
             .expect("a tree is built");
-        for name in ["Von A nach B", "Kopieren", crate::lang::words().source] {
+        let source = format!("{} (mermaid)", crate::lang::words().source);
+        for name in ["Von A nach B", "Kopieren", &source] {
             assert!(tree.contains(name), "{name}: {tree}");
         }
     }

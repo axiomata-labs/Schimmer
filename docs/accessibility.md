@@ -67,10 +67,10 @@ level 2 that says the whole path, also where the folder is cut.
 
 A picture that takes a block of code's place (`Markdown::code_pictures`) is a button with the name the app gives it;
 pressed, the app opens it large. After it come the key that copies its code and the key that shows it, called by where
-it leads ("Quelltext", then "Bild"); it keeps the focus as it turns. While something in the code is looked for, that key
-is disabled. The sign of a picture still being drawn is a progress indicator with a name, and why there is none is read
-as words. The code itself is read line by line, as in every block, once it is shown. Read in the tree, not yet heard
-with VoiceOver.
+it leads ("Quelltext (mermaid)", with the language the picture was made from, then "Bild"); it keeps the focus as it
+turns. While something in the code is looked for, that key is disabled. The sign of a picture still being drawn is a
+progress indicator with a name, and why there is none is read as words. The code itself is read line by line, as in
+every block, once it is shown. Read in the tree, not yet heard with VoiceOver.
 
 ## The system's settings
 
